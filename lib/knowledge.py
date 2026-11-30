@@ -17,6 +17,7 @@ ID_RE = re.compile(rf"(?<![A-Za-z0-9-]){ID}(?![0-9A-Za-z])")
 HEADING = re.compile(rf"^(#{{1,6}})\s+({ID})\s+—\s+(.*?)\s*$")
 ANY_HEADING = re.compile(r"^(#{1,6})\s")
 HANDLERS = re.compile(r"^##\s.*<!--\s*kit:handlers\s*-->")
+RELATIONS = re.compile(r"^##\s.*<!--\s*kit:relations\s*-->")
 OBSERVED = re.compile(r"<!--\s*kit:observed\s+(high|medium|low)\s*-->\s*$")
 SUPERSEDES = re.compile(r"<!--\s*kit:supersedes\s*-->\s*$")
 CODE = re.compile(r"`([^`]+)`")
@@ -76,18 +77,40 @@ def objects(text):
     return out
 
 
-def handlers(text):
-    """First code span of each list item under the `kit:handlers` heading."""
+def handler_items(text):
+    """[[code span, …]] of each list item under the `kit:handlers` heading; the first is the handler."""
     out, inside = [], False
     for line in text.splitlines():
         if ANY_HEADING.match(line):
             inside = bool(HANDLERS.match(line))
             continue
         if inside and re.match(r"^\s*[-*]\s", line):
-            m = CODE.search(line)
-            if m:
-                out.append(m.group(1).strip())
+            spans = [m.strip() for m in CODE.findall(line) if m.strip()]
+            if spans:
+                out.append(spans)
     return out
+
+
+def handlers(text):
+    """First code span of each list item under the `kit:handlers` heading."""
+    return [item[0] for item in handler_items(text)]
+
+
+def spans(text):
+    """The other code spans of the handler items — exceptions, events, calls the handlers name."""
+    return sorted({s for item in handler_items(text) for s in item[1:]})
+
+
+def relations(text):
+    """Lines of the section whose heading ends with `kit:relations` (an `OVERVIEW.md`)."""
+    out, inside = [], False
+    for line in text.splitlines():
+        if ANY_HEADING.match(line):
+            inside = bool(RELATIONS.match(line))
+            continue
+        if inside:
+            out.append(line)
+    return "\n".join(out)
 
 
 def read(path):

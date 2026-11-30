@@ -7,8 +7,12 @@
 A row, one per object: `id`, `kind` (CU, RM, D, ADR), `context` (none for an ADR),
 `contexts` (an ADR's cited prefixes), `title`, `text` (own lines), `status`
 (`specified` | `observed`), `level`, `path`, `line`, `end` (1-based), `cites`,
-`usecases`, `handlers`, `cited_by`; for an ADR, `supersedes` (the ADRs its `kit:supersedes` line
+`usecases`, `handlers`, `cited_by`; for a use case, `spans` (the other code spans of its handler
+items: exceptions, events, calls); for an ADR, `supersedes` (the ADRs its `kit:supersedes` line
 names) and `superseded_by` (the ADR naming it, none while it is in force). `HISTORY.md` is not indexed.
+
+The context map (`context_map`) is derived from the rows and the `kit:relations` section of each
+`OVERVIEW.md`, never stored: `INDEX.md` draws it, `cctoolkit ask --context` and `--impact` read it.
 """
 import hashlib
 import json
@@ -20,7 +24,7 @@ import knowledge
 INDEX_DIR = ".index"
 CACHE = "files.json"
 ROWS = "knowledge.jsonl"
-VERSION = 2
+VERSION = 3
 SKIP = {"INDEX.md", "HISTORY.md"}
 SENTENCE = re.compile(r"^(.+?[.!?])(?=\s|$)")
 
@@ -68,6 +72,7 @@ def parse(c, rel, text):
         # A use-case file applies every id it cites, wherever the citation stands in it.
         "cites": sorted(set(knowledge.ID_RE.findall(text)) - defined),
         "handlers": knowledge.handlers(text),
+        "spans": knowledge.spans(text),
     }
 
 
@@ -75,12 +80,13 @@ def derive(c, files):
     """Rows of every file, with the fields that cross files."""
     rows = [r for f in files.values() for r in f["rows"]]
     prefixes = {p: ctx for ctx, p in (c.contexts.items() if isinstance(c.contexts, dict) else [])}
-    applies, handlers = {}, {}
+    applies, handlers, spans = {}, {}, {}
     for f in files.values():
         cu = next((r["id"] for r in f["rows"] if r["kind"] == "CU"), None)
         if not cu:
             continue
         handlers[cu] = f["handlers"]
+        spans[cu] = f.get("spans", [])
         for oid in [r["id"] for r in f["rows"]] + f["cites"]:
             applies.setdefault(oid, []).append(cu)
     cited_by, successor = {}, {}
@@ -92,6 +98,7 @@ def derive(c, files):
     for r in rows:
         if r["kind"] == "CU":
             cus = [r["id"]]
+            r["spans"] = spans.get(r["id"], [])
         elif r["kind"] == "RM":
             cus = applies.get(r["id"], [])
         else:
@@ -168,6 +175,102 @@ def summary(c, ctx):
     return "—"
 
 
+# --- context map ------------------------------------------------------------------------
+EDGE_KINDS = ("cites", "code", "adr", "declared")
+
+
+def context_map(c, rows):
+    """{(A, B): [(kind, detail)]}, A < B, one entry per pair of contexts of the base an edge joins.
+
+    - `cites`: an object of A cites an id of B, or a use case of A applies a rule of B — `STU-CU-01 cites CAT-RM-004`;
+    - `code`: a code span the handler items of a use case of A and of one of B both name — `` `ProductArchived` (CAT-CU-02, STU-CU-01) ``;
+    - `adr`: an ADR in force whose ids cite both — `ADR-001`;
+    - `declared`: B named in the `kit:relations` section of A's `OVERVIEW.md`, or A in B's — `Catalog`.
+    Undirected: a pair is one edge, its reasons sorted by kind, then by detail.
+    """
+    ctxs = knowledge.contexts(c)
+    prefixes = {p: ctx for ctx, p in (c.contexts.items() if isinstance(c.contexts, dict) else [])}
+    by_id = {r["id"]: r for r in rows}
+    edges = {}
+
+    def add(a, b, kind, detail):
+        if a and b and a != b and a in ctxs and b in ctxs:
+            edges.setdefault(tuple(sorted((a, b))), set()).add((kind, detail))
+
+    def ctx_of(oid):
+        r = by_id.get(oid)
+        return r["context"] if r else prefixes.get(oid.split("-")[0]) if not oid.startswith("ADR-") else None
+
+    for r in rows:
+        if not r["context"]:
+            continue
+        for oid in r["cites"]:
+            add(r["context"], ctx_of(oid), "cites", f"{r['id']} cites {oid}")
+        if r["kind"] == "RM":
+            # A use case applying a rule from anywhere in its file — its handler items included.
+            for cu in r["usecases"]:
+                add(ctx_of(cu), r["context"], "cites", f"{cu} cites {r['id']}")
+    names = {h for r in rows for h in r["handlers"]}
+    holders = {}
+    for r in rows:
+        if r["kind"] == "CU" and r["context"]:
+            for s in r.get("spans", []):
+                if s not in names:
+                    holders.setdefault(s, []).append(r)
+    for s, cus in holders.items():
+        for a in cus:
+            for b in cus:
+                if a["context"] < b["context"]:
+                    ids = ", ".join(sorted(x["id"] for x in cus if x["context"] in (a["context"], b["context"])))
+                    add(a["context"], b["context"], "code", f"`{s}` ({ids})")
+    for r in rows:
+        if r["kind"] == "ADR" and not r.get("superseded_by"):
+            for a in r["contexts"]:
+                for b in r["contexts"]:
+                    if a < b:
+                        add(a, b, "adr", r["id"])
+    base = knowledge.base_dir(c)
+    for a in ctxs:
+        section = knowledge.relations(knowledge.read(os.path.join(base, a, "OVERVIEW.md")))
+        for b in ctxs:
+            if b != a and re.search(rf"(?<![A-Za-z0-9_]){re.escape(b)}(?![A-Za-z0-9_])", section):
+                add(a, b, "declared", a)
+    order = {k: i for i, k in enumerate(EDGE_KINDS)}
+    return {pair: sorted(v, key=lambda x: (order[x[0]], x[1])) for pair, v in sorted(edges.items())}
+
+
+def neighbours(cmap, ctx):
+    """[(neighbour, reasons)] of one context, sorted by name."""
+    return sorted((b if a == ctx else a, reasons) for (a, b), reasons in cmap.items() if ctx in (a, b))
+
+
+def edge_label(reasons):
+    """`2 cites · 1 code · 1 ADR · declared` — what joins two contexts, counted by kind."""
+    n = {k: sum(1 for kind, _ in reasons if kind == k) for k in EDGE_KINDS}
+    bits = [f"{n['cites']} cites"] if n["cites"] else []
+    bits += [f"{n['code']} code"] if n["code"] else []
+    bits += [f"{n['adr']} ADR"] if n["adr"] else []
+    bits += ["declared"] if n["declared"] else []
+    return " · ".join(bits)
+
+
+def map_md(c, rows):
+    """The `## Context map <!-- kit:context-map -->` block of `INDEX.md`: Mermaid, one node per context,
+    a solid link for an edge the base proves, a dotted one for a relation only declared. None under two contexts."""
+    ctxs = knowledge.contexts(c)
+    if len(ctxs) < 2:
+        return []
+    node = {ctx: f"c{i}" for i, ctx in enumerate(ctxs)}
+    out = ["## Context map <!-- kit:context-map -->", "",
+           "<!-- generated by cctoolkit knowledge-index: why each link — cctoolkit ask --context <C> -->", "",
+           "```mermaid", "graph LR"]
+    out += [f'    {node[ctx]}["{ctx}"]' for ctx in ctxs]
+    for (a, b), reasons in context_map(c, rows).items():
+        link = "-.-" if all(kind == "declared" for kind, _ in reasons) else "---"
+        out.append(f'    {node[a]} {link}|"{edge_label(reasons)}"| {node[b]}')
+    return out + ["```", ""]
+
+
 def index_md(c, rows):
     out = [
         "# Business knowledge", "",
@@ -184,6 +287,7 @@ def index_md(c, rows):
         out.append(f"| {name} | {prefixes.get(ctx, '—')} | {n['CU']} | {n['RM']} | {n['D']} | {summary(c, ctx)} |")
     # The ADRs in force: a superseded one stays in the base, out of the count.
     out += ["", f"ADR: {sum(1 for r in rows if r['kind'] == 'ADR' and not r.get('superseded_by'))}.", ""]
+    out += map_md(c, rows)
     return "\n".join(out)
 
 

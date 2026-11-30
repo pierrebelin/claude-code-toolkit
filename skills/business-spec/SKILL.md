@@ -16,7 +16,7 @@ $ARGUMENTS
    - `INDEX.md` whole: the context or contexts the feature lands in. Ambiguous → AskUserQuestion.
    - Per context: its `OVERVIEW.md` whole, then `cctoolkit ask --context <C>` — its use cases and rules, one line each.
    - `cctoolkit ask "<subject of the feature>" --context <C>`, then `cctoolkit ask --id <id>[,<id>]` for the objects the feature reuses, changes or retires, whole.
-   - A neighbour named under the relations of an `OVERVIEW.md`: its `OVERVIEW.md` only.
+   - Neighbours: the `## Context map` of `INDEX.md`, `cctoolkit ask --context <C>` for the reason of each link (`neighbour:` lines); a neighbour the feature reaches, its `OVERVIEW.md` only.
    - Code only for what the base leaves open. Never a whole `rules.md`, `decisions.md` or `HISTORY.md`.
 
    No base → read the sources; explore only code paths lighting vocabulary or existing behaviour. Stop once answered; no broad scan.
@@ -113,7 +113,7 @@ Only what fits neither in a single CU nor in a single RM: default values, cascad
 
 ## 9. Relations <!-- kit:relations -->
 | Upstream | Downstream |
-One line per dependency, in business language.
+One line per dependency, in business language. With a knowledge base: `cctoolkit ask --impact <id>` on each object the spec modifies or retires — every other context its `why:` lines name is a candidate line, proposed to the user, kept or dropped on their answer; never written from the map alone.
 
 ## 10. Out of scope <!-- kit:out-of-scope -->
 | Exclusion | Reason |

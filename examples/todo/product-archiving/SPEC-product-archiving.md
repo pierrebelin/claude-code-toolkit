@@ -77,6 +77,7 @@ flowchart LR
 | Upstream | Downstream |
 |----------|------------|
 | Product publication (existing) | Catalogue listing filters on the lifecycle state |
+| Product archiving (Catalog) | Studio: diagram nodes referencing an archived product keep displaying it |
 
 ## 10. Out of scope <!-- kit:out-of-scope -->
 

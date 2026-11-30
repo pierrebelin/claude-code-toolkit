@@ -1,1 +1,1 @@
-{ "knowledge": { "root": "docs/business", "contexts": { "Catalog": "CAT" } } }
+{ "knowledge": { "root": "docs/business", "contexts": { "Catalog": "CAT", "Studio": "STU" } } }

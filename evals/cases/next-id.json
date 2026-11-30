@@ -58,9 +58,9 @@
     },
     {
       "name": "validate: one prefix for two contexts is a FAIL, a context folder without prefix a WARN",
-      "cmd": "R={{FIX}}/nid-{{SID}}; rm -rf $R; mkdir -p $R/.claude $R/docs $R/todo/feat\ncp -R {{KIT}}/examples/docs/business $R/docs/\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"STU\"}}}' > $R/.claude/kit.config.json\nmkdir -p $R/docs/business/Billing\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"CAT\"}}}' > $R/.claude/kit.config.json\npython3 {{KIT}}/lib/kit_config.py validate $R | grep knowledge | tr '\\n' ' '; printf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\"}}}' > $R/.claude/kit.config.json\npython3 {{KIT}}/lib/kit_config.py validate $R | grep knowledge | tr '\\n' ' '\n",
+      "cmd": "R={{FIX}}/nid-{{SID}}; rm -rf $R; mkdir -p $R/.claude $R/docs $R/todo/feat\ncp -R {{KIT}}/examples/docs/business $R/docs/\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"STU\"}}}' > $R/.claude/kit.config.json\nmkdir -p $R/docs/business/Billing\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"CAT\"}}}' > $R/.claude/kit.config.json\npython3 {{KIT}}/lib/kit_config.py validate $R | grep knowledge | tr '\\n' ' '; printf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"STU\"}}}' > $R/.claude/kit.config.json\npython3 {{KIT}}/lib/kit_config.py validate $R | grep knowledge | tr '\\n' ' '\n",
       "expect": {
-        "stdout": "FAIL\tknowledge.contexts\tprefix CAT given to several contexts WARN\tknowledge.contexts\tdocs/business/Billing has no prefix — add \"Billing\": \"<PREFIX>\" ok\tknowledge.root\tdocs/business — 2 contexts",
+        "stdout": "FAIL\tknowledge.contexts\tprefix CAT given to several contexts WARN\tknowledge.contexts\tdocs/business/Billing has no prefix — add \"Billing\": \"<PREFIX>\" ok\tknowledge.root\tdocs/business — 3 contexts",
         "exit": 0
       }
     }

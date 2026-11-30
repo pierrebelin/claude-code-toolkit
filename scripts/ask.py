@@ -11,7 +11,12 @@ beyond `INDEX.md`, an `OVERVIEW.md` or a use-case file.
         the use case listing that handler and the rules it cites, whole; linked decisions
         and ADRs as cards.
     cctoolkit ask --context C[,C]
-        the context's summary, one line per use case, rule, decision and citing ADR.
+        the context's summary, one line per neighbour context with the reason of each link
+        (lib/knowledge_index.py `context_map`), one line per use case, rule, decision and citing ADR.
+    cctoolkit ask --impact <id>
+        what reaches the object from another context: the objects there citing it or applying it,
+        the ADRs in force citing it with another context, the use cases there naming a code span
+        of its use cases' handlers — each card with its `why:` line.
     cctoolkit ask --history [--context C[,C]] [--id <id>]
         `HISTORY.md` rows, newest first.
 
@@ -49,7 +54,7 @@ def usage(msg=None):
     if msg:
         print(f"ask: {msg}", file=sys.stderr)
     print('usage: cctoolkit ask "<question>" [--context C,…] [--kind usecase|rule|decision|adr]\n'
-          "       cctoolkit ask --id <id>[,<id>] | --handler <Name> | --context C,… | --history [--context C,…] [--id <id>]",
+          "       cctoolkit ask --id <id>[,<id>] | --impact <id> | --handler <Name> | --context C,… | --history [--context C,…] [--id <id>]",
           file=sys.stderr)
     sys.exit(2)
 
@@ -237,13 +242,21 @@ def ask_handler(c, rows, name, out):
                 out.item(card(r))
 
 
+def reason(kind, detail):
+    return "declared" if kind == "declared" else f"{kind}: {detail}"
+
+
 def ask_context(c, rows, ctxs, out):
+    cmap = knowledge_index.context_map(c, rows)
     for ctx in [x for x in knowledge.contexts(c) if x in ctxs]:
         mine = [r for r in rows if r["context"] == ctx]
         n = {k: sum(1 for r in mine if r["kind"] == k) for k in ("CU", "RM", "D")}
         prefix = c.contexts.get(ctx, "—") if isinstance(c.contexts, dict) else "—"
         out.head(f"# {ctx} ({prefix}) — {n['CU']} use case(s), {n['RM']} rule(s), {n['D']} decision(s)"
                  f" · {c.knowledge_root}/{ctx}/OVERVIEW.md")
+        for other, reasons in knowledge_index.neighbours(cmap, ctx):
+            uniq = list(dict.fromkeys(reason(k, d) for k, d in reasons))
+            out.item(f"neighbour: {other} — " + " · ".join(uniq))
         mark = lambda r: f" [observed {r['level']}]" if r["status"] == "observed" else ""  # noqa: E731
         for cu in [r for r in mine if r["kind"] == "CU"]:
             hs = ", ".join(f"`{h}`" for h in cu["handlers"])
@@ -261,6 +274,44 @@ def ask_context(c, rows, ctxs, out):
                 out.item(f"{r['id']} — {r['title']}{mark(r)}")
 
 
+def ask_impact(c, rows, oid, out):
+    by_id = {r["id"]: r for r in rows}
+    r = by_id.get(oid)
+    if not r:
+        out.head(retired(c, oid))
+        return
+    home = set(r["contexts"])
+    outside = lambda x: bool(x["contexts"]) and not set(x["contexts"]) <= home  # noqa: E731
+    why = {}
+    for x in rows:
+        if x["id"] == oid or not outside(x):
+            continue
+        if x["kind"] == "ADR" and not in_force(x):
+            continue
+        if oid in x["cites"]:
+            why.setdefault(x["id"], []).append(f"cites {oid}")
+        if x["kind"] == "CU" and x["id"] in r["usecases"] and oid not in x["cites"]:
+            why.setdefault(x["id"], []).append(f"applies {oid}")
+    # Code spans the handlers of the object's own use cases name, named by a use case elsewhere too.
+    names = {h for x in rows for h in x["handlers"]}
+    mine = [by_id[u] for u in r["usecases"] if u in by_id and not outside(by_id[u])]
+    for cu in mine:
+        for s in cu.get("spans", []):
+            if s in names:
+                continue
+            for x in rows:
+                if x["kind"] == "CU" and outside(x) and s in x.get("spans", []):
+                    why.setdefault(x["id"], []).append(f"code `{s}` ({cu['id']})")
+    out.head(f"# impact of {oid} ({', '.join(sorted(home)) or 'no context'}) outside its context")
+    for x in sorted((by_id[i] for i in why), key=lambda x: (x["contexts"], x["id"])):
+        out.item(card(x) + f"\n  why: {', '.join(x['contexts'])} — " + " · ".join(dict.fromkeys(why[x["id"]])))
+    if not why:
+        cmap = knowledge_index.context_map(c, rows)
+        near = sorted({n for ctx in home for n, _ in knowledge_index.neighbours(cmap, ctx)})
+        out.head(f"no object outside {', '.join(sorted(home)) or 'any context'} reaches {oid}"
+                 + (f" — neighbours: {', '.join(near)}" if near else ""))
+
+
 def ask_history(c, ctxs, oid, out):
     for date, ctx, feature, delta in history_rows(c, ctxs):
         if oid and not any(t.lstrip("+-~") == oid for t in delta.split()):
@@ -269,7 +320,7 @@ def ask_history(c, ctxs, oid, out):
 
 
 def main(argv):
-    opts = {"context": None, "kind": None, "id": None, "handler": None}
+    opts = {"context": None, "kind": None, "id": None, "handler": None, "impact": None}
     flags, words = set(), []
     it = iter(argv)
     for a in it:
@@ -291,15 +342,18 @@ def main(argv):
         kind = KINDS.get(opts["kind"]) or usage(f"--kind is one of {', '.join(KINDS)}")
     ids = [x for x in (opts["id"] or "").split(",") if x]
     modes = [m for m, on in (("question", question), ("id", ids and "history" not in flags), ("handler", opts["handler"]),
+                             ("impact", opts["impact"]),
                              ("history", "history" in flags)) if on]
     if not modes and ctxs:
         modes = ["context"]
     if len(modes) != 1:
-        usage("one of a question, --id, --handler, --context, --history")
+        usage("one of a question, --id, --impact, --handler, --context, --history")
     mode = modes[0]
     if kind and mode != "question":
         usage("--kind narrows a question")
-    if ctxs and mode in ("id", "handler"):
+    if mode == "impact" and "," in opts["impact"]:
+        usage("--impact takes one id")
+    if ctxs and mode in ("id", "handler", "impact"):
         usage(f"--context does not apply to --{mode}")
     if "history" in flags and len(ids) > 1:
         usage("--history takes one --id")
@@ -324,6 +378,8 @@ def main(argv):
         ask_ids(c, rows, ids, out)
     elif mode == "handler":
         ask_handler(c, rows, opts["handler"], out)
+    elif mode == "impact":
+        ask_impact(c, rows, opts["impact"], out)
     elif mode == "context":
         ask_context(c, rows, ctxs, out)
     else:
