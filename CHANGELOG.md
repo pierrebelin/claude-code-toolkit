@@ -4,6 +4,10 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.25.1 — 2026-11-30
+
+- `run-lot-pane`: on the terminal, the batch switcher under a `run-plan`'s progress bar (`p: plan ✓ F1 ○ F2 …`) no longer squeezes its batches when they don't fit on one line. Before, a plan of a dozen batches had its labels cut and its marks unevenly spaced. Every batch now keeps its full label at an even gap, and the switcher shows the ones that fit around the batch in view, else the running one, else the next to run, with a dim count of those hidden on each side (`‹2`, `3›`).
+
 ## 2.25.0 — 2026-11-28
 
 - `cctoolkit`: an ADR now has a lifecycle. Before, a reversed technical decision left two ADRs in the knowledge base that contradicted each other: `/cctoolkit:plan-implementation` never read the ADRs already there, and the merge could only add an ADR. Now an ADR in the base is accepted once it carries no `kit:observed` line, and it is never rewritten nor deleted again. A decision that reverses it is a new ADR, with a line ending in `<!-- kit:supersedes -->` that names the ADR it replaces; its `Rejected` line says why the old choice no longer holds. The old ADR stays in the base, untouched, as the record of why the code once looked otherwise. `knowledge-format.md` § ADR describes it.

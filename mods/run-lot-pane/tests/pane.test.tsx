@@ -4,7 +4,7 @@ import type { AgentSpawnInput, ModelUsage, On, TurnCompleteInput, TurnStepChunk,
 
 import type { WorkflowAgent, WorkflowRun } from '../types'
 import {
-  earlierMsOf, figuresKeyOf, lotFiguresFrom, lotFiguresOf, cycleStatesOf, lotDetailOf, waveOf, cycleProgressOf, workFileOf, workLinesOf, cycleSlugOf, isSheetDone, withLiveCycles, stageLabelOf, phaseTitleOf, parseCycles,
+  lotWindow, earlierMsOf, figuresKeyOf, lotFiguresFrom, lotFiguresOf, cycleStatesOf, lotDetailOf, waveOf, cycleProgressOf, workFileOf, workLinesOf, cycleSlugOf, isSheetDone, withLiveCycles, stageLabelOf, phaseTitleOf, parseCycles,
   cycleTestsOf, methodNameOf, rulesOf, testsByRuleOf, testTally, wordsOf,
   alertOf, argumentOf, childPluginOf, childScriptPathsOf, childWorkflowOf, claudeHomeOf, installPathOf, lotRun, lotStateOf, mergeLots, parsePlanLots, planPathOf, promptLotOf, reportOutcomeOf, reportPathsOf, attemptsOf, auditLabel, auditOf, auditTone, blankAgent, coarse, completeRun, currentStep, demoHistory, demoRuns,
   callBrief, clockOf, closedCall, relativePath, samePath, detailsOf, duration, editedPath, errorDetail, errorOf, errorsOf, promptBrief, structuredLines, withCall, headlineOf, figuresLine, firstLine, fit, oneLine, isSlow, isStepDone, journalPathOf, labelPhasesOf, lotOf, nestedPhaseOf, markOf, outcomeTone,
@@ -1224,6 +1224,21 @@ const lotPrompt = (lot: string) =>
 const LOT_SHEET = (lot: string) => `# CAT-PLAN-${lot} — Lot\n\n## Déroulement TDD\n\n### Étape 1 — Créer\n\nTDD : RED ✅ · GREEN ⬜ · COUT ⬜\n`
 
 describe('batch plan through run-plan', () => {
+  test('the terminal batch switcher shows the batches that fit around the one in focus, never squeezed', () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => 4 + `F${index + 1}`.length)
+    expect(lotWindow(twelve, 0, 200)).toEqual({ start: 0, end: 12 })
+    const first = lotWindow(twelve, 0, 40)
+    expect(first.start).toBe(0)
+    expect(twelve.slice(0, first.end).reduce((sum, one) => sum + one, 0) + 2 + String(12 - first.end).length + 1).toBeLessThanOrEqual(40)
+    const middle = lotWindow(twelve, 6, 40)
+    expect(middle.start).toBeGreaterThan(0)
+    expect(middle.end).toBeLessThan(12)
+    expect(middle.start <= 6 && 6 < middle.end).toBe(true)
+    expect(lotWindow(twelve, 11, 40).end).toBe(12)
+    expect(lotWindow(twelve, 3, 1)).toEqual({ start: 3, end: 4 })
+    expect(lotWindow([], 0, 40)).toEqual({ start: 0, end: 0 })
+  })
+
   test('child script resolved in the plugin install folder before the repo', () => {
     const installed = JSON.stringify({
       version: 2,

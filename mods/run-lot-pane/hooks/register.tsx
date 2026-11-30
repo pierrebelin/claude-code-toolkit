@@ -110,6 +110,24 @@ export const progressBar =(reached: number, total: number, width: number) => {
   ]
 }
 
+// The batches of the terminal's one-line switcher that fit in `room` cells, around the one in focus: a window
+// [start, end) grown one batch to the right then one to the left, each side that hides some keeping room for its
+// count (`‹3`, `4›`, two cells of gap each). Squeezed instead, every label would be cut and the marks drift apart.
+export const lotWindow = (widths: number[], focus: number, room: number): { start: number; end: number } => {
+  const marker = (hidden: number) => (hidden > 0 ? 2 + String(hidden).length + 1 : 0)
+  const fits = (start: number, end: number) =>
+    widths.slice(start, end).reduce((sum, one) => sum + one, 0) + marker(start) + marker(widths.length - end) <= room
+  const at = Math.max(0, Math.min(focus, widths.length - 1))
+  let start = at
+  let end = Math.min(at + 1, widths.length)
+  for (let grown = true; grown; ) {
+    grown = false
+    if (end < widths.length && fits(start, end + 1)) (end += 1), (grown = true)
+    if (start > 0 && fits(start - 1, end)) (start -= 1), (grown = true)
+  }
+  return { start, end }
+}
+
 // The pane's rows are laid out for a terminal, where leading spaces indent a row under its parent and `⎿` hangs
 // a detail. In the desktop's proportional face those spaces shrink to slivers and the hierarchy blurs: there each
 // indent becomes a padding of as many cells, a spacer Text a Box as wide, and the `⎿` goes. The terminal's first
@@ -3927,6 +3945,20 @@ export const register: Register = on => {
     const lotGlyph = (state: LotState) =>
       state === 'running' ? spin : state === 'completed' || state === 'done' ? '✓' : state === 'pending' ? '○' : state === 'killed' ? '⏹' : state === 'waiting' ? '?' : '✗'
     const openLot = (lot: string | null) => go({ lot, screen: 'run', phase: null, agentId: null, toggled: [] })
+    // The terminal switcher shows the batches that fit around the one in view, else the running one, else the next.
+    const lotSlice = (() => {
+      if (planRun === null || isDesktop) return { start: 0, end: 0 }
+      const states = planRun.lots.map(entry => lotStateOf(planRun, entry))
+      const pick = [
+        planRun.lots.findIndex(entry => entry.lot === lotInView),
+        states.indexOf('running'),
+        states.findIndex(state => state !== 'completed' && state !== 'done'),
+      ].find(index => index >= 0)
+      const widths = planRun.lots.map(
+        (entry, index) => 2 + (index < 9 && planRun.agents.some(agent => agent.lot === entry.lot) ? 3 : 0) + 2 + [...entry.lot].length,
+      )
+      return lotWindow(widths, pick ?? 0, columns - 2 - 'p: plan'.length - 1)
+    })()
     const lotBar =
       planRun === null ? null : isDesktop ? (
         <Box key="lots" flexDirection="row" flexWrap="wrap" alignItems="center" gap="xs">
@@ -3946,10 +3978,14 @@ export const register: Register = on => {
       ) : (
         <Box key="lots" height={1}>
           <Text>{'  '}</Text>
-          <Button key="plan" hotkey="p" plain dimColor={lotInView !== null} onPress={openLot(null)}>
-            plan
-          </Button>
-          {planRun.lots.map((entry, index) => {
+          <Box flexShrink={0}>
+            <Button key="plan" hotkey="p" plain dimColor={lotInView !== null} onPress={openLot(null)}>
+              plan
+            </Button>
+          </Box>
+          {lotSlice.start > 0 && <Text key="lots-before" color="inactive">{`  ‹${lotSlice.start}`}</Text>}
+          {planRun.lots.slice(lotSlice.start, lotSlice.end).map((entry, offset) => {
+            const index = lotSlice.start + offset
             const state = lotStateOf(planRun, entry)
             const label = (
               <Text key={`label-${entry.lot}`}>
@@ -3960,7 +3996,7 @@ export const register: Register = on => {
               </Text>
             )
             return (
-              <Box key={`lot-${entry.lot}`}>
+              <Box key={`lot-${entry.lot}`} flexShrink={0}>
                 <Text>{'  '}</Text>
                 {planRun.agents.some(agent => agent.lot === entry.lot) ? (
                   pressable(`open-lot-${entry.lot}`, openLot(entry.lot), label, index < 9 ? String(index + 1) : undefined)
@@ -3970,6 +4006,7 @@ export const register: Register = on => {
               </Box>
             )
           })}
+          {lotSlice.end < planRun.lots.length && <Text key="lots-after" color="inactive">{`  ${planRun.lots.length - lotSlice.end}›`}</Text>}
         </Box>
       )
 
