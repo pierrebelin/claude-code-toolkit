@@ -4,6 +4,10 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.25.2 — 2026-11-30
+
+- `run-lot-pane`: on the terminal, an agent row of a step's view (`Agents · n`) no longer breaks the layout when its status grows. Before, an agent going from `○ waiting model` to `● thinking · Bash (4) · ctx 60k` overflowed its line and wrote over the rows below, two agents ending up on one unindented line. The row is now cut to the room left of its time and tokens: the label first, then the amber stall mark, then the live status, cut with `…`.
+
 ## 2.25.1 — 2026-11-30
 
 - `run-lot-pane`: on the terminal, the batch switcher under a `run-plan`'s progress bar (`p: plan ✓ F1 ○ F2 …`) no longer squeezes its batches when they don't fit on one line. Before, a plan of a dozen batches had its labels cut and its marks unevenly spaced. Every batch now keeps its full label at an even gap, and the switcher shows the ones that fit around the batch in view, else the running one, else the next to run, with a dim count of those hidden on each side (`‹2`, `3›`).

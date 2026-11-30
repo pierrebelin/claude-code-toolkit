@@ -726,7 +726,10 @@ test('pane follows phases in columns, agents, sheet, slowness then the run outco
   expect(await nav.find({ type: 'Text', text: /^ {2}Agents · 1 ─+$/ })).toBeDefined()
   expect(await nav.find({ type: 'Text', text: /100% of run tokens/ })).toBeDefined()
   // An agent of the phase card keeps its figures in the columns, time and tokens right-aligned; its stall in amber after it.
-  expect(await nav.find({ type: 'Button', text: /^[✢✳✶✻✽] RED 1 créer · Edit \(1\) · ctx 43k {2}⚠ idle 1m$/ })).toBeDefined()
+  // Its text is cut to the room left of the figures (60 − 2 − 20 − 1): the stall kept, the live status cut, never wrapped over the next rows.
+  const agentRow = await nav.find({ type: 'Button', text: /^[✢✳✶✻✽] RED 1 créer · Edit \(1\) …  ⚠ idle 1m$/ })
+  expect(agentRow).toBeDefined()
+  expect([...(agentRow?.text ?? '')].length).toBeLessThanOrEqual(37)
   expect((await nav.find({ key: 'card-a2-time' }))?.text).toMatch(/^1m0\d$/)
   expect((await nav.find({ key: 'card-a2-tokens' }))?.text).toBe('87k')
   await nav.press({ key: 'back' })

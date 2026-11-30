@@ -3850,8 +3850,22 @@ export const register: Register = on => {
     }
 
     // On the terminal an agent of a list keeps its figures in the columns of the phases: time and tokens right-aligned.
-    const agentButton = (agent: WorkflowAgent, prefix: string, from: Screen, mark = '') => !isDesktop ? (
-      row(
+    // Its text is cut to the room left of them: a longer status (waiting → thinking · tool · ctx) never wraps over the next rows.
+    const agentButton = (agent: WorkflowAgent, prefix: string, from: Screen, mark = '') => {
+      if (isDesktop) return agentCard(agent, prefix, from, mark)
+      const room = columns - prefix.length - (COUNT_WIDTH + TIME_WIDTH + TOKENS_WIDTH) - 1
+      // The label first, then the stall mark, then the live status in what is left.
+      const label = fit(agent.label, room - 2)
+      const flag = mark === '' ? '' : fit(`  ${mark}`, room - 2 - label.length)
+      const meta = fit(
+        [
+          activityOf(agent, at) === null ? '' : ` · ${activityOf(agent, at)}`,
+          agent.state === 'running' && agent.lastTool !== null ? ` · ${agent.lastTool} (${agent.tools})` : '',
+          agent.tokens > 0 ? ` · ctx ${kilo(agent.context)}` : '',
+        ].join(''),
+        room - 2 - label.length - flag.length,
+      )
+      return row(
         `agent-${agent.id}`,
         <Box>
           <Text>{prefix}</Text>
@@ -3860,19 +3874,16 @@ export const register: Register = on => {
             go({ screen: 'agent', agentId: agent.id, back: from }),
             [
               <Text key="glyph" color={agentTone(agent)}>{agentGlyph(agent)} </Text>,
-              <Text key="label" bold={agent.state === 'running'} {...(agent.state === 'interrupted' ? { color: 'inactive', dimColor: true } : {})}>{agent.label}</Text>,
-              <Text key="meta" color="inactive">
-                {activityOf(agent, at) === null ? '' : ` · ${activityOf(agent, at)}`}
-                {agent.state === 'running' && agent.lastTool !== null ? ` · ${agent.lastTool} (${agent.tools})` : ''}
-                {agent.tokens > 0 ? ` · ctx ${kilo(agent.context)}` : ''}
-              </Text>,
-              ...(mark !== '' ? [<Text key="mark" color="warning">{`  ${mark}`}</Text>] : []),
+              <Text key="label" bold={agent.state === 'running'} {...(agent.state === 'interrupted' ? { color: 'inactive', dimColor: true } : {})}>{label}</Text>,
+              <Text key="meta" color="inactive">{meta}</Text>,
+              ...(flag !== '' ? [<Text key="mark" color="warning">{flag}</Text>] : []),
             ],
           )}
         </Box>,
         figureCells(`card-${agent.id}`, '', agentAge(agent), agent.tokens > 0 ? kilo(agent.tokens) : ''),
       )
-    ) : (
+    }
+    const agentCard = (agent: WorkflowAgent, prefix: string, from: Screen, mark = '') => (
       <Box key={`agent-${agent.id}`} height={1}>
         <Text color="inactive">{prefix}</Text>
         {pressable(
