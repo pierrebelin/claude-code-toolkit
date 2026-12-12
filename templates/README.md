@@ -5,7 +5,7 @@ What a plugin cannot set itself. `/cctoolkit:kit-init` merges these into the rep
 | File | Role |
 |------|------|
 | `settings.json` | permissions, env, statusline — merged into the repo's. Its `extraKnownMarketplaces` and `enabledPlugins` show what the project-scope install writes and are never merged: `claude plugin marketplace add … --scope project` and `claude plugin install … --scope project` write them (`INSTALL.md`) |
-| `statusline-command.sh` | one line: git branch, model, effort, caveman badge; also drops the current effort in `$TMPDIR` for `implement-tdd-guard.sh` |
+| `statusline-command.sh` | one line: git branch, model, effort, caveman badge |
 | `claude.gitignore` | the runtime files the hooks write inside `.claude/`, and `.claude/worktrees/` (batch worktrees, `cctoolkit batch-worktree`) |
 | `claude.gitattributes` | LF for the `.claude/` shell scripts, whatever `core.autocrlf` says: a CRLF checkout on Windows breaks the statusline |
 | `settings.local.json` | startup trim, opt-in — see below |
@@ -21,7 +21,7 @@ Merge the three keys of `settings.local.json` into `<repo>/.claude/settings.loca
 | `disableClaudeAiConnectors` | every claude.ai MCP connector — all or nothing | the repo relies on one of them |
 | `syncClaudeAiSkills: false` | the synced `anthropic-skills:*` (docx, pdf, xlsx, pptx, browser…) — `skillOverrides` does not reach them | a skill or spec flow produces or reads those formats |
 | `syncClaudeAiPlugins: false` | the synced plugins (`cowork-plugin-management`) | a workflow uses them |
-| `disableWorkflows: true` — not in the template | the `Workflow` tool (~5k tokens), and with it `/cctoolkit:run-lot` — the default batch path — and the `ultracode` keyword | always, unless the repo runs every batch through `/implement-tdd` by hand |
+| `disableWorkflows: true` — not in the template | the `Workflow` tool (~5k tokens), and with it `/cctoolkit:run-lot` — the default batch path — and the `ultracode` keyword | always: every autonomous run of the kit is a Workflow script (`workflows/README.md`) |
 
 Check usage before cutting: a key whose feature the repo depends on stays out. Measure from the repo root before and after, then validate the file with `python3 -m json.tool .claude/settings.local.json`:
 

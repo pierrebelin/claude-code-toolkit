@@ -3,7 +3,7 @@
 // repos: /s and /e checked at the preflight (kit.config.json, branch rule, doctor, build — the checkout's F3 needs
 // none); F1 carried into /s (put on the checkout's branch), run there (run-lot `root` /s, the sheet's copy), gated and
 // committed there, its plan folder brought back; then F2 in /e beside F3 in the checkout; the final check runs in /r,
-// then /s and /e; the security pass reads the commits of /s and /e with `git -C`; the report names each repo's branch.
+// then /s and /e; the report names each repo's branch.
 // preflight: /s has no kit.config.json — the run stops at the preflight, before any batch, the fix named.
 // branch: /e's local changes block the switch to the checkout's branch — F2 set aside without run-lot nor restore,
 // F3 committed.
@@ -135,11 +135,6 @@ const agent = async (prompt, o) => {
     if (!name && prompt.includes('Batch worktree')) warn('final check of the checkout in another tree')
     return { suites: [{ name: 'UnitTests', exit: name === 'e' ? 1 : 0, report: { failed: 1, total: 9, listed: 1, fromRunner: true, setup: [], assertion: [{ message: 'boom', tests: ['T.a'] }] } }] }
   }
-  if (l === 'security') {
-    if (variant === 'repos' && !(prompt.includes('ccc3333') && prompt.includes('aaa1111 (`git -C /s`)') && prompt.includes('bbb2222 (`git -C /e`)'))) warn('security does not read the other repos\' commits there')
-    return { findings: [] }
-  }
-  if (l === 'merge prepare') return { exit: 0, nothing: 'nothing to merge: the spec carries no delta anchor', refused: [] }
   if (l === 'report') {
     if (variant === 'repos' && !(prompt.includes('"repo": "/s"') && prompt.includes('"name": "e/UnitTests"'))) warn('report without the repos of its batches or suites')
     if (variant === 'repos' && !prompt.includes("cd '/e' && cctoolkit bg log final-2026-11-27-1000-UnitTests")) warn('red suite of /e without its log command there')
@@ -152,6 +147,8 @@ const agent = async (prompt, o) => {
   return null
 }
 const workflow = async (name, a) => {
+  // The plan's merge step, nested beside the run-lot calls: nothing to merge in these plans.
+  if (name === 'cctoolkit:run-merge') { labels.push('run-merge'); return { state: 'nothing', lines: ['nothing to merge: the spec carries no delta anchor'], warnings: [], next: null } }
   const b = /-(F\d+)\.md$/.exec(a.sheet)[1]
   const tree = repoOf[b]
   labels.push(`run-lot ${b}${a.root ? ` ${a.root}` : ''}`)

@@ -13,7 +13,7 @@ Behaviour through real handler/service. Mock Infrastructure only (repositories, 
 
 1. Find test file + fixture of same use case; extend them.
 2. Observation: query = mock fed with data, then result; command = `SavedEvents` by type and payload.
-3. One red test at a time, then minimal code via `/implement-tdd`.
+3. One red test at a time, then the minimal code that turns it green (`run-lot`'s `tdd-cycle`).
 4. Run targeted test. Green only on exit code `0`.
 
 ## Rules

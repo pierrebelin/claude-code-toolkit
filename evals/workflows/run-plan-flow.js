@@ -1,9 +1,9 @@
 // Whole run-plan body driven by schema-shaped fake agents: F1 and F2 are set aside, F3 would run.
 // common: the breaker finds a cause shared by F1 and F2 — the plan stops before F3, a `breaker` line
 // written, the report given its common-cause section. distinct: the plan goes on and runs F3.
-// merge: every batch DONE — the merge is prepared, drafted by knowledge-merger and written by the run, the report
-// given its knowledge-base section, the result its `merge`. nomerge: every batch DONE, nothing to merge.
-// A security pass reads the batch commits after the final check; its findings (merge) go to `## To validate`.
+// merge: every batch DONE — run-merge, nested, writes the merge, the report given its knowledge-base section, the
+// result its `merge`. nomerge: every batch DONE, nothing to merge. A batch's security finding (F2 in merge, from its
+// run-lot result) goes to `## To validate`, `### Security`: no pass of its own after the plan.
 // A batch set aside keeps its saved cycles: F1's work kept under its ref resumes, F2 without a ref starts over.
 // distinct also gives F1 (set aside) and F3 (kept) an irreversible choice: only F3's heads the report, `## Irreversible choices`.
 // finalred: the final check finds a suite red — one count everywhere, the tests that did not run told apart.
@@ -40,22 +40,6 @@ const agent = async (prompt, o) => {
   if (l === 'final check' && !prompt.includes('`cctoolkit suites-plan --failures <log>`')) console.log('WARN final check without the failures read off the log')
   if (l === 'final check' && variant === 'finalred') return { suites: [{ name: 'IntegrationTests', exit: 2, report: FINAL_RED }] }
   if (l === 'final check') return { suites: [] }
-  if (l === 'security') {
-    if (!/Batch commits of the plan: abc12\df( abc12\df)*\./.test(prompt)) console.log('WARN security pass without the batch commits')
-    return { findings: variant === 'merge' ? [{ severity: 'Major', finding: 'archive reachable from another organisation', evidence: 'src/A.cs:12', fix: 'check the organisation link' }] : [] }
-  }
-  if (l === 'merge prepare') {
-    if (!prompt.includes('cctoolkit knowledge-merge prepare /r/todo/x/X-PLAN.md')) console.log('WARN merge prepare without the plan')
-    return variant === 'merge' ? { exit: 0, nothing: '', refused: [] } : { exit: 0, nothing: 'nothing to merge: the spec carries no delta anchor', refused: [] }
-  }
-  if (l === 'merge draft') {
-    if (o.agentType !== 'cctoolkit:knowledge-merger' || !prompt.includes('plan: /r/todo/x/X-PLAN.md · partial: no') || !prompt.includes('never `cctoolkit knowledge-write`')) console.log('WARN merge draft without its agent or its contract')
-    return { staged: true, stagedLine: 'staged: 2 file(s) — cctoolkit knowledge-write apply --merge X', files: ['+3 −0 docs/business/Catalog/rules.md'], warnings: [], blocked: '' }
-  }
-  if (l === 'merge apply') {
-    if (!prompt.includes('`cctoolkit knowledge-write apply --merge X 2>&1; echo "exit=$?"`')) console.log('WARN merge apply without its command')
-    return { exit: 0, lines: ['written: docs/business/Catalog/rules.md'] }
-  }
   if (l === 'report') {
     if (variant === 'distinct' && !(prompt.includes('partial work kept under `refs/cctoolkit/aside/x/F1`') && prompt.includes('aside-F2.patch` (`git apply` to take it back), the next run starts the batch over'))) console.log('WARN report without where the work set aside waits')
     if (variant === 'distinct' && !(/"irreversible": \[\s*"F3 — Design — response field legacyCode dropped"\s*\]/.test(prompt) && prompt.includes('- `## Irreversible choices` — right after the header') && prompt.includes('`1 irreversible choice(s) to review — `'))) console.log('WARN report without the irreversible choices of the batches kept, at its head')
@@ -74,14 +58,22 @@ const agent = async (prompt, o) => {
 }
 const IRREVERSIBLE = { F1: 'archived rows purged', F3: 'response field legacyCode dropped' }
 const workflow = async (name, a) => {
+  if (name === 'cctoolkit:run-merge') {
+    labels.push('run-merge')
+    if (a.plan !== '/r/todo/x/X-PLAN.md' || a.caller !== 'run-plan') console.log('WARN run-merge without the plan or its caller')
+    return variant === 'merge'
+      ? { state: 'written', lines: ['staged: 2 file(s) — cctoolkit knowledge-write apply --merge X', '+3 −0 docs/business/Catalog/rules.md', 'written: docs/business/Catalog/rules.md'], warnings: [], next: null }
+      : { state: 'nothing', lines: ['nothing to merge: the spec carries no delta anchor'], warnings: [], next: null }
+  }
   const b = /-(F\d+)\.md$/.exec(a.sheet)[1]
   labels.push(`run-lot ${b}`)
   const r = await lotResult(b)
   return variant === 'distinct' && IRREVERSIBLE[b] ? { ...r, toReview: [{ step: b === 'F1' ? 'Cycle C1' : 'Design', text: IRREVERSIBLE[b], why: '', irreversible: true }] } : r
 }
 const lotResult = async b => {
+  const security = variant === 'merge' && b === 'F2' ? [{ step: 'Security', text: 'Major — archive reachable from another organisation', why: 'src/A.cs:12 ; proposed fix: check the organisation link' }] : []
   return b === 'F3' || variant === 'merge' || variant === 'nomerge' || variant === 'finalred'
-    ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [] }
+    ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: [], minors: [] }
     : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [] }
 }
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', src)

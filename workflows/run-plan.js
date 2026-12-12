@@ -8,8 +8,7 @@ export const meta = {
     { title: 'Gate', detail: 'report status, plan heading, build green, one repair, a package producer packed into the local feed, batch commit, journal; a worktree batch committed there, landed on the checkout, its build checked once landed — a conflict or a red build reruns it alone; a batch of another repo gated and committed in that repo, its plan and sheet brought back' },
     { title: 'Aside', detail: 'blocked batch: partial work saved under a git ref (and a patch to read), its saved cycles kept, tree restored to the batch start, dependents skipped — the next run puts the work back and resumes; from the second, an arbiter looks for a cause common to the batches set aside — one stops the plan' },
     { title: 'Final check', detail: 'every test suite run whole once, integration included, after the last batch, in the checkout and in each other repo a batch was committed in: reported, never blocking' },
-    { title: 'Security', detail: 'one read-only pass over the batch commits of the plan: findings listed for review, never blocking' },
-    { title: 'Merge', detail: 'whole plan delivered, spec written against the knowledge base: its merge drafted by knowledge-merger from the spec delta and written by the run — a refusal leaves it staged, /cctoolkit:knowledge-merge shows it and writes it on confirmation' },
+    { title: 'Merge', detail: 'whole plan delivered, spec written against the knowledge base: run-merge, nested — its merge drafted by knowledge-merger from the spec delta and written by the run — a refusal leaves it staged, /cctoolkit:knowledge-merge shows it and writes it on confirmation' },
     { title: 'Report', detail: 'run/<stamp>.md: every decision taken without the user first, then batches, final check and journal; run lines of run/.work.jsonl removed, notification' },
   ],
 }
@@ -71,9 +70,6 @@ const REPORT = obj({ path: str, lastLine: str })
 const FAILURE_GROUP = obj({ message: str, tests: arr(str) })
 const FINAL = obj({ suites: arr(obj({ name: str, exit: int, report: obj({ failed: int, total: int, listed: int, fromRunner: bool, setup: arr(FAILURE_GROUP), assertion: arr(FAILURE_GROUP) }, ['total']), last: arr(str), stalled: bool }, ['report', 'last', 'stalled'])) })
 const BREAKER = obj({ commonCause: bool, cause: str, batches: arr(str), fixBeforeRelaunch: str })
-const PREPARED = obj({ exit: int, nothing: str, refused: arr(str) })
-const APPLIED = obj({ exit: int, lines: arr(str) })
-const MERGED = obj({ staged: bool, stagedLine: str, files: arr(str), warnings: arr(str), blocked: str })
 const PAIR = obj({ batches: arr(obj({ batch: str, repo: str, sheet: str })), apart: arr(obj({ batch: str, reason: str })) })
 const WORKTREE = obj({ ok: bool, path: str, detail: str })
 const LANDED = obj({ landed: bool, commit: str, from: str, detail: str })
@@ -737,29 +733,6 @@ const finalRed = finalCheck ? finalCheck.suites.filter(x => x.exit !== 0) : []
 for (const x of finalRed) toReview.push({ batch: '—', step: 'Final check', text: finalText(x, `final-${pre.stamp}-${x.suite || x.name}`), why: (x.last || []).join(' / ') })
 if (finalRed.length) log(`final check red: ${finalRedNames(finalRed)}`)
 
-// One security pass over what the plan committed, read-only, never a stop: the audits judge a batch
-// against its sheet, none looks at the plan's changes for what an attacker can reach. The prompt (classes,
-// severities, guidance file) lives once in agents/security-reviewer.md; run-lot's closing runs the same agent
-// per batch and declares the same SECURITY schema (a Workflow script imports nothing, as for obj/arr/str).
-const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, finding: str, evidence: str, fix: str })) })
-const committed = ran.map(r => [(/\bcommitted ([0-9a-f]{4,40}):/.exec(r.commit || '') || [])[1], r.repo]).filter(([c]) => c)
-const commitsIn = committed.filter(([, repo]) => !repo).map(([c]) => c)
-const commitsElsewhere = committed.filter(([, repo]) => repo).map(([c, repo]) => `${c} (\`git -C ${repo}\`)`)
-const security = committed.length
-  ? await (phase('Security'), agent(
-      [
-        'Workflow run-plan, security pass after the last batch, over the commits of the whole plan (cross-batch view).',
-        '',
-        `Batch commits of the plan: ${[...commitsIn, ...commitsElsewhere].join(' ')}. Read them with \`git show --stat <commit>\`, then bounded \`git show <commit> -- <path>\` on production files only, never tests${commitsElsewhere.length ? ' — a commit of another repository read with the \`git -C <repo>\` given beside it' : ''}.`,
-        'Return the findings through the structured output.',
-      ].join('\n'),
-      { agentType: 'cctoolkit:security-reviewer', schema: SECURITY, phase: 'Security', label: 'security', model: 'sonnet', effort: 'medium' },
-    ).catch(() => null))
-  : null
-if (committed.length && !security) toReview.push({ batch: '—', step: 'Security', text: 'security pass without result: run /security-review on the plan commits' })
-for (const f of security ? security.findings : []) toReview.push({ batch: '—', step: 'Security', text: `${f.severity} — ${f.finding}`, why: `${f.evidence} ; proposed fix: ${f.fix}` })
-if (security && security.findings.length) log(`security: ${security.findings.length} finding(s) to validate`)
-
 // The base changes once per feature, when its plan is delivered whole: the merge is drafted from the
 // spec's delta and written here, autonomously — the spec was validated before the plan, nothing is left
 // to arbitrate. The user reviews it in `git diff` with the code. A refusal or a block leaves it staged.
@@ -767,48 +740,8 @@ if (security && security.findings.length) log(`security: ${security.findings.len
 let merge = null
 if (!reason && !scope && ran.some(r => r.status === DONE)) {
   phase('Merge')
-  const prep = await agent(
-    [
-      FRAME,
-      '',
-      `One call: \`cctoolkit knowledge-merge prepare ${pre.plan} 2>&1; echo "exit=$?"\`.`,
-      '`exit` = the code on the last line; `nothing` = the line starting `nothing to merge: `, empty when none; `refused` = every line starting `refused: ` or `collision: `, verbatim.',
-    ].join('\n'),
-    { schema: PREPARED, phase: 'Merge', label: 'merge prepare', ...SHELL },
-  ).catch(() => null)
-  const skill = `/cctoolkit:knowledge-merge ${words[0]}`
-  if (!prep) merge = { state: 'failed', lines: ['prepare agent without result'], next: skill }
-  else if (prep.exit === 0 && prep.nothing) merge = { state: 'nothing', lines: [prep.nothing] }
-  else if (prep.exit !== 0) merge = { state: 'refused', lines: prep.refused.length ? prep.refused : [`exit=${prep.exit}`], next: skill }
-  else {
-    const m = await agent(
-      [
-        'Workflow run-plan, knowledge-base merge after the last batch. Autonomous mode: nobody answers. Never AskUserQuestion, never a Git command that writes, never `cctoolkit knowledge-write`: the workflow writes the staged merge itself after your report. Return the report fields through the structured output.',
-        '',
-        `plan: ${pre.plan} · partial: no`,
-        '`staged` true with `## MERGE STAGED`: `stagedLine` = the `staged:` line, `files` = the `+n −n <file>` lines, `warnings` = the `WARN` lines left, `blocked` empty. `## BLOCKED`: `staged` false, `blocked` = the cause, `files` = its output lines.',
-      ].join('\n'),
-      { agentType: 'cctoolkit:knowledge-merger', schema: MERGED, phase: 'Merge', label: 'merge draft' },
-    ).catch(e => ({ staged: false, stagedLine: '', files: [], warnings: [], blocked: `knowledge-merger failed: ${e.message}` }))
-    merge = m && m.staged
-      ? { state: 'staged', lines: [m.stagedLine, ...m.files], warnings: m.warnings, next: skill }
-      : { state: 'blocked', lines: [m ? m.blocked : 'agent without result', ...(m ? m.files : [])], next: skill }
-  }
-  if (merge.state === 'staged') {
-    const code = pre.plan.replace(/^.*[\\/]/, '').replace(/-PLAN\.md$/, '')
-    const ap = await agent(
-      [
-        FRAME,
-        '',
-        `One call: \`cctoolkit knowledge-write apply --merge ${code} 2>&1; echo "exit=$?"\`.`,
-        '`exit` = the code on the last line; `lines` = every other output line, verbatim.',
-      ].join('\n'),
-      { schema: APPLIED, phase: 'Merge', label: 'merge apply', ...SHELL },
-    ).catch(() => null)
-    merge = ap && ap.exit === 0
-      ? { state: 'written', lines: [...merge.lines, ...ap.lines], warnings: merge.warnings, next: null }
-      : { state: 'refused', lines: ap ? ap.lines : ['apply agent without result'], warnings: merge.warnings, next: skill }
-  }
+  merge = await workflow('cctoolkit:run-merge', { plan: pre.plan, caller: 'run-plan' })
+    .catch(e => ({ state: 'failed', lines: [`run-merge failed: ${e.message}`], warnings: [], next: `/cctoolkit:knowledge-merge ${words[0]}` }))
   if (merge.state !== 'nothing') {
     log(`knowledge base: merge ${merge.state}${merge.next ? ` — ${merge.next}` : ''}`)
     await journal(`knowledge base: merge ${merge.state} — ${merge.lines[0]}`)

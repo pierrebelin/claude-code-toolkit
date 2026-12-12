@@ -11,7 +11,7 @@ A `/compact` summary weighs ~60k tokens and is replayed on every turn until the 
 
 $ARGUMENTS
 
-Inside a kit workflow (`run-lot`, `run-plan`, `run-fix`, `run-change`, `run-sync`) the run folder already holds the state: give the command that relaunches it on its plan or sheet, and stop.
+Inside a kit workflow (`run-lot`, `run-plan`, `run-change`, `run-merge`, `run-sync`) the run folder already holds the state: give the command that relaunches it on its plan or sheet, and stop.
 
 ## 1. State
 

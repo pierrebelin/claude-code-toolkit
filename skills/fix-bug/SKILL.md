@@ -1,12 +1,12 @@
 ---
 name: fix-bug
-description: "Use when the user brings a bug (ticket, failing behaviour) to fix: checks it is not already fixed, diagnoses the cause in a read-only subagent, settles with the user whether it is a bug or a spec gap, writes a one-batch fix plan, then launches the run-fix workflow (RED, GREEN, diff audit, knowledge base updated)."
+description: "Use when the user brings a bug (ticket, failing behaviour) to fix: checks it is not already fixed, diagnoses the cause in a read-only subagent, settles with the user whether it is a bug or a spec gap, writes a one-batch fix plan, then launches the run-change workflow on it (RED, GREEN, diff audit, knowledge base updated)."
 argument-hint: "<ticket text or id> [--code <code>]"
 ---
 
 # Fix a bug — cause, one decision, then the workflow
 
-One stop only: the user validates the cause and the verdict (§2). Everything after it is the `run-fix` workflow (`workflows/run-fix.js`): no plan mode, no estimate turn, no full suite, no manual test writing.
+One stop only: the user validates the cause and the verdict (§2). Everything after it is the `run-change` workflow (`workflows/run-change.js`) run on the fix plan: no plan mode, no estimate turn, no full suite, no manual test writing.
 
 $ARGUMENTS
 
@@ -54,12 +54,12 @@ Then, one message: `cctoolkit sheet-cycles todo/<code>/<CODE>-PLAN-F1.md --index
 
 ## 4. Launch
 
-`/effort medium` (`hooks/implement-tdd-guard.sh`). Skill `cctoolkit:run-fix`, argument = `todo/<code>/<CODE>-PLAN.md` as text. Do not watch it: the notification brings the result.
+`/effort medium`: the run's agents that set no effort of their own inherit the session's. Skill `cctoolkit:run-change`, argument = `todo/<code>/<CODE>-PLAN.md` as text, followed by ` --delta none` when the verdict is **Bug** — the spec carries no delta, so no merge agent runs. The plan as argument skips the run's draft: the fix plan is the one written above. Do not watch it: the notification brings the result.
 
 ## 5. Relay
 
 A result whose `irreversible` is not empty → the message opens with `## Irreversible choices` and every line of it verbatim, one bullet each, before anything else: choices the run took alone that transform or delete persisted data or take something out of a public contract.
 
-Then, from the result, ≤ 15 lines: status, audit verdict and minors, `toReview` entries (decisions the run took alone), knowledge base from `merge` (`written` with its files; absent = nothing to merge, the base already states the rule; otherwise its lines and `next`), and `next`. `BLOCKED` → its reason and `report` path; the plan stays under `todo/<code>/`, a new `/cctoolkit:run-fix` resumes from the saved cycles.
+Then, from the result, ≤ 15 lines: status, audit verdict and minors, `toReview` entries (decisions the run took alone), knowledge base from `merge` (`written` with its files; absent = nothing to merge, the base already states the rule; otherwise its lines and `next`), and `next`. `BLOCKED` → its reason and `report` path; the plan stays under `todo/<code>/`, the `next` of the result names the command that resumes from the saved cycles (`/cctoolkit:run-change <plan>`, ` --delta none` kept).
 
 Then the commit message for the knowledge-base diff left in the tree, in the repo's commit language: subject `docs(<context>): <rule> — <one line>`, body = the cause and the decision taken in §2.

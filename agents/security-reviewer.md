@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews a change set for the security defects it brings, read-only and fast, when the run-lot closing, the run-plan end-of-plan pass or /verify-ddd-tdd --axes Security delegates it. Reading and searching only.
+description: Reviews a change set for the security defects it brings, read-only and fast, when the run-lot closing or /verify-ddd-tdd --axes Security delegates it. Reading and searching only.
 tools:
   - Read
   - Glob

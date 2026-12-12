@@ -8,6 +8,6 @@ The kit's skills, agents and references ship in the `cctoolkit` plugin, outside 
 
 **The business knowledge base** (`knowledge.root`, `docs/business` by default) is read through `cctoolkit ask`: `--handler <Name>` before changing a handler outside the kit's flow — its use case and the rules that bind it; `--impact <id>` before changing an object other contexts may rely on; `"<question>"`, `--id`, `--context` otherwise. A context's `rules.md`, `decisions.md` and `HISTORY.md` are never read whole.
 
-Skills and agents are namespaced: `/cctoolkit:implement-tdd`, `subagent_type: cctoolkit:tdd-cycle`. A bare name in prose (`/implement-tdd`, `tdd-cycle`) designates the namespaced one — except `tests-*`: the test-authoring skills are the repo's own, copied from the layout preset into `.claude/skills/` by `/cctoolkit:kit-init`, so `/tests-unit-tests`, or `tests-unit-tests` in a sheet's `skill` field, is invoked without prefix.
+Skills and agents are namespaced: `/cctoolkit:fix-bug`, `subagent_type: cctoolkit:tdd-cycle`. A bare name in prose (`/fix-bug`, `tdd-cycle`) designates the namespaced one — except `tests-*`: the test-authoring skills are the repo's own, copied from the layout preset into `.claude/skills/` by `/cctoolkit:kit-init`, so `/tests-unit-tests`, or `tests-unit-tests` in a sheet's `skill` field, is invoked without prefix.
 
 What belongs to the repo stays in `.claude/`: `kit.config.json`, `rules/`, the `skills/tests-*`, `settings.json`.

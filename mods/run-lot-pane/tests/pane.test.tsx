@@ -1564,7 +1564,7 @@ test('plan demo: running plan view, batch opened, plan end', async ($, on) => {
   await end.unmount()
 })
 
-test('plan merge demo: the plan delivered whole, its knowledge-base merge written under the outcome, the Final check, Security and Merge steps', async ($, on) => {
+test('plan merge demo: the plan delivered whole, its knowledge-base merge written under the outcome, the Final check and Merge steps', async ($, on) => {
   runWorld(on, {})
   await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
   await paneCommand($, 'demo plan merge')
@@ -1580,7 +1580,8 @@ test('plan merge demo: the plan delivered whole, its knowledge-base merge writte
     expect(await ui.find({ type: 'Text', text: 'INDEX.md written' })).toBeDefined()
     expect((await ui.find({ type: 'Text', text: /^WARN CAT-CU-01: rewritten without a line removed/ }))?.props.color).toBe('warning')
     expect(await ui.find({ type: 'Text', text: /^→ / })).toBeUndefined()
-    for (const label of ['final check', 'security', 'merge prepare', 'merge draft', 'merge apply']) expect(await ui.find({ type: 'Text', text: label })).toBeDefined()
+    for (const label of ['final check', 'merge draft', 'merge apply']) expect(await ui.find({ type: 'Text', text: label })).toBeDefined()
+    for (const label of ['security', 'merge prepare']) expect(await ui.find({ type: 'Text', text: label })).toBeUndefined()
     await ui.unmount()
   }
 

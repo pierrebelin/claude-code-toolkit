@@ -20,15 +20,6 @@
         ]
       },
       {
-        "matcher": "Skill",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/implement-tdd-guard.sh\""
-          }
-        ]
-      },
-      {
         "matcher": "Read",
         "hooks": [
           {
@@ -64,16 +55,6 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/handler-claude-md-check.sh\""
-          }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/implement-tdd-guard.sh\""
           }
         ]
       }

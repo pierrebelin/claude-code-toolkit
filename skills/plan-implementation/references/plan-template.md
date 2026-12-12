@@ -168,7 +168,7 @@ Signature and pseudo-code detail of every artefact `## Cycles` cites. Reference 
 
 ## Cycles
 
-TDD contract of the batch, read by `run-lot` through `cctoolkit sheet-cycles <sheet> --index` (exit 0 required). Fields: `/implement-tdd` `references/design.md` § "The `## Cycles` block"; waves and caps: `parallelism.md`. One cycle = one homogeneous pattern, one test project, at most 4 test files and 8 production files. A step split past a cap never shares a test method between its cycles: a data-driven theory becomes one theory per cycle (`parallelism.md` of `implement-tdd`). Order inside a cycle: success first (it fixes the signatures), refusals next. No anchor comment needed on this heading.
+TDD contract of the batch, read by `run-lot` through `cctoolkit sheet-cycles <sheet> --index` (exit 0 required). Fields: `skills/implement-tdd/references/design.md` § "The `## Cycles` block"; waves and caps: `parallelism.md`. One cycle = one homogeneous pattern, one test project, at most 4 test files and 8 production files. A step split past a cap never shares a test method between its cycles: a data-driven theory becomes one theory per cycle (`parallelism.md` of `implement-tdd`). Order inside a cycle: success first (it fixes the signatures), refusals next. No anchor comment needed on this heading.
 
 ```json
 {

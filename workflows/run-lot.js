@@ -3,7 +3,7 @@ export const meta = {
   description: 'FX batch under strict TDD, autonomous: cycles from the sheet, RED/GREEN per behaviour, global green, pre-audit, audit',
   whenToUse: 'Implement a plan batch without human intervention. Argument: path of the batch sheet, `todo/<code>/<CODE>-PLAN-FX.md`; plan, batch and run folder are derived from it.',
   phases: [
-    { title: 'Design', detail: 'cycle index of the sheet; design writes the `## Cycles` block only when absent or invalid; declaratives' },
+    { title: 'Design', detail: 'cycle index of the sheet — a `## Cycles` block absent or invalid stops the batch before any code; declaratives' },
     { title: 'RED · GREEN', detail: 'one tdd-cycle agent per cycle writes its RED, passes the checkpoint the hook checks, then its GREEN and the handler CLAUDE.md; a cycle starts once every earlier cycle it meets is done, run.parallelCycles at once; rejected → one retry, then a diagnosis and one on opus, then stop; a failing run is rerun by the TDD scope hook and its failures handed to both' },
     { title: 'Global green', detail: 'beside the pre-audit gate: suites run on haiku as cctoolkit suites-plan resolves them; red → suites repair, first on sonnet then on the session model, its writes under the test roots checked against testEdits; closing level full or light read off the batch diff' },
     { title: 'Closing', detail: 'cctoolkit pre-audit and what it lists, one pass beside global green; what stays red goes to the audit' },
@@ -81,8 +81,9 @@ const CYCLE = obj({
   redContract: str,
 }, ['files', 'tests', 'reads', 'redContract'])
 
-// The closing level, `full` or `light` (lib/closing_level.py): planned by `sheet-cycles --index`,
-// read off the batch diff by `cctoolkit closing-level` once the suites are green.
+// The closing level, `full` or `light` (lib/closing_level.py): read off the batch diff by `cctoolkit closing-level`
+// once the suites are green, unread → full. The level `sheet-cycles --index` prints is not used: it was wrong in 8 of
+// 38 runs (2026-10-20 to 12-12).
 const FULL = 'full'
 const LIGHT = 'light'
 const LEVEL = obj({ level: { type: 'string', enum: [FULL, LIGHT] }, reasons: arr(str), production: int }, ['production'])
@@ -90,8 +91,6 @@ const LEVEL = obj({ level: { type: 'string', enum: [FULL, LIGHT] }, reasons: arr
 const INDEX = obj({ ok: bool, missing: bool, errors: arr(str), declaratives: arr(str), closing: LEVEL, count: int, parallel: int, cycles: arr(CYCLE) }, ['closing', 'count', 'parallel'])
 
 const DIAGNOSIS = obj({ cause: str, fix: str })
-
-const DESIGN = obj({ blocked: bool, reason: str, review: arr(str) }, ['review'])
 
 const RED = obj({
   status: { type: 'string', enum: ['RED', 'ALREADY_GREEN', 'BLOCKED'] },
@@ -642,7 +641,7 @@ function renderReport(status, reason, verdict) {
     ...(auditGaps.length ? auditGaps : ['None.']),
     ...(status === DONE
       ? []
-      : ['', '## Resume', '', `Stop on a blocked design or declaratives, a cycle still rejected after its retry and its \`${LAST_MODEL}\` attempt, a global green not reached or a Blocking on Correctness after the fix: fix the cause, write the decision into the \`decisions\` field of the cycles it touches in the \`## Cycles\` block of \`${sheet}\` (and as \`Hn\` marked \`${USER}\` under \`## Assumptions\`), then launch a new \`/run-plan\` or \`/run-lot ${sheet}\`: cycles already through (\`cycle\` lines of \`${workFile}\`) are not redone. Under \`/run-plan\`, the batch was set aside: tree put back to its start state, partial work in \`<stamp>-aside-${batch}.patch\` of the run folder, cycles cleared, the batch starts over.`]),
+      : ['', '## Resume', '', `Stop on a \`## Cycles\` block absent or invalid, on blocked declaratives, a cycle still rejected after its retry and its \`${LAST_MODEL}\` attempt, a global green not reached or a Blocking on Correctness after the fix: fix the cause, write the decision into the \`decisions\` field of the cycles it touches in the \`## Cycles\` block of \`${sheet}\` (and as \`Hn\` marked \`${USER}\` under \`## Assumptions\`), then launch a new \`/run-plan\` or \`/run-lot ${sheet}\`: cycles already through (\`cycle\` lines of \`${workFile}\`) are not redone. Under \`/run-plan\`, the batch was set aside: tree put back to its start state, partial work in \`<stamp>-aside-${batch}.patch\` of the run folder, cycles cleared, the batch starts over.`]),
   ].join('\n') + '\n'
 }
 
@@ -710,45 +709,6 @@ const readIndex = (target, phaseName) => agent(
   { schema: INDEX, phase: phaseName, label: `index ${fileName(target).split(/[\\/]/).pop()}`, model: 'haiku', effort: 'low' },
 ).catch(() => null)
 
-function designPrompt(target, targetBatch) {
-  return [
-    FRAME,
-    '',
-    `You are the design of batch ${targetBatch}, without delegation: you write the \`## Cycles\` block of its sheet \`${target}\`; other agents write tests and code from that block alone.`,
-    `First call: \`${indexCommand(target)}\`. Exit 0 → the block is already valid: return \`blocked: false\` at once, nothing else.`,
-    'Otherwise read, in one message: `<kit>/skills/implement-tdd/references/design.md`, `test-scope.md` and `parallelism.md` of the same folder, then analyse the batch per `design.md`.',
-    `Earlier batches and sheet paths in one call: \`cctoolkit plan-next-batch ${plan} --context ${targetBatch}\` prints the \`## Audit gaps\` of the earlier batches' reports, the \`${USER}\`/GAPS lines of the sheets, saved cycles, and the source and test paths the sheet cites that do not exist. Never reread those reports nor grep those sheets.`,
-    'A choice an earlier audit rejected or a recorded user decision overrides a contrary line of the sheet (test level, double, exception "carried over"): design per the source, one `review` line citing it. Never design a choice already rejected.',
-    'An absent cited path is either a file the batch creates (`toCreate`) or a stale anchor: fix the stale one in the block, never search for it twice.',
-    `Ambiguity → decide, never stop: the option the spec, the rules, the handler \`CLAUDE.md\` or an earlier decision favour, else the smallest one keeping every RM/CU; one line in \`review\` (question → choice → why). A choice that changes scope or an RM/CU also gets one line under \`## Decisions\`, marked \`${TO_REVIEW}\`, and its \`review\` line opens with \`visible: \` — the user validates those, the other lines are the run's log. A choice that transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event), opens with \`irreversible: \` instead. \`blocked: true\` only when no option is defensible (options of comparable weight on behaviour a customer sees, data loss, security, contract of an external system) or the sheet cannot be implemented at all.`,
-    `A \`${USER}\` of the sheet overriding a contract → its text in \`decisions\` of each cycle it touches.`,
-    'Saved cycles listed by `--context`: keep their `behaviour` verbatim in the block, the run reuses them by that key.',
-    '',
-    'Write the block per `design.md` § "The `## Cycles` block": one `## Cycles` section before `## Assumptions`, one ```json fence. It replaces `## TDD sequence` and `## Ancrages`: delete those sections once their content is in the block, and the `TDD:` lines with them.',
-    'Declarative artefacts are never written by you: list them in `declaratives`, the run writes them before the first RED.',
-    `Last: \`${indexCommand(target)}\` until exit 0, fixing what it lists; still exit 1 after three rounds → \`blocked: true\`, \`reason\` = its errors.`,
-    '`review` = one line per choice made in place of the user (empty when none).',
-  ].filter(l => l !== '').join('\n')
-}
-
-const designAgent = (target, targetBatch, suffix = '') => agent(
-  designPrompt(target, targetBatch) + suffix,
-  { schema: DESIGN, phase: 'Design', label: 'design' },
-)
-
-async function designed(suffix) {
-  const d = await designAgent(sheet, batch, suffix)
-  if (!d || d.blocked) return { design: d, index: null }
-  return { design: d, index: await readIndex(sheet, 'Design') }
-}
-
-const designRejected = x => (!x || !x.design ? 'design agent without result'
-  : x.design.blocked ? `BLOCKED — ${x.design.reason}`
-  : !x.index ? 'index agent without result'
-  : !x.index.ok ? `\`## Cycles\` still invalid — ${x.index.errors.join(' ; ')}: fix the block, then rerun \`${indexCommand(sheet)}\` until exit 0`
-  : !whole(x.index) ? `index relayed with ${x.index.cycles.length} of its ${x.index.count} cycle(s)`
-  : null)
-
 // An agent relays the index: a copy short of cycles would run none of them (2026-10-21: `cycles: []` relayed
 // for a 7-cycle block, the run went straight to the global green). `count` is printed by `sheet-cycles --index`.
 const whole = x => !x || !x.ok || !Number.isInteger(x.count) || x.cycles.length === x.count
@@ -783,12 +743,16 @@ if (!whole(lotIndex)) {
   lotIndex = await readIndex(sheet, 'Design')
   if (!whole(lotIndex)) return await finish(BLOCKED, `cycle index relayed incomplete twice (${lotIndex.cycles.length} of ${lotIndex.count} cycles): rerun the batch`)
 }
+// The sheet's writer checks its block (`sheet-cycles --index` exit 0 before /plan-implementation's review, /fix-bug's
+// and run-change's launch): a block absent or invalid here is a sheet edited by hand since — the batch stops, nothing
+// written, and says what to fix. No agent designs the block in the run any more (docs/BRICKS.md § Simplification log).
+if (!lotIndex) lotIndex = await readIndex(sheet, 'Design')
 if (!lotIndex || !lotIndex.ok) {
-  log(!lotIndex ? 'cycle index unread — design writes the block' : lotIndex.missing ? 'no `## Cycles` block — design writes it' : `\`## Cycles\` invalid — design fixes it: ${short(lotIndex.errors.join(' ; '), 80)}`)
-  const { result, reason } = await withRetry('Design', designed, designRejected)
-  if (reason) return await finish(BLOCKED, `design — ${reason}`)
-  for (const line of result.design.review || []) decided('Design', line)
-  lotIndex = result.index
+  return await finish(BLOCKED, !lotIndex
+    ? 'cycle index unread: rerun the batch'
+    : lotIndex.missing
+      ? `no \`## Cycles\` block in ${sheet}: the sheet's writer (/cctoolkit:plan-implementation, /cctoolkit:fix-bug, run-change's draft) writes it`
+      : `\`## Cycles\` invalid — ${short(lotIndex.errors.join(' ; '), 300)}: fix the block, run \`${indexCommand(sheet)}\` until exit 0, then relaunch`)
 }
 
 const settledGreen = r => r.status === 'ALREADY_GREEN' && !(r.pendingRipple || []).length
@@ -870,9 +834,6 @@ async function runCycles(cycles, cap) {
     if (reason && !stop) stop = reason
   }
 }
-
-const planned = lotIndex.closing && lotIndex.closing.level === LIGHT ? LIGHT : FULL
-log(`closing planned ${planned}${lotIndex.closing && lotIndex.closing.reasons.length ? ` — ${short(lotIndex.closing.reasons.join(' ; '), 100)}` : ''}`)
 
 {
   const stop = await runCycles(pending, Math.max(1, Math.min(3, lotIndex.parallel || 1)))

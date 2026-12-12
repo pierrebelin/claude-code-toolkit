@@ -386,7 +386,7 @@ test('demo plan: graph as a tree on the terminal and an SVG on the desktop, entr
   expect(await ui.find({ type: 'Text', text: /✎ F3 {2}restore keeps the archive date · pending/ })).toBeDefined()
 
   await ui.press({ key: 'open-graph' })
-  expect(await ui.find({ type: 'Text', text: /^⊘ F6 Export schedule · blocked: F5 set aside — design blocked: no defensible export format/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^⊘ F6 Export schedule · blocked: F5 set aside — `## Cycles` invalid: no export format chosen/ })).toBeDefined()
   // A node's tone goes to its glyph; a batch waiting to start reads dim.
   const node = await ui.find({ type: 'Text', text: /^✗ F5 Export the products/ })
   expect((node?.children[0] as { props?: { color?: string } } | undefined)?.props?.color).toBe('error')
@@ -398,7 +398,7 @@ test('demo plan: graph as a tree on the terminal and an SVG on the desktop, entr
   await ui.press({ key: 'open-validate' })
   expect(await hung(ui, /^✓ kept · applied$/)).toBe(4)
   expect(await hung(ui, /^export format undecided: CSV or the catalog JSON feed \(no rule names one/)).toBe(4)
-  expect(await hung(ui, /^design blocked: no defensible export format, CSV or the catalog JSON feed — patch run\/2026-10-10-0912-aside-F5\.patch$/)).toBe(4)
+  expect(await hung(ui, /^`## Cycles` invalid: no export format chosen, CSV or the catalog JSON feed — patch run\/2026-10-10-0912-aside-F5\.patch$/)).toBe(4)
   expect(await hung(ui, /^reuse the archived flag of the catalog$/)).toBe(4)
   await ui.press({ key: 'open-lot-F2' })
   expect(await ui.find({ key: 'open-graph' })).toBeUndefined()

@@ -77,8 +77,6 @@ const agent = async (prompt, o) => {
     return { ok: true, detail: 'restored' }
   }
   if (l === 'final check') return { suites: [] }
-  if (l === 'security') return { findings: [] }
-  if (l === 'merge prepare') return { exit: 0, nothing: 'nothing to merge: the spec carries no delta anchor', refused: [] }
   if (l === 'report') {
     if (variant !== 'serial' && !(prompt.includes('gets ` ∥ <with>` after its status') && prompt.includes('cctoolkit batch-worktree prune;') && prompt.includes('"with": "F2"'))) warn('report not told which batches ran together')
     if (variant === 'serial' && (prompt.includes('∥') || prompt.includes('batch-worktree'))) warn('serial report mentions parallel runs')
@@ -89,6 +87,8 @@ const agent = async (prompt, o) => {
   return null
 }
 const workflow = async (name, a) => {
+  // The plan's merge step, nested beside the run-lot calls: nothing to merge in these plans.
+  if (name === 'cctoolkit:run-merge') { labels.push('run-merge'); return { state: 'nothing', lines: ['nothing to merge: the spec carries no delta anchor'], warnings: [], next: null } }
   const b = /-(F\d+)\.md$/.exec(a.sheet)[1]
   runs.push(b)
   const inTree = !!a.root

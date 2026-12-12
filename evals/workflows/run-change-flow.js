@@ -1,11 +1,14 @@
-// Whole run-change body driven by schema-shaped fake agents and a fake run-lot.
-// written: the draft READY with one assumption, the batch DONE, the delta prepared, drafted by knowledge-merger and written.
+// Whole run-change body driven by schema-shaped fake agents, a fake run-lot and a fake run-merge.
+// written: the draft READY with one assumption, the batch DONE, the delta merged by run-merge.
 // toobig: the draft TOO_BIG — the run stops before run-lot, business-spec named.
 // ambiguous: the draft AMBIGUOUS — the run stops with its questions.
 // nopath: the draft READY without a plan path — BLOCKED before run-lot.
 // blocked: run-lot BLOCKED — the run stops with its reason and the resume command, no merge attempted.
 // resume: the argument is a plan path — no draft, run-lot on its sheet, then the merge.
-// Usage: node run-change-flow.js <run-change.js> written|toobig|ambiguous|nopath|blocked|resume
+// fix: the fix plan /fix-bug wrote, its spec rewriting a rule — no draft, run-lot, run-merge writes it.
+// nodelta: the fix plan with `--delta none` (verdict Bug) — no draft, run-lot, no merge at all.
+// refused: the fix plan, run-merge's apply refused — the merge stays staged, its skill named, listed to validate.
+// Usage: node run-change-flow.js <run-change.js> written|toobig|ambiguous|nopath|blocked|resume|fix|nodelta|refused
 const fs = require('fs')
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/^export const meta/m, 'const meta')
 const variant = process.argv[3] || 'written'
@@ -21,29 +24,29 @@ const agent = async (prompt, o) => {
     if (variant === 'nopath') return { ...READY, plan: '' }
     return READY
   }
-  if (l === 'merge prepare') {
-    if (!prompt.includes('`cctoolkit knowledge-merge prepare todo/chg-archive/CHG-ARCHIVE-PLAN.md 2>&1; echo "exit=$?"`')) console.log('WARN merge prepare without its command')
-    return { exit: 0, nothing: '', refused: [] }
-  }
-  if (l === 'merge draft') {
-    if (o.agentType !== 'cctoolkit:knowledge-merger' || !prompt.includes('plan: todo/chg-archive/CHG-ARCHIVE-PLAN.md · partial: no')) console.log('WARN merge draft without its agent or its contract')
-    return { staged: true, stagedLine: 'staged: 1 file(s)', files: ['+1 −1 docs/business/Catalog/rules.md'], warnings: [], blocked: '' }
-  }
-  if (l === 'merge apply') {
-    if (!prompt.includes('`cctoolkit knowledge-write apply --merge CHG-ARCHIVE 2>&1; echo "exit=$?"`')) console.log('WARN merge apply without its command')
-    return { exit: 0, lines: ['written: docs/business/Catalog/rules.md'] }
-  }
   console.log('UNHANDLED', l)
   return null
 }
+const FIX = ['fix', 'nodelta', 'refused'].includes(variant)
+const PLAN = FIX ? 'todo/fix-1/FIX-1-PLAN.md' : 'todo/chg-archive/CHG-ARCHIVE-PLAN.md'
 const workflow = async (name, a) => {
+  if (name === 'cctoolkit:run-merge') {
+    labels.push(`run-merge ${a.plan}`)
+    if (a.plan !== PLAN || a.caller !== 'run-change') console.log('WARN run-merge without the plan or its caller')
+    return variant === 'refused'
+      ? { state: 'refused', lines: ['refused: CAT-RM-003 belongs in Catalog/rules.md'], warnings: [], next: `/cctoolkit:knowledge-merge ${PLAN}` }
+      : { state: 'written', lines: ['staged: 1 file(s)', '+1 −1 docs/business/Catalog/rules.md', 'written: docs/business/Catalog/rules.md'], warnings: [], next: null }
+  }
   labels.push(`${name.replace(/^cctoolkit:/, '')} ${a.sheet}`)
-  if (name !== 'cctoolkit:run-lot' || a.sheet !== 'todo/chg-archive/CHG-ARCHIVE-PLAN-F1.md') console.log('WARN run-lot not launched on the change sheet')
+  if (name !== 'cctoolkit:run-lot' || a.sheet !== PLAN.replace(/\.md$/, '-F1.md')) console.log('WARN run-lot not launched on the plan\'s sheet')
   return variant === 'blocked'
     ? { status: 'BLOCKED', reason: 'C1 RED rejected twice', report: 'todo/chg-archive/run/batches/F1.md', toReview: [] }
     : { status: 'DONE', reason: '—', report: 'todo/chg-archive/run/batches/F1.md', audit: 'VALID', minors: [], hypotheses: [], toReview: [{ step: 'Audit', text: 'Major — Scope — x' }] }
 }
-const arg = variant === 'resume' ? 'todo\\chg-archive\\CHG-ARCHIVE-PLAN.md' : 'archived products must not be listed to their owner either --code chg-archive'
+const arg = variant === 'resume' ? 'todo\\chg-archive\\CHG-ARCHIVE-PLAN.md'
+  : variant === 'nodelta' ? 'todo/fix-1/FIX-1-PLAN.md --delta none'
+  : FIX ? 'todo/fix-1/FIX-1-PLAN.md'
+  : 'archived products must not be listed to their owner either --code chg-archive'
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'workflow', src)
 fn(arg, agent, m => console.log('log:', m), () => {}, workflow)
   .then(r => {

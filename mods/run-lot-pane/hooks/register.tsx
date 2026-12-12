@@ -2416,7 +2416,7 @@ export const demoRuns = (at: number, isFinished = false): WorkflowRun[] => {
   // The phases run-lot declares (workflows/run-lot.js), each detail shortened; `RED` is shown `RED · GREEN`.
   const phases = ['Design', 'RED', 'Global green', 'Closing', 'Audit', 'Report']
   const details = {
-    Design: 'cycle index of the sheet; design writes the `## Cycles` block only when absent or invalid; declaratives',
+    Design: 'cycle index of the sheet — a `## Cycles` block absent or invalid stops the batch; declaratives',
     RED: 'one tdd-cycle agent per cycle, its RED then its GREEN; disjoint cycles of a wave in parallel; rejected → one retry, then one on opus',
     'Global green': 'suites as cctoolkit suites-plan resolves them; red → suites repair',
     Closing: 'cctoolkit pre-audit and what it lists, beside global green',
@@ -2480,15 +2480,14 @@ const demoStep = (number: string, title: string, tdd: TddMarks): Step => ({ numb
 const demoPlanSheet = (lot: string, name: string, steps: Step[], isDone: boolean): Sheet => ({ lot, name, isDone, hypotheses: 0, steps })
 
 // The phases run-plan declares (workflows/run-plan.js), each detail shortened.
-const DEMO_PLAN_PHASES = ['Preflight', 'Batch', 'Gate', 'Aside', 'Final check', 'Security', 'Merge', 'Report']
+const DEMO_PLAN_PHASES = ['Preflight', 'Batch', 'Gate', 'Aside', 'Final check', 'Merge', 'Report']
 const DEMO_PLAN_DETAILS: Record<string, string> = {
   Preflight: 'plan check, doctor, docker, kit root, run folder',
   Batch: 'next batch, out-of-batch check, run-lot',
   Gate: 'report status, plan heading, fast suites, out-of-batch, snapshot',
   Aside: 'blocked batch: patch, tree restored, dependents skipped',
   'Final check': 'every suite run whole once after the last batch: reported, never blocking',
-  Security: 'one read-only pass over the batch commits: findings listed for review, never blocking',
-  Merge: 'whole plan delivered: knowledge-merger drafts the merge, the run writes it — a refusal leaves it staged',
+  Merge: 'whole plan delivered: run-merge — knowledge-merger drafts the merge, the run writes it; a refusal leaves it staged',
   Report: 'run report and notification',
 }
 
@@ -2511,7 +2510,7 @@ const demoPlanCast = (begin: number, loadedAt: number) => {
   const lotAgents = (lot: string, first: number, from: number, last: string | null, behaviours: string[], pace: number): WorkflowAgent[] => {
     const at = (minutes: number, seconds = 0) => Math.round(t(minutes, seconds) * pace)
     const steps: [string, string, number, string, string?][] = [
-      ['design', 'Design', at(3, 40), 'Opus'],
+      ['resume state', 'Design', at(0, 20), 'Haiku'],
       // One tdd-cycle agent per cycle, its RED then its GREEN, the cycles of a wave side by side.
       ...behaviours.map((one, index): [string, string, number, string, string] => [`RED C${index + 1} w${index < 2 ? 1 : 2} ${one} +GREEN`, 'RED', at(2, 30 + index * 40), 'Sonnet', 'tdd-cycle']),
       ['suites', 'Global green', at(1, 10), 'Haiku'],
@@ -2577,11 +2576,11 @@ export const demoPlanRuns = (at: number, isFinished = false): WorkflowRun[] => {
   }
   const f1 = lotAgents('F1', 3, t(1, 10), null, ['create', 'duplicate name'], 1)
   const f1End = endOf(f1)
-  // F5 stops at its design and is set aside: the plan goes on with F2, F6 held back behind it.
+  // F5 stops before its first cycle (its `## Cycles` block invalid) and is set aside: the plan goes on with F2, F6 held back behind it.
   const f5Start = f1End + t(1, 40)
   const f5 = [
-    agent('F5-0', 17, 'F5', 'design', 'Design', f5Start, f5Start + t(1, 50), 'done', 'Opus'),
-    agent('F5-1', 18, 'F5', 'report', 'Report', f5Start + t(1, 55), f5Start + t(2, 20), 'done', 'Haiku'),
+    agent('F5-0', 17, 'F5', 'resume state', 'Design', f5Start, f5Start + t(0, 20), 'done', 'Haiku'),
+    agent('F5-1', 18, 'F5', 'report', 'Report', f5Start + t(0, 25), f5Start + t(2, 20), 'done', 'Haiku'),
   ]
   const f5End = f5Start + t(2, 20)
   const f2Start = f5End + t(1, 40)
@@ -2647,7 +2646,7 @@ const DEMO_MERGE = {
 }
 
 // The plan delivered whole, as examples/ tells it: F1 archives, F2 restores and hides archived
-// products; every batch DONE, so the final check and the security pass run and the run writes the merge.
+// products; every batch DONE, so the final check runs and run-merge writes the merge.
 export const demoMergeRuns = (at: number): WorkflowRun[] => {
   const t = inMs
   const cast = (begin: number) => {
@@ -2658,8 +2657,7 @@ export const demoMergeRuns = (at: number): WorkflowRun[] => {
     const f2 = lotAgents('F2', 20, f2Start, null, ['restore', 'refuse not archived', 'hide archived'], 1.1)
     const f2End = endOf(f2)
     const checkEnd = f2End + t(1, 10) + t(3, 20)
-    const securityEnd = checkEnd + t(1, 30)
-    const draftFrom = securityEnd + t(0, 40)
+    const draftFrom = checkEnd + t(0, 10)
     const draftEnd = draftFrom + t(4, 10)
     const draft = agent('md', 40, null, 'merge draft', 'Merge', draftFrom, draftEnd, 'done', 'Sonnet', {
       type: 'cctoolkit:knowledge-merger', answer: `merge draft: ${DEMO_MERGE.lines[0]}`,
@@ -2671,8 +2669,6 @@ export const demoMergeRuns = (at: number): WorkflowRun[] => {
       supervisor('n2', 16, 'next batch', 'Batch', f1End + t(1, 10), t(0, 20)),
       supervisor('g2', 35, 'gate F2', 'Gate', f2End, t(1, 10)),
       supervisor('fc', 36, 'final check', 'Final check', f2End + t(1, 10), t(3, 20)),
-      supervisor('sc', 37, 'security', 'Security', checkEnd, t(1, 30)),
-      supervisor('mp', 38, 'merge prepare', 'Merge', securityEnd, t(0, 40)),
       { ...draft, effort: 'medium' },
       supervisor('ma', 41, 'merge apply', 'Merge', draftEnd, t(0, 20)),
       supervisor('rp', 42, 'report', 'Report', draftEnd + t(0, 20), t(0, 40)),
@@ -2732,7 +2728,7 @@ export const demoMergeRuns = (at: number): WorkflowRun[] => {
   ]
 }
 
-const DEMO_ASIDE = 'design blocked: no defensible export format, CSV or the catalog JSON feed'
+const DEMO_ASIDE = '`## Cycles` invalid: no export format chosen, CSV or the catalog JSON feed'
 const DEMO_STAMP = '2026-10-10-0912'
 const DEMO_RUN_REPORT = `todo/product-archiving/run/${DEMO_STAMP}.md`
 const DEMO_MERGE_STAMP = '2026-10-15-0840'

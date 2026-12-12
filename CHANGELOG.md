@@ -4,6 +4,20 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.28.0 — 2026-12-12
+
+- `cctoolkit`: a bug fix runs through `run-change`. `/cctoolkit:fix-bug` launches `/cctoolkit:run-change` on the fix plan it wrote, followed by `--delta none` when the verdict is a bug the knowledge base already states: the plan given skips the run's draft, `--delta none` skips the merge, so a plain bug fix spawns no knowledge-base agent at all. The `run-fix` workflow is gone: it ran the same three steps as `run-change`, written twice. A fix plan left by an earlier `run-fix` stop resumes with `/cctoolkit:run-change <plan>`.
+- `cctoolkit`: new `run-merge` workflow, the knowledge-base merge of a delivered spec, called by `run-plan` and `run-change`: `knowledge-merger` drafts the merge, then the run writes it. The haiku agent that ran `knowledge-merge prepare` before the merger is dropped: the merger runs `prepare` itself, so it ran twice. Typed alone, `/cctoolkit:run-merge <plan>` writes the merge of a delivered plan without asking — `/cctoolkit:knowledge-merge` still shows the diff and waits for your confirmation.
+- `cctoolkit`: `run-lot` no longer designs a batch. A sheet without a valid `## Cycles` block stops the batch `BLOCKED` before any code, naming what to fix; `/cctoolkit:plan-implementation`, `/cctoolkit:fix-bug` and `run-change`'s draft write and check that block. The design agent ran in 6 of 54 runs since 2026-10-20, the last on 2026-11-30, and blocked in half of them. A sheet written by hand runs `cctoolkit sheet-cycles <sheet> --index` until exit 0, as before.
+- `cctoolkit`: `run-plan` drops its end-of-plan security pass: 15 passes, 0 findings. The security pass beside every `run-lot` closing stays, and its findings still head the plan report's `### Security`.
+- `cctoolkit`: the `/cctoolkit:implement-tdd` skill is removed — type `/cctoolkit:run-lot <sheet>` or `/cctoolkit:run-plan <plan>`. It was the launcher of 5 batches out of 54. Its guard goes with it (no second batch in a session, no batch at effort high: it only ever watched that skill), and the statusline no longer writes the effort to a temporary file. `skills/implement-tdd/references/` stays: the method the run's agents and the sheet writers read.
+- `cctoolkit`: `run-lot` no longer logs the closing level `sheet-cycles --index` planned: the level is read off the diff, and the two differed in 8 runs of 38.
+- `run-lot-pane`: the plan demo follows: no `Security` step, no `merge prepare` agent, a batch set aside on an invalid `## Cycles` block instead of a design agent.
+
+**Rules changed**: `rules/cctoolkit.md` (the namespacing example names `/cctoolkit:fix-bug`, the retired skill no more).
+
+**Skills changed**: `presets/clean-architecture/skills/tests-unit-tests/SKILL.md` (the minimal code comes from `run-lot`'s `tdd-cycle`, not the retired skill).
+
 ## 2.27.1 — 2026-12-12
 
 - `cctoolkit`: documentation only. New `workflows/README.md`: each workflow drawn step by step from its script — a feature from spec to `run-plan` and its knowledge-base merge, one `run-lot` batch, the closing (global green, pre-audit gate, closing level, security pass, the two auditors of a full closing or the light review, fix and second review), `run-fix` and `run-change`, `run-sync`, who writes and reads the knowledge base, `run-audit`. `hooks/README.md` opens on the hooks per event. Fixed what still described 2.26: the `tdd-cycle` agent's description (every cycle, not a light batch), `tdd-test-author` in `presets/README.md`, `hooks/knowledge-reminder.sh` in `scripts/README.md`, the order and retry of cycles and `run-change`'s merge in `skills/README.md`, the audit in `implement-tdd`, the merge `run-plan` writes in `examples/README.md`; `README.md` names the security pass, `run-change`'s merge and links the workflows.

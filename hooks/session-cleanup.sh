@@ -11,7 +11,7 @@ sid=$(cat 2>/dev/null | jq -r '.session_id // "unknown"' 2>/dev/null || echo unk
 
 # Every family a hook or the statusline writes under claude-<prefix>-<session>.
 # tools/doctor reads this line: its /tmp check counts these families only.
-PREFIXES="readbounds-seen catbounds-seen diffbounds-seen knowledge-seen batching-nudge batching-tick runnotes implement-tdd-guard implement-tdd-effort effort"
+PREFIXES="readbounds-seen catbounds-seen diffbounds-seen knowledge-seen batching-nudge batching-tick runnotes"
 KEEP="batching-nudge"
 
 # Also ${TMPDIR} (macOS: /var/folders/...), where the effort state is written; deduplicated.

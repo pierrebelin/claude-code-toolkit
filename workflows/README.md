@@ -1,8 +1,8 @@
 # Workflows
 
-The kit's autonomous runs are Workflow scripts: `run-lot`, `run-plan`, `run-fix`, `run-change`, `run-sync`, `run-audit`. Each is launched by a skill, or typed as `/cctoolkit:<name>`, and spawns agents; none asks the user anything once started. This file shows what each does, in order, from its script. Why the chain delegates the way it does — contracts, who judges: [`skills/README.md`](../skills/README.md) § How `run-lot` delegates. The hooks that watch every agent: [`hooks/README.md`](../hooks/README.md).
+The kit's autonomous runs are Workflow scripts: `run-lot`, `run-plan`, `run-change`, `run-merge`, `run-sync`, `run-audit`. Each is launched by a skill, or typed as `/cctoolkit:<name>`, and spawns agents; none asks the user anything once started. This file shows what each does, in order, from its script. Why the chain delegates the way it does — contracts, who judges: [`skills/README.md`](../skills/README.md) § How `run-lot` delegates. The hooks that watch every agent: [`hooks/README.md`](../hooks/README.md).
 
-Every node names the agent and its model (`agents/*.md` frontmatter, or the `model` the script passes); a `haiku` agent only runs `cctoolkit` commands and reads their output. A script nests one other workflow at most: `run-plan`, `run-fix` and `run-change` each call `run-lot`.
+Every node names the agent and its model (`agents/*.md` frontmatter, or the `model` the script passes); a `haiku` agent only runs `cctoolkit` commands and reads their output. Nesting goes one level deep: a nested workflow calls none, but a script may call several, one after the other — `run-plan` calls `run-lot` per batch then `run-merge`, `run-change` calls `run-lot` then `run-merge`.
 
 ## A feature: spec → plan → `run-plan`
 
@@ -26,9 +26,8 @@ flowchart TB
     P3 --> P1
     P4 --> P1
     P1 -->|no runnable batch left| P5["Final check: every suite whole, never blocking"]
-    P5 --> P6["Security: security-reviewer over every batch commit, never blocking"]
-    P6 --> P7{"whole plan delivered?"}
-    P7 -->|yes| P8["Merge: knowledge-merge prepare → knowledge-merger · sonnet<br/>→ knowledge-write apply --merge"]
+    P5 --> P7{"whole plan delivered?"}
+    P7 -->|yes| P8["Merge: run-merge — knowledge-merger · sonnet, prepare included<br/>→ knowledge-write apply --merge · haiku"]
     P7 -->|"no: a batch aside, --until, --only"| P9
     P8 --> P9["Report · haiku → run/stamp.md<br/>decisions taken without the user first"]
   end
@@ -36,7 +35,7 @@ flowchart TB
   P8 -->|apply refused| ST[".merge/CODE stays staged → /knowledge-merge"]
 ```
 
-Sources: `skills/business-spec/SKILL.md` (reading the base, `next-id`, the review), `skills/plan-implementation/SKILL.md` (one review per sheet, the quiz), `run-plan.js` — its `meta.phases`, the nested `workflow('cctoolkit:run-lot', …)`, the Gate's `commit FX` agent, the Aside arbiter, the `Security` and `Merge` phases. Batch by batch (`/cctoolkit:run-lot <sheet>`), no merge is written: `/cctoolkit:knowledge-merge` writes it once the plan is done.
+Sources: `skills/business-spec/SKILL.md` (reading the base, `next-id`, the review), `skills/plan-implementation/SKILL.md` (one review per sheet, the quiz), `run-plan.js` — its `meta.phases`, the nested `workflow('cctoolkit:run-lot', …)`, the Gate's `commit FX` agent, the Aside arbiter, the `Merge` phase and its nested `workflow('cctoolkit:run-merge', …)`; `run-merge.js`. Security is reviewed per batch, at each closing (next sections): the end-of-plan pass is gone (`docs/BRICKS.md` § Simplification log). Batch by batch (`/cctoolkit:run-lot <sheet>`), no merge is written: `/cctoolkit:knowledge-merge` writes it once the plan is done.
 
 ## A batch: `run-lot`
 
@@ -45,7 +44,7 @@ flowchart TB
   S[/"PLAN-FX.md and its ## Cycles block"/] --> D
   subgraph Design
     D["resume state · haiku: run-validate apply, batch-baseline resume + snapshot,<br/>sheet-cycles --states / --index, kit root, repo root, build, fast test"]
-    D -->|"no valid ## Cycles"| DS["design · session model → index · haiku"]
+    D -->|"## Cycles absent or invalid"| DB["BLOCKED before any code:<br/>the sheet's writer fixes the block"]
     D -->|declaratives| DD["declaratives · sonnet"]
   end
   D --> C1
@@ -104,25 +103,25 @@ flowchart TB
 
 Sources: `run-lot.js` — the `Promise.all` of the global green and the gate (`runGate`), the `suites run` / `suites repair` / `suites tests` agents, `securityPass`, `PARTS` (the two auditors' axes), `merged`, `lightReview`, `fixGaps`, `wrongProduction`; `scripts/pre-audit.sh` (its checks); `lib/closing_level.py` and the preset's `closing` (the level); `scripts/audit-capture.sh` (the capture); `skills/verify-ddd-tdd/SKILL.md` (axes, severities, verdict). The orchestrator waits for the security pass before any end of the batch, a stop included. `/cctoolkit:verify-ddd-tdd` audits by hand with one `ddd-tdd-auditor` in a fork: `full`, `resume`, or `diff --axes`. `guard-auditor.sh` keeps the auditor off background runs, recursive greps and suites the capture already ran green.
 
-## A bug or a small change: `run-fix`, `run-change`
+## A bug or a small change: `run-change`
 
 ```mermaid
 flowchart LR
   U((user)) --> FB["/fix-bug — already fixed? diagnosis by Explore,<br/>one decision with the user, a one-batch fix plan"]
-  FB --> L
+  FB -->|"run-change PLAN.md, --delta none for a Bug"| L
   U --> RC0["/run-change 'the change'"] --> DR
-  subgraph RC["run-change only"]
-    DR["Draft — one agent: sized → READY / TOO_BIG / AMBIGUOUS;<br/>SPEC + PLAN + F1 from fix-template, closing light"]
+  subgraph RC["Draft — skipped when the argument is a plan"]
+    DR["one agent: sized → READY / TOO_BIG / AMBIGUOUS;<br/>SPEC + PLAN + F1 from fix-template, closing light"]
   end
-  subgraph TAIL["run-fix, and the rest of run-change"]
-    L["run-lot on F1, which commits it"] --> DOC["Doc: prepare → knowledge-merger · sonnet<br/>→ apply --merge, nobody asked"] --> REP["Report: one result"]
+  subgraph TAIL["run-change, both ways"]
+    L["run-lot on F1, which commits it"] --> DOC["Doc: run-merge — knowledge-merger · sonnet<br/>→ apply --merge · haiku, nobody asked;<br/>no agent when the spec carries no delta"] --> REP["Report: one result"]
   end
   DR -->|READY| L
   DR -->|"TOO_BIG, AMBIGUOUS"| BS["→ /business-spec"]
   DOC --> KB[(knowledge base)]
 ```
 
-Sources: `skills/fix-bug/SKILL.md`; `run-fix.js` (`Fix`, `Doc`, `Report`); `run-change.js` (`Draft` and its statuses, then the same `Change`, `Doc`, `Report`). The `Doc` step is written twice, in both scripts: a workflow nests one other at most, so neither can call a shared one. `closing: light` comes from the template; a `closing.full` rule still makes it full.
+Sources: `skills/fix-bug/SKILL.md` (§ 4, the launch); `run-change.js` (`planGiven` skips `Draft`, `noDelta` from `--delta none` or an empty draft delta skips `run-merge`, then `Change`, `Doc`, `Report`); `run-merge.js`, the same merge `run-plan` runs. `closing: light` comes from the template; a `closing.full` rule still makes it full.
 
 ## The knowledge base caught up: `/knowledge-sync` → `run-sync`
 
@@ -151,7 +150,7 @@ Sources: `skills/knowledge-sync/SKILL.md`; `run-sync.js` (the `Scan` agent, one 
 
 ```mermaid
 flowchart LR
-  RP[run-plan Merge] & RF[run-fix Doc] & RC[run-change Doc] -->|unasked| MG
+  RP[run-plan Merge] & RC[run-change Doc] -->|unasked, through run-merge| MG
   KMS["/knowledge-merge — on the user's confirmation"] --> MG
   MG["knowledge-merger · sonnet<br/>drafts in .merge/CODE → knowledge-merge stage"] --> KW
   RS[run-sync] --> EX["knowledge-extractor · sonnet<br/>drafts in .sync/Context"] --> KW
@@ -163,7 +162,7 @@ flowchart LR
   G{{"read-bounds, guard-cat-bounds: a context's rules.md,<br/>decisions.md, HISTORY.md never read whole — extractor exempt"}} -.-> KB
 ```
 
-Sources: `scripts/knowledge-write.py` (`apply`), `scripts/knowledge-merge.py` (`prepare`, `stage`, `renumber`), `agents/knowledge-merger.md`, `agents/knowledge-extractor.md`, `scripts/ask.py`, the readers' `SKILL.md` and `agents/adversarial-reviewer.md`, `tools/doctor`, `lib/bounds-common.sh` (`bounds_knowledge_guarded`).
+Sources: `run-merge.js`, `scripts/knowledge-write.py` (`apply`), `scripts/knowledge-merge.py` (`prepare`, `stage`, `renumber`), `agents/knowledge-merger.md`, `agents/knowledge-extractor.md`, `scripts/ask.py`, the readers' `SKILL.md` and `agents/adversarial-reviewer.md`, `tools/doctor`, `lib/bounds-common.sh` (`bounds_knowledge_guarded`).
 
 ## The quality report: `/quality-report` → `run-audit`
 

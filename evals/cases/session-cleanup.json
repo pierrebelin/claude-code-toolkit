@@ -2,7 +2,7 @@
   "cases": [
     {
       "name": "every family this session left in /tmp is dropped, not just the two that were listed — the batching mark aside",
-      "cmd": "for p in readbounds-seen catbounds-seen diffbounds-seen knowledge-seen batching-tick runnotes implement-tdd-guard; do : > /tmp/claude-$p-{{SID}}; done; printf '{\"session_id\":\"{{SID}}\"}' | bash {{KIT}}/hooks/session-cleanup.sh; printf 'left=%s' \"$(ls /tmp/claude-*-{{SID}} 2>/dev/null | wc -l | tr -d ' ')\"",
+      "cmd": "for p in readbounds-seen catbounds-seen diffbounds-seen knowledge-seen batching-tick runnotes; do : > /tmp/claude-$p-{{SID}}; done; printf '{\"session_id\":\"{{SID}}\"}' | bash {{KIT}}/hooks/session-cleanup.sh; printf 'left=%s' \"$(ls /tmp/claude-*-{{SID}} 2>/dev/null | wc -l | tr -d ' ')\"",
       "expect": {
         "stdout": "left=0",
         "exit": 0

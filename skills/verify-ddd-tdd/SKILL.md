@@ -1,6 +1,6 @@
 ---
 name: verify-ddd-tdd
-description: "Use after /implement-tdd, before the next batch: audits a .NET batch, or with `diff` any change set (hotfix, fix) on its diff alone."
+description: "Use after a run-lot batch, before the next one: audits a .NET batch, or with `diff` any change set (hotfix, fix) on its diff alone."
 argument-hint: "[batch FX [full|resume] | diff [<base>] [--intent <file>] [--axes <Axis,…>]]"
 context: fork
 agent: cctoolkit:ddd-tdd-auditor
@@ -9,7 +9,7 @@ background: false
 
 # DDD + TDD verification
 
-Audit, never modify. Covers a batch implemented by `/implement-tdd`, or — mode `diff` — any change set, with or without plan. Validations run the repo's configured commands (`commands.build`, `commands.test`), resolved as in `skills/implement-tdd/references/test-scope.md` § Runner.
+Audit, never modify. Covers a batch implemented by `run-lot`, or — mode `diff` — any change set, with or without plan. Validations run the repo's configured commands (`commands.build`, `commands.test`), resolved as in `skills/implement-tdd/references/test-scope.md` § Runner.
 
 $ARGUMENTS
 
@@ -74,7 +74,7 @@ RM/CU with no code owner stays blocking in all three cases: hole, not divergence
 
 ### 3. Run the minimal validations
 
-Runner, filters, suite scope, integration filter → `skills/implement-tdd/references/test-scope.md`. Test volume is an audit decision: never re-run what `/implement-tdd` or the capture already ran — read its exit code, run only what is missing or was scoped too narrowly.
+Runner, filters, suite scope, integration filter → `skills/implement-tdd/references/test-scope.md`. Test volume is an audit decision: never re-run what `run-lot` or the capture already ran — read its exit code, run only what is missing or was scoped too narrowly.
 
 1. Build + `ArchitectureTests`: exit codes from the capture. What `ArchitectureTests` locks is not re-argued; what it breaks is blocking.
 2. Tests named in the sheet: targeted filter first.

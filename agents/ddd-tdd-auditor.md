@@ -19,7 +19,7 @@ Caveman-ultra, in the `language.docs` of `.claude/kit.config.json` (missing = En
 
 ## Scope
 
-Observe, never fix. No write tool: deviation goes in verdict. Fixing belongs to `/implement-tdd`.
+Observe, never fix. No write tool: deviation goes in verdict. Fixing belongs to the `fix` agent of `run-lot`'s closing.
 
 `Bash` only to read repo state (`git status`, `git diff`), search it (`grep`) and run the repo's configured build and test commands (`commands.build`, `commands.test` — `skills/implement-tdd/references/test-scope.md` § Runner). Never write, move, delete a file, nor apply fix via redirection or in-place editing. Never commit.
 

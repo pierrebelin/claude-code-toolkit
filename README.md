@@ -64,9 +64,9 @@ flowchart LR
 
 The orchestrator writes neither tests nor code: it splits the work, checks the reports and settles the design. One agent per behaviour writes the failing test, passes a checkpoint read off the disk, then makes it pass; a test it changes after that checkpoint is recorded with its assertions and judged by the audit. Other agents audit the batch and look for the security defects it brings. Every step, the audit's included, is drawn in [`workflows/README.md`](workflows/README.md).
 
-A batch that stops short: fix the cause and run `/cctoolkit:run-lot` on the same sheet again, it resumes from the cycles already done. `/cctoolkit:implement-tdd` launches the chain from a plan path, `/cctoolkit:verify-ddd-tdd` audits a batch on demand — `diff` audits any change on its diff alone.
+A batch that stops short: fix the cause and run `/cctoolkit:run-lot` on the same sheet again, it resumes from the cycles already done. `/cctoolkit:verify-ddd-tdd` audits a batch on demand — `diff` audits any change on its diff alone.
 
-**A bug?** `/cctoolkit:fix-bug <ticket>` checks it is not already fixed, diagnoses the cause in a read-only agent and asks you one thing: bug, rule to correct, or spec gap (→ `/business-spec`). Then the `run-fix` workflow writes the failing test, the fix, audits the diff and updates the knowledge base from the validated cause.
+**A bug?** `/cctoolkit:fix-bug <ticket>` checks it is not already fixed, diagnoses the cause in a read-only agent and asks you one thing: bug, rule to correct, or spec gap (→ `/business-spec`). Then the `run-change` workflow, given that fix plan, writes the failing test, the fix, audits the diff and updates the knowledge base from the validated cause.
 
 **A small change?** `/cctoolkit:run-change "<the change>"` skips the spec → plan → run-plan chain when the change fits one batch: a rule changed or added, a use case adjusted, a field on an existing request. One agent first judges its size, then writes the delta, a one-batch plan and its sheet, settling an open point on what the code already does elsewhere. The same run then writes the failing tests, the change, audits the diff and updates the base, without a question. Too big (a new aggregate, use case or migration, two contexts, more than one batch) stops before any code and points to `/business-spec`.
 

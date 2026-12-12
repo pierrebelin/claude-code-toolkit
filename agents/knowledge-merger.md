@@ -1,6 +1,6 @@
 ---
 name: knowledge-merger
-description: Drafts the merge of a delivered feature into the knowledge base when /knowledge-merge or the run-plan workflow delegates it — the spec's delta rewritten in the base's format, in the merge staging, never the base itself.
+description: Drafts the merge of a delivered feature into the knowledge base when /knowledge-merge or the run-merge workflow delegates it — the spec's delta rewritten in the base's format, in the merge staging, never the base itself.
 tools:
   - Read
   - Glob
