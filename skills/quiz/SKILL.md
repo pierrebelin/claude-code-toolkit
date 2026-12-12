@@ -1,6 +1,6 @@
 ---
 name: quiz
-description: "Use to check that the user understands what will happen or how something works: a multiple-choice quiz on business and architecture impact, of an implementation plan (offered at the end of /plan-implementation, before any run) or of a feature, context, use case or handler (from the knowledge base). Wrong options are real alternatives; each answer corrected with its source; writes nothing."
+description: "Use to check the user understands a plan before its run, or a feature, context, use case or handler: multiple-choice quiz, writes nothing."
 argument-hint: "<plan path> | <feature, context, use case, id or handler>"
 ---
 

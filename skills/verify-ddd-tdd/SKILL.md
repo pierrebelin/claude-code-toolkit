@@ -1,6 +1,6 @@
 ---
 name: verify-ddd-tdd
-description: "Use after /implement-tdd, before the next batch: audits a .NET batch (correctness, reuse, simplification, cost, plan conformance, test policy, TDD evidence). Fast by default, full on request; `diff` audits any change set (hotfix, fix, change outside a plan) on its diff alone."
+description: "Use after /implement-tdd, before the next batch: audits a .NET batch, or with `diff` any change set (hotfix, fix) on its diff alone."
 argument-hint: "[batch FX [full|resume] | diff [<base>] [--intent <file>] [--axes <Axis,…>]]"
 context: fork
 agent: cctoolkit:ddd-tdd-auditor

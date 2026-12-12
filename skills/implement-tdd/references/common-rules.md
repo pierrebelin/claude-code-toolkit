@@ -1,6 +1,6 @@
 # Common rules — implementation skills
 
-Read by `tdd-test-author` and `tdd-implementer`; the `run-lot` design reads §4 point 5 only.
+Read by `tdd-cycle`, at RED and at GREEN; the `run-lot` design reads §4 point 5 only.
 Test rules → the repo's skills `/tests-unit-tests`, `/tests-integration-tests`, `/tests-contract-tests` (copied from the preset by `/cctoolkit:kit-init`, `rules/cctoolkit.md`).
 Per-layer DDD conventions (naming, base classes, structure, pitfalls) → `.claude/rules/*.md`, auto-loaded. Code pattern → an existing file of the same kind in the repo.
 
@@ -62,7 +62,7 @@ A call count that depends on the input is unbounded, however small the test's sa
 
 Rules above written for the common case. Five situations make them give way — no others. Exception not listed here = ambiguity: written as `Hn` in the sheet, never decided in silence.
 
-1. **Signature stub to make RED observable.** Handler test won't compile while Command, return type or interface don't exist, and a compile failure isn't a RED (§2, step 1). `tdd-test-author` writes strict minimum to compile, listed on its `Stubs` line: signature, empty type, `throw new NotImplementedException()`. No logic, no branch, no validation. Test must fail **on its assertion** — failing on `NotImplementedException` = stub still too thin or assertion too late. No breach of test-first: no behaviour to prove.
+1. **Signature stub to make RED observable.** Handler test won't compile while Command, return type or interface don't exist, and a compile failure isn't a RED (§2, step 1). `tdd-cycle` at RED writes strict minimum to compile, listed on its `Stubs` line: signature, empty type, `throw new NotImplementedException()`. No logic, no branch, no validation. Test must fail **on its assertion** — failing on `NotImplementedException` = stub still too thin or assertion too late. No breach of test-first: no behaviour to prove.
 
 2. **Batch explicitly asks for the deletion.** "Pre-existing dead code reported, not deleted" (§1) assumes deletion out of scope. When a sheet step *is* the deletion, it **is** the scope: hunk ties to that step like any other.
 

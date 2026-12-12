@@ -1,7 +1,7 @@
 export const meta = {
   name: 'run-audit',
-  description: 'Quality report of the main branch, in a throwaway worktree: tests, coverage, SonarQube, hotspots, traceability, suppressions, vulnerabilities, Stryker on demand, report and coherence checks',
-  whenToUse: 'Launched by /quality-report once the Stryker mode is chosen. Argument: `--stryker off|full|since --date YYYY-MM-DD --checkout <absolute path of the main checkout> [--ref <branch|sha>]`; without `--ref` the main branch is audited.',
+  description: 'Quality report of the main branch in a throwaway worktree: tests, coverage, SonarQube, Stryker on demand',
+  whenToUse: 'Launched by /quality-report only, which passes its arguments.',
   phases: [
     { title: 'Preflight', detail: 'doctor, leftover jobs stopped, audit worktree of the main branch, stack, temp folder, Docker' },
     { title: 'Tests', detail: 'dependencies, build, every suite with coverage — alone: Testcontainers and Docker' },

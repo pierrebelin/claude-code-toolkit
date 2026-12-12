@@ -11,7 +11,8 @@ transcript of the matching projects, subagents included. Two sources:
   `tools/doctor`). Claude Code writes one only when the hook printed something: the count is
   of outputs, not of fires — a hook that exits silently leaves no trace.
 - refusals: a tool result opening `PreToolUse:<Tool> hook error:`, attributed to the kit hook
-  `hooks/hooks.json` wires on that tool.
+  `hooks/hooks.json` wires on that tool, once per `tool_use_id`. `api-request-blob` lines, copies
+  of the request, are skipped: before 2026-12-12 they doubled the refusals.
 
 One line per hook: outputs, their total and median wall time, then what reached the model —
 `deny` (a refusal), `ask`, `context` (an additionalContext injection), `rewrite` (the call
@@ -41,7 +42,9 @@ from kit_config import project_root  # noqa: E402
 
 DEFAULT_PROJECT = re.sub(r"[^A-Za-z0-9]+", "-", os.path.basename(project_root())).strip("-")
 SCRIPT = re.compile(r"(hooks/[\w.-]+\.sh|tools/doctor)")
-KIT_HOOKS = {n for n in os.listdir(os.path.join(HERE, "hooks")) if n.endswith(".sh")} | {"doctor"}
+# Hooks since removed stay listed: their outputs in older transcripts still count.
+RETIRED = {"run-notes.sh", "knowledge-reminder.sh", "subagent-report-shape.sh"}
+KIT_HOOKS = {n for n in os.listdir(os.path.join(HERE, "hooks")) if n.endswith(".sh")} | {"doctor"} | RETIRED
 DENIAL = re.compile(r"^PreToolUse:(\w+) hook error: (.*)", re.S)
 
 
@@ -118,6 +121,7 @@ def main():
     texts = collections.defaultdict(collections.Counter)
     wired = wiring()
     files = sessions = 0
+    denied = set()  # tool_use ids already counted: a refusal is counted once
     for d in dirs:
         for path in glob.glob(os.path.join(d, "**", "*.jsonl"), recursive=True):
             files += 1
@@ -131,6 +135,10 @@ def main():
                         entry = json.loads(line)
                     except ValueError:
                         continue
+                    # An `api-request-blob` line copies the request, tool results included:
+                    # read, it doubled the refusals before 2026-12-12.
+                    if entry.get("type") == "api-request-blob":
+                        continue
                     when = moment(entry.get("timestamp"))
                     if not when or not (since <= when < until):
                         continue
@@ -139,7 +147,9 @@ def main():
                             body = block.get("content") if isinstance(block, dict) and block.get("type") == "tool_result" else None
                             body = body[0].get("text", "") if isinstance(body, list) and body else body
                             m = DENIAL.match(body) if isinstance(body, str) else None
-                            if m and m.group(1) in wired:
+                            if m and m.group(1) in wired and block.get("tool_use_id") not in denied:
+                                if block.get("tool_use_id"):
+                                    denied.add(block["tool_use_id"])
                                 key = f"{wired[m.group(1)]} (PreToolUse)"
                                 kinds[key]["deny"] += 1
                                 texts[key][f"deny: {head(m.group(2))}"] += 1

@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Design', detail: 'cycle index of the sheet; design writes the `## Cycles` block only when absent or invalid; declaratives' },
     { title: 'RED · GREEN', detail: 'one tdd-cycle agent per cycle writes its RED, passes the checkpoint the hook checks, then its GREEN and the handler CLAUDE.md; a cycle starts once every earlier cycle it meets is done, run.parallelCycles at once; rejected → one retry, then a diagnosis and one on opus, then stop; a failing run is rerun by the TDD scope hook and its failures handed to both' },
-    { title: 'Global green', detail: 'beside the pre-audit gate: suites run on haiku as cctoolkit suites-plan resolves them; red → suites repair, its writes under the test roots checked against testEdits; closing level full or light read off the batch diff' },
+    { title: 'Global green', detail: 'beside the pre-audit gate: suites run on haiku as cctoolkit suites-plan resolves them; red → suites repair, first on sonnet then on the session model, its writes under the test roots checked against testEdits; closing level full or light read off the batch diff' },
     { title: 'Closing', detail: 'cctoolkit pre-audit and what it lists, one pass beside global green; what stays red goes to the audit' },
     { title: 'Audit', detail: 'beside it, every closing: one security pass (security-reviewer) on the batch diff, findings to the review, never the fix; full: cctoolkit audit-capture, then two ddd-tdd-auditors in parallel, code axes and plan axes; light: one review of the diff on Correctness and Scope; GAPS → one fix, a second review only after a Blocking on Correctness' },
     { title: 'Report', detail: 'run/batches/FX.md, written even on stop; DONE: batch committed, its lines reduced to the cycle states' },
@@ -78,7 +78,8 @@ const CYCLE = obj({
   files: arr(str),
   tests: arr(str),
   reads: arr(str),
-}, ['files', 'tests', 'reads'])
+  redContract: str,
+}, ['files', 'tests', 'reads', 'redContract'])
 
 // The closing level, `full` or `light` (lib/closing_level.py): planned by `sheet-cycles --index`,
 // read off the batch diff by `cctoolkit closing-level` once the suites are green.
@@ -175,7 +176,11 @@ const LOADED = obj({
   cycles: arr(obj({ behaviour: str, rmcu: str, steps: arr(str), red: RED, green: GREEN }, ['green'])),
   index: INDEX,
   resume: str,
-}, ['resume'])
+  kit: str,
+  repo: str,
+  build: str,
+  testFast: str,
+}, ['resume', 'kit', 'repo', 'build', 'testFast'])
 
 // An agent's shell starts in the session's checkout and goes back there after each call: in a worktree, every
 // call opens with this prefix, so relative paths and `cctoolkit` (kit_config.project_root()) resolve there —
@@ -246,9 +251,15 @@ const slug = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 const contractCommand = (c, phaseFlag) => `cctoolkit sheet-cycles ${sheet} --cycle ${c.id} ${phaseFlag}`
 
+// The `--red` contract `sheet-cycles --index` relayed (`redContract`), pasted: the cycle never runs it.
+// The command stays named: lib/tdd_scope.py reads the sheet and the cycle off it.
+const pastedRed = c => ['```text', c.redContract.trim(), '```'].join('\n')
+
 function redContract(c, declaratives) {
   return [
-    `RED phase, cycle ${c.id}. Your contract, no plan attached: first call, \`${contractCommand(c, '--red')}\` — it prints the contract lines (RM/CU, behaviour, level and skill, test class and fixture, methods, \`Rewritten by you (read in full)\`, \`Read bounded (context only)\`, scenarios, expected observation). Never read the sheet itself.`,
+    c.redContract
+      ? `RED phase, cycle ${c.id}. Your contract, no plan attached, as \`${contractCommand(c, '--red')}\` printed it — never run it again, never read the sheet itself:\n${pastedRed(c)}`
+      : `RED phase, cycle ${c.id}. Your contract, no plan attached: first call, \`${contractCommand(c, '--red')}\` — it prints the contract lines (RM/CU, behaviour, level and skill, test class and fixture, methods, \`Rewritten by you (read in full)\`, \`Read bounded (context only)\`, scenarios, expected observation). Never read the sheet itself.`,
     '',
     '```text',
     ...(c.refactor ? [
@@ -288,7 +299,7 @@ function greenContract(c, ripple = [], locked = false) {
       ? 'Safety net, green and kept green — behaviour unchanged: the tests of your RED report, untouched.'
       : 'Red tests: those of your RED report; the stubs it lists are bodies to fill (read in full).',
     rippleOnly(ripple),
-    `Once the filtered test is green, the solution build: \`cctoolkit config command build\` prints it (nothing printed → skip this step), run it literally${locked ? ' as `cctoolkit build-lock -- <printed command>`, the command as words, never quoted' : ''}, never \`eval\`. An error in a file of your \`production\` → fix it, then the filtered test and this build again; errors only in files you did not change → another cycle's work in flight, leave them.`,
+    `Once the filtered test is green, the solution build: ${cycleEnv.kit ? 'the build command above (none → skip this step)' : '`cctoolkit config command build` prints it (nothing printed → skip this step)'}, run it literally${locked ? ' as `cctoolkit build-lock -- <printed command>`, the command as words, never quoted' : ''}, never \`eval\`. An error in a file of your \`production\` → fix it, then the filtered test and this build again; errors only in files you did not change → another cycle's work in flight, leave them.`,
     `\`Cost\` line from \`cctoolkit access-cost --base ${workFile} ${batch} <production files>\`: lines this batch added flagged, earlier ones listed pre-existing.`,
     'Your `## GREEN` report: `production` = paths modified or created (handler `CLAUDE.md` included), `exit` = code of the final filtered test,',
     '`testsDiff` = each test file you changed after the checkpoint, `path` and `why` (a test changes only when it is wrong: fixture, compile ripple, a value a shared helper normalises — never an assertion of the behaviour removed or loosened; a hook records each one for the audit), `cost` = last line of `cctoolkit access-cost` verbatim, a flagged line included (the audit judges it),',
@@ -308,6 +319,19 @@ const cycleStateLine = c => `Cycle state: ${JSON.stringify({ kind: 'cycle', batc
 // test project's build of `commands.testFast` waits for the other builds.
 const LOCKED_FAST = 'Other builds run beside this one (another batch, or the cycles of this wave): every filtered test command, RED and GREEN, starts with `cctoolkit build-lock -- ` then the printed command as words, never quoted — it waits for the other builds, then builds and runs; never a retry loop around a build.'
 
+// What a cycle would look up at its first turns, read once by the resume state agent: the kit directory, the
+// repo root, the build and fast test commands. Unread (that agent failed): the cycle looks them up itself.
+let cycleEnv = {}
+const envLines = () => {
+  const e = cycleEnv
+  if (!e.kit) return ''
+  return [
+    `Kit directory (\`<kit>\`): \`${e.kit}\`. Repo root: \`${root || e.repo}\`. Never run \`cctoolkit root\` nor \`cctoolkit config\`: the commands are below.`,
+    `Build command: ${e.build ? `\`${e.build}\`` : 'none (`commands.build` unset)'}.`,
+    `Fast test command: ${e.testFast ? `\`${e.testFast}\`, \`{suite}\` = the suite of your test level, narrowed to \`*<Class>Tests\` with the runner's class filter, run literally, never through \`eval\`` : 'none (`commands.testFast` and `commands.test` unset): `<kit>/skills/implement-tdd/references/test-scope.md` § Runner'}.`,
+  ].join('\n')
+}
+
 function cycleContract(c, red = null, together = false) {
   const ripple = red && red.status === 'ALREADY_GREEN' ? red.pendingRipple || [] : []
   const noGreenAfter = c.guard
@@ -315,9 +339,10 @@ function cycleContract(c, red = null, together = false) {
     : 'No GREEN for an `ALREADY_GREEN` with an empty `pendingRipple` or a RED that wrote no test: the output carries `red` alone. An `ALREADY_GREEN` with files in `pendingRipple`: those files are your GREEN, per the `Signature ripple` and `To create` lines of your contract, the filtered test kept green.'
   return [
     FRAME,
+    envLines(),
     '',
     red
-      ? `Cycle ${c.id}: its RED was accepted earlier, its GREEN is yours (agents/tdd-cycle.md). Run no test before the checkpoint. First calls, in one message: \`${contractCommand(c, '--red')}\` (context only, write no test) and the checkpoint re-armed with that RED, verbatim: \`cctoolkit tdd-scope red <<'RED_JSON'\` then the line \`${JSON.stringify(red)}\` then \`RED_JSON\`. Refused → the tree no longer matches that RED: fix it per the RED contract and run the checkpoint again with the corrected report.`
+      ? `Cycle ${c.id}: its RED was accepted earlier, its GREEN is yours (agents/tdd-cycle.md). Run no test before the checkpoint. ${c.redContract ? `Its RED contract, as \`${contractCommand(c, '--red')}\` printed it (context only, write no test, never run it again):\n${pastedRed(c)}\nFirst call: the checkpoint re-armed` : `First calls, in one message: \`${contractCommand(c, '--red')}\` (context only, write no test) and the checkpoint re-armed`} with that RED, verbatim: \`cctoolkit tdd-scope red <<'RED_JSON'\` then the line \`${JSON.stringify(red)}\` then \`RED_JSON\`. Refused → the tree no longer matches that RED: fix it per the RED contract and run the checkpoint again with the corrected report.`
       : `Cycle ${c.id}: you write its RED, then its GREEN, in this one agent (agents/tdd-cycle.md). The RED part:`,
     ...(red ? [] : [
       redContract(c, lotIndex.declaratives),
@@ -672,8 +697,9 @@ const loading = agent(
     FRAME,
     '',
     `First, one call: \`cctoolkit run-work drop ${workFile} --batch ${batch} --kind question,answer; cctoolkit run-validate apply ${workFile}; cctoolkit batch-baseline resume ${workFile} ${batch} --sheet ${sheet}; cctoolkit batch-baseline snapshot ${workFile} ${batch}\` — questions of an earlier run never answer this one; run-validate writes the answers given in the run-lot-pane mod into the sheets; resume puts back the work of a batch set aside by run-plan, \`resume\` = the line it printed, verbatim; the snapshot records the files already modified, left out of the batch diff and commit (kept when it exists).`,
-    `Then in one message: \`cctoolkit sheet-cycles ${sheet} --states ${workFile}\` and \`${indexCommand(sheet)}\`.`,
+    `Then in one message: \`cctoolkit sheet-cycles ${sheet} --states ${workFile}\`, \`${indexCommand(sheet)}\` and \`${AT_ROOT ? `${AT_ROOT} ` : ''}printf 'kit=%s\\nrepo=%s\\nbuild=%s\\ntestFast=%s\\n' "$(cctoolkit root)" "$(git rev-parse --show-toplevel)" "$(cctoolkit config command build)" "$(cctoolkit config command testFast)"\`.`,
     '`cycles` = the JSON array `--states` printed, each object as-is, no field changed (`[]` when no cycle was saved).',
+    '`kit`, `repo`, `build`, `testFast` = what the `printf` printed after each `=`, verbatim, `{suite}` left as is (empty when nothing follows the `=`).',
     '`index` = the JSON line `sheet-cycles` printed, verbatim, whatever its exit code (0 valid, 1 invalid, 2 no block).',
   ].join('\n'),
   { schema: LOADED, phase: 'Design', label: 'resume state', model: 'haiku', effort: 'low' },
@@ -729,6 +755,7 @@ const whole = x => !x || !x.ok || !Number.isInteger(x.count) || x.cycles.length 
 
 const loaded = await loading
 saved = loaded || { cycles: [] }
+if (loaded && loaded.kit) cycleEnv = { kit: loaded.kit.trim(), repo: (loaded.repo || '').trim(), build: (loaded.build || '').trim(), testFast: (loaded.testFast || '').trim() }
 if (!loaded) log('resume state agent without result — no cycle reused')
 const resumeLine = loaded && loaded.resume ? loaded.resume.trim() : ''
 if (/^resume: (conflict|sheet changed)\b/.test(resumeLine)) toReview('Start', resumeLine.replace(/^resume: /, 'work set aside not put back: '))
@@ -856,6 +883,8 @@ phase('Global green')
 // Two agents (2026-10-20: one agent on the session model took 9 min 53 s, 4 min 50 s of it the repair;
 // resolving, building, running and reading exits is mechanical): `suites run` on haiku runs what
 // `cctoolkit suites-plan` resolves, `suites repair` only when a suite is red or a scope unresolved.
+// The repair's first attempt runs on sonnet, its retry on the session model: of 52 repairs (2026-10-20 to
+// 12-12), 27 changed no code (environment, a scope to choose) and 7 promoted a snapshot; 12 needed reasoning.
 const closingCommand = `cctoolkit closing-level ${sheet} ${workFile} --record`
 const planCommand = `cctoolkit suites-plan ${workFile} ${batch}${lock ? ' --lock' : ''}`
 
@@ -913,8 +942,10 @@ async function globalGreen() {
   if (ranGreen(ran)) return { result: asSuites(ran), reason: null }
   log(`global green: ${ran ? `${ran.build.exit ? 'build red' : ran.suites.filter(s => s.exit).map(s => s.name).concat(ran.unresolved.map(u => `${u.name} unresolved`)).join(', ') || 'no suite run'}` : 'first pass without result'} — repair`)
   const declared = []
+  let attempts = 0
   const repair = async (suffix, options) => {
-    const r = await agent(repairPrompt(ran) + suffix, { schema: SUITES, phase: 'Global green', label: 'suites repair', ...options })
+    const first = attempts++ === 0 ? { model: 'sonnet' } : {}
+    const r = await agent(repairPrompt(ran) + suffix, { schema: SUITES, phase: 'Global green', label: 'suites repair', ...first, ...options })
     for (const e of (r && r.testEdits) || []) if (!declared.some(d => d.path === e.path)) declared.push(e)
     if (!r || !r.green) return r
     const tree = await readTests()

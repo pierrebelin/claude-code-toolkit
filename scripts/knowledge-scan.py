@@ -682,7 +682,7 @@ def main(argv):
         return check(ctx_filter)
     if remind:
         try:
-            # The hook's bash fast path (lib/scope-cache.sh) reads what this writes.
+            # handler-claude-md-check.sh's bash fast path (lib/scope-cache.sh) reads what this writes.
             kit_config.write_scope_cache(C)
         except Exception:
             pass

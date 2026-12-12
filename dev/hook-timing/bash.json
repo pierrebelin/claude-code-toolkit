@@ -4,9 +4,9 @@
   ],
   "agents": {
     "main": {},
-    "implementer": {
+    "cycle": {
       "agent_id": "a1",
-      "agent_type": "cctoolkit:tdd-implementer"
+      "agent_type": "cctoolkit:tdd-cycle"
     },
     "auditor": {
       "agent_id": "a2",

@@ -1,6 +1,6 @@
 # Conventions — data access
 
-Read by `tdd-implementer` before returning `## BLOCKED` on a cost symptom, and by the `run-lot` design on a cost it cannot state. Per-layer conventions live in `.claude/rules/*.md`, loaded alone.
+Read by `tdd-cycle` at GREEN before returning `BLOCKED` on a cost symptom, and by the `run-lot` design on a cost it cannot state. Per-layer conventions live in `.claude/rules/*.md`, loaded alone.
 
 ## Data access — cost of Infrastructure calls
 

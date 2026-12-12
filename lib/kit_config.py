@@ -770,7 +770,7 @@ def validate_knowledge(c, raw):
 
 
 # --- scope cache (lib/scope-cache.sh) ------------------------------------------------
-# What the Edit|Write hooks need to tell, in bash, a file outside every root from one Python must judge.
+# What handler-claude-md-check.sh needs to tell, in bash, a file outside every use-case root from one Python must judge.
 SCOPE_SAFE = re.compile(r"[A-Za-z0-9._*?\[\]!/ -]+")
 
 
@@ -795,7 +795,7 @@ def write_scope_cache(c):
     name = c.data.get("preset") or DEFAULT_PRESET
     watched = [config_path(c.root), os.path.join(c.root, ".claude", "presets", name, "preset.json"),
                os.path.join(PRESETS, name, "preset.json")]
-    patterns = c.use_case_roots + c.test_roots + c.aggregate
+    patterns = c.use_case_roots
     if not all(isinstance(x, str) and SCOPE_SAFE.fullmatch(x) for x in patterns):
         return None
     mtimes = [os.path.getmtime(w) for w in watched if os.path.isfile(w)]
@@ -804,10 +804,7 @@ def write_scope_cache(c):
         return None
     lines = [f"root\t{_slashed(c.root).rstrip('/') or '/'}", f"kit\t{_slashed(KIT)}"]
     lines += [f"watch\t{_slashed(w)}\t{1 if os.path.isfile(w) else 0}" for w in watched]
-    lines += [f"uc\t{x}" for x in c.use_case_roots] + [f"test\t{x}" for x in c.test_roots]
-    lines += [f"agg\t{x}" for x in c.aggregate]
-    if isinstance(c.knowledge_root, str) and "\t" not in c.knowledge_root and "\n" not in c.knowledge_root:
-        lines.append(f"kb\t{_slashed(os.path.join(c.root, c.knowledge_root))}")
+    lines += [f"uc\t{x}" for x in c.use_case_roots]
     if isinstance(c.rule_sheet, str) and c.rule_sheet and not set(c.rule_sheet) & set("\t\n/\\"):
         lines.append(f"sheet\t{c.rule_sheet}")
     path = scope_cache_path(c.root)

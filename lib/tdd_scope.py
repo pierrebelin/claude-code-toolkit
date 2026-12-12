@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """What the RED and GREEN agents may write, checked on the tree, never on their word.
 
-Scope: `agent_type` ending in `tdd-implementer`, `tdd-test-author` or `tdd-cycle`; every other caller
-passes. A `tdd-cycle` agent writes a cycle's RED then its GREEN: an author until its RED checkpoint
+Scope: `agent_type` ending in `tdd-cycle` (the RED and GREEN agents it absorbed in 2.27.0 are spawned by
+no workflow); every other caller passes. A `tdd-cycle` agent writes a cycle's RED then its GREEN: an author until its RED checkpoint
 (`cctoolkit tdd-scope red`, the author's final checks run on the tree, then a new snapshot), an
 implementer after it; its structured output carries the checkpointed `red` and its `green`. Under run-lot
 the hook saves both as the cycle's `cycle` line of the run work file, from the prompt's `Cycle state:` line.
@@ -12,13 +12,14 @@ the hook saves both as the cycle's `cycle` line of the run work file, from the p
     bash     bash-dispatch module   a Bash write under a root denied; the test command logged; a
                                     cycle's `tdd-scope red` rewritten to carry its agent id
     final    PreToolUse StructuredOutput
-                                    the tree since the snapshot, minus other agents' writes:
-                                    author, a source file absent from `stubs`; author at RED, a test
-                                    failing on the stub once the test command is rerun; implementer,
-                                    never refused: each test file it changed is one `test-edit` line
-                                    of the run work file, its assertion lines removed and added;
-                                    cycle under run-lot ending on a failing GREEN or a BLOCKED RED,
-                                    its last test command rerun and the failures kept for the retry
+                                    the tree since the snapshot, minus other agents' writes: before
+                                    the checkpoint, refused; after it, never refused: each test file
+                                    changed is one `test-edit` line of the run work file, its
+                                    assertion lines removed and added; under run-lot a failing GREEN
+                                    or a BLOCKED RED gets its last test command rerun and the
+                                    failures kept for the retry. The RED checks (a source file absent
+                                    from `stubs`, a test failing on the stub once rerun) run at the
+                                    checkpoint, `cctoolkit tdd-scope red`
 
 State: `work_file.tmp_dir("tdd-scope")` of the main worktree, shared by its linked worktrees; swept of
 agents older than two days at start; `evidence.jsonl` there is printed by `cctoolkit tdd-scope evidence`.
@@ -46,8 +47,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit_config  # noqa: E402
 import work_file  # noqa: E402
 
-IMPLEMENTER = "tdd-implementer"
-AUTHOR = "tdd-test-author"
 CYCLE = "tdd-cycle"
 # Frozen literals (docs/FROZEN-LITERALS.md): run-lot.js parses the reason, audit-capture the work file line.
 RED_ON_STUB = "RED on stub: "
@@ -63,7 +62,7 @@ DEFAULT_FAILED = r"^\s*(?:failed|Failed|FAILED|\[FAIL\]|✗|×)\s+(\S+)"
 
 def role(agent_type):
     t = (agent_type or "").split(":")[-1]
-    return t if t in (IMPLEMENTER, AUTHOR, CYCLE) else None
+    return t if t == CYCLE else None
 
 
 def state_dir():
@@ -245,9 +244,7 @@ def follow(cfg, d, event, record):
 def start(cfg, agent_id, agent_type):
     sweep()
     snap = snapshot(cfg, os.path.join(state_dir(), agent_id))
-    record = {"type": agent_type, "start": time.time(), "snapshot": snap}
-    if role(agent_type) == CYCLE:
-        record["phase"] = "red"
+    record = {"type": agent_type, "start": time.time(), "snapshot": snap, "phase": "red"}
     save_record(agent_id, record)
 
 
@@ -825,12 +822,6 @@ def final(cfg, d, kind):
         if isinstance(green, dict) and (str(green.get("status", "")) == "BLOCKED" or green.get("exit") not in (0, None)):
             save_failure(cfg, agent_id, prompt, "GREEN")
         return
-    if kind == IMPLEMENTER:
-        record_test_edits(cfg, agent_id, record, transcript)
-        return
-    why = None if str(ti.get("status", "")) == "BLOCKED" else red_refusal(cfg, agent_id, record, transcript, ti)
-    if why:
-        deny(why)
 
 
 # --- checkpoint (cctoolkit tdd-scope red) -----------------------------------------------

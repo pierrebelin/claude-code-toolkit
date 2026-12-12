@@ -49,7 +49,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js snapshot | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED|GLOBAL|REASON' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | suites repair | suites tests | security | capture | audit code | audit plan | report;GLOBAL GREEN suites run haiku | suites repair default | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, snapshot-promoted: tests/C/BTests.Get.verified.txt;"
+        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | suites repair | suites tests | security | capture | audit code | audit plan | report;GLOBAL GREEN suites run haiku | suites repair sonnet | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, snapshot-promoted: tests/C/BTests.Get.verified.txt;"
       }
     },
     {
@@ -57,7 +57,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js undeclared | grep -E 'STATUS|GLOBAL|REASON|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;GLOBAL GREEN suites run haiku | suites repair default | suites tests haiku | suites repair default | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, test-double: tests/Core/MockX.cs;"
+        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;GLOBAL GREEN suites run haiku | suites repair sonnet | suites tests haiku | suites repair default | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, test-double: tests/Core/MockX.cs;"
       }
     },
     {

@@ -2297,7 +2297,7 @@ const demoAgent = (
   id: string, index: number, label: string, phase: string, from: number, to: number | null,
   state: WorkflowAgent['state'], model = 'Sonnet', options: DemoAgentOptions = {},
 ): WorkflowAgent => ({
-  id: `${DEMO}${id}`, index, label, phase, model, effort: 'high', type: options.type ?? 'tdd-test-author', startedAt: from, endedAt: to,
+  id: `${DEMO}${id}`, index, label, phase, model, effort: 'high', type: options.type ?? 'tdd-cycle', startedAt: from, endedAt: to,
   lastActiveAt: options.activeAt ?? to ?? from, openCalls: 0, ...QUIET, lastChunkAt: null, streamChars: 0, state, lot: options.lot === undefined ? 'F4' : options.lot,
   lastTool: options.lastTool ?? null, tools: options.tools ?? (state === 'running' ? 0 : 10 + index),
   context: 18_000 + index * 3_000, contextStart: 11_000, contextPeak: 18_000 + index * 3_000,

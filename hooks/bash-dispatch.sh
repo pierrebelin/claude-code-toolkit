@@ -60,6 +60,13 @@ fi
 
 export HOOK_INPUT HOOK_CMD HOOK_SESSION_ID HOOK_AGENT_ID HOOK_TRANSCRIPT_PATH HOOK_AGENT_TYPE HOOK_BACKGROUND
 
+. "$LIB/run-notes.sh"
+
+# A note of the run-lot-pane mod for this agent's batch: checked here without a fork (agents only), delivered by
+# emit, grafted onto the chain's answer — never onto a refusal, the note then waits for the next call.
+NOTE_DUE=0
+if [ -n "$HOOK_AGENT_ID" ] && run_note_due "$HOOK_SESSION_ID" "$HOOK_AGENT_ID"; then NOTE_DUE=1; fi
+
 # Advisory, outside the chain: merged into whatever the chain answers. Main chain with a
 # transcript only — the module's own first two exits, tested here so a subagent pays no fork.
 NUDGE=""
@@ -68,23 +75,14 @@ if [ -z "$HOOK_AGENT_ID" ] && [ -n "$HOOK_TRANSCRIPT_PATH" ]; then
 fi
 
 emit() {
-  # $1 = the module's JSON, or empty when no module decided.
-  if [ -z "$NUDGE" ]; then
-    [ -n "${1:-}" ] && printf '%s\n' "$1"
-    return
+  # $1 = the module's JSON, or empty when no module decided. The nudge and the note are grafted onto it
+  # (lib/run-notes.sh context_graft); an answer without hookSpecificOutput passes untouched.
+  local extra=$NUDGE
+  if [ "$NOTE_DUE" = 1 ]; then
+    run_note "${1:-}"
+    [ -n "$RUN_NOTE" ] && extra=${extra:+$extra$'\n'}$RUN_NOTE
   fi
-  if [ -z "${1:-}" ]; then
-    jq -n --arg c "$NUDGE" \
-      '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $c}}'
-    return
-  fi
-  # Graft the nudge onto the decision; an answer without hookSpecificOutput passes untouched.
-  merged=$(printf '%s' "$1" | jq --arg c "$NUDGE" \
-    'if type == "object" and has("hookSpecificOutput")
-     then .hookSpecificOutput.additionalContext =
-       (((.hookSpecificOutput.additionalContext // "") | if . == "" then "" else . + "\n" end) + $c)
-     else . end' 2>/dev/null) || merged=""
-  printf '%s\n' "${merged:-$1}"
+  context_graft "${1:-}" "$extra"
 }
 
 # Each entry: the module, then the filter it needs to run — `cmd=<ERE>` on the command,
@@ -94,7 +92,7 @@ emit() {
 MODULES=(
   "guard-git.sh                 cmd=git"
   "guard-cat-stdin.sh           cmd=cat"
-  "guard-tdd-scope.sh           agent=(tdd-implementer|tdd-test-author|tdd-cycle)$"
+  "guard-tdd-scope.sh           agent=tdd-cycle$"
   "guard-cat-bounds.sh          cmd=cat|head|tail|sed|awk"
   "guard-diff-bounds.sh         cmd=git"
   "guard-integration-filter.sh  cmd=dotnet test|IntegrationTests[.](dll|exe)"

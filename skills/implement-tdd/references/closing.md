@@ -1,6 +1,6 @@
 # Closing a batch — sheet, handler documentation, gate, audit fixes
 
-§2 is read by `tdd-implementer` at GREEN, in the cycle that adds or changes a rule; §3 by the `run-lot` pre-audit gate and by the audit fix.
+§2 is read by `tdd-cycle` at GREEN, in the cycle that adds or changes a rule; §3 by the `run-lot` pre-audit gate and by the audit fix.
 
 ## 1. Sheet and plan
 
@@ -8,7 +8,7 @@ The batch sheet is never updated at closing: the cycle states (`cycle` lines of 
 
 ## 2. Handler documentation
 
-Handler modified or created → **update the `CLAUDE.md` of the handler folder** (under `Application/`): three-column business-rules table, flow, emitted events. No test column — the rule ↔ test link lives on the test, as `[Trait("RM", "{HandlerFolder}/{RM|RL-xx}")]`, posed by `tdd-test-author` in RED. New handler → create the `CLAUDE.md`. Format and example → `claude-md-handler.md` (read before writing).
+Handler modified or created → **update the `CLAUDE.md` of the handler folder** (under `Application/`): three-column business-rules table, flow, emitted events. No test column — the rule ↔ test link lives on the test, as `[Trait("RM", "{HandlerFolder}/{RM|RL-xx}")]`, posed by `tdd-cycle` in RED. New handler → create the `CLAUDE.md`. Format and example → `claude-md-handler.md` (read before writing).
 
 **Rule added or changed → sweep its contradictions.** Grep its key term (exception, member, concept) in that `CLAUDE.md` and sibling handler `CLAUDE.md`s; rewrite every line it contradicts in the same message.
 

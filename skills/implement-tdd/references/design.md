@@ -1,6 +1,6 @@
 # Batch design — the `## Cycles` block
 
-Read by the `run-lot` design agent, with `test-scope.md` and `parallelism.md`, when a sheet has no valid `## Cycles` block, at the start of its batch. It designs once, into the sheet; `tdd-test-author` and `tdd-implementer` then work from the contract `cctoolkit sheet-cycles <sheet> --cycle <id> --red|--green` prints, never from the sheet. `/plan-implementation` writes the same block when it drafts the sheet.
+Read by the `run-lot` design agent, with `test-scope.md` and `parallelism.md`, when a sheet has no valid `## Cycles` block, at the start of its batch. It designs once, into the sheet; each `tdd-cycle` agent then works from the contract `cctoolkit sheet-cycles <sheet> --cycle <id> --red|--green` prints, never from the sheet. `/plan-implementation` writes the same block when it drafts the sheet.
 
 ## Analysis
 

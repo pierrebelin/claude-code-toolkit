@@ -27,9 +27,7 @@ The test-authoring skills — `tests-unit-tests` (handlers/services: business ru
 
 | Agent | Role |
 |-------|------|
-| `tdd-test-author` | the RED rules — test files only, applies the repo's `/tests-unit-tests`, `/tests-integration-tests`, `/tests-contract-tests` or `/tests-e2e-tests`; read by `tdd-cycle`, spawned alone by no workflow |
-| `tdd-implementer` | the GREEN and REFACTOR rules — a test changed only when it is wrong, never an assertion of the behaviour; read by `tdd-cycle`, spawned alone by no workflow |
-| `tdd-cycle` | one cycle's RED then its GREEN in one agent, following the two above; the RED checkpoint the hook checks on the tree turns it from author to implementer, so a file read at RED is not read again at GREEN |
+| `tdd-cycle` | one cycle's RED then its GREEN in one agent, the rules of both in its one file — RED: test files and signature stubs only, applies the repo's `/tests-unit-tests`, `/tests-integration-tests`, `/tests-contract-tests` or `/tests-e2e-tests`; GREEN and REFACTOR: a test changed only when it is wrong, never an assertion of the behaviour. Its prompt carries the kit directory, the repo root, the build and fast test commands and its `--red` contract, so it looks none of them up; the RED checkpoint the hook checks on the tree turns it from author to implementer, so a file read at RED is not read again at GREEN |
 | `ddd-tdd-auditor` | audits a batch, read-only, for `/verify-ddd-tdd` |
 | `security-reviewer` | one read-only security pass over a change set (sonnet, a few turns): beside the audit of every `run-lot` closing, at the end of `run-plan`, and for `/verify-ddd-tdd diff --axes Security`; rules = `security.guidance` file + generic classes |
 | `adversarial-reviewer` | tries to refute a spec, a plan or a batch sheet before any code, read-only; returns closed questions ranked `Blocking` / `Major` |

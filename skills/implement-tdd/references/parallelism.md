@@ -12,4 +12,4 @@ Read by the `run-lot` design. The workflow runs one `tdd-cycle` agent per cycle,
 
 **A `file in use` / locked-output build error in an agent = build collision**, not a design fault: two agents building the same output directory at once. Cycles side by side run their builds under `cctoolkit build-lock`; have the agent re-issue its filtered command, don't re-delegate.
 
-**Turn budget.** `tdd-test-author` stops writing past about 26 turns and reports what it wrote; a cycle with more methods than one agent writes in that budget comes back partial and is retried. Keep a cycle's methods to what one agent writes in a sitting — about a dozen of the same shape, fewer when each needs its own fixture.
+**Turn budget.** `tdd-cycle` stops writing tests past about 26 turns of RED and checkpoints what it wrote; a cycle with more methods than one agent writes in that budget comes back partial and is retried. Keep a cycle's methods to what one agent writes in a sitting — about a dozen of the same shape, fewer when each needs its own fixture.

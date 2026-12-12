@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """A note the user leaves for a batch in the run-lot-pane mod, delivered to the batch's agents while they work.
 
-PostToolUse, every tool of a subagent (`hooks/run-notes.sh`). The agent's first prompt opens on
-run-lot's frame, `Workflow run-lot, batch FX. … Run work file: <path>.`: every note of FX in
-`run/.pane.jsonl` this agent has not received goes to it as additional context, then one `ack`
-line per note (`what` `note-taken`, `agent` its id) records it. Every agent of the batch, those
-running and those to come, gets every note once, at its next tool call.
+Why: a user watching a batch in the pane sees a wrong turn; without a note the only correction is to kill the
+run. Called by `lib/run-notes.sh` at a subagent's PreToolUse Bash (`hooks/bash-dispatch.sh`) and Edit|Write
+(`hooks/tdd-scope-guard.sh`), only while it has no cached state or its batch's pane file holds a note, and
+never on a refusal. Those two hooks already run in the batch's agents: the PostToolUse hook on every tool it
+replaces cost ~42 000 bash processes in 53 days for 2 notes delivered (docs/BRICKS.md).
+
+The agent's first prompt opens on run-lot's frame, `Workflow run-lot, batch FX. … Run work file: <path>.`:
+every note of FX in `run/.pane.jsonl` this agent has not received is printed as plain text, which the calling
+hook grafts onto its answer as additional context, then one `ack` line per note (`what` `note-taken`, `agent`
+its id) records it. Every agent of the batch, those running and those to come, gets every note once, at its
+next Bash, Edit or Write call.
 
 State: `HOOK_STATE` (`/tmp/claude-runnotes-<session>-<agent>`) caches `<batch>\\t<work file>`,
 `-` for an agent outside a run. Not written while the agent's transcript cannot be read.
@@ -62,7 +68,7 @@ def main():
         work_file.append(work, {"kind": "ack", "batch": batch, "ref": note["id"], "what": "note-taken", "agent": agent})
     text = "\n".join(f"Note from the user for {batch}, binding over the sheet and your contract: "
                      f"{' '.join(str(n.get('text', '')).split())}" for n in notes)
-    print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+    print(text)
 
 
 if __name__ == "__main__":

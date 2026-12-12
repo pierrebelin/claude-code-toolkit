@@ -50,7 +50,7 @@
     {
       "name": "other agent recursive grep passes",
       "hook": "hooks/bash-dispatch.sh",
-      "input": {"tool_name": "Bash", "agent_id": "a2", "agent_type": "cctoolkit:tdd-implementer", "tool_input": {"command": "grep -rn Foo src"}},
+      "input": {"tool_name": "Bash", "agent_id": "a2", "agent_type": "cctoolkit:tdd-cycle", "tool_input": {"command": "grep -rn Foo src"}},
       "expect": {"decision": "not_deny"}
     },
     {

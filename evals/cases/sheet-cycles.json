@@ -392,6 +392,14 @@
       }
     },
     {
+      "name": "--index relays each cycle's `--red` contract as `redContract`, the very text `--cycle ID --red` prints: run-lot pastes it into the cycle's prompt",
+      "cmd": "a=$(python3 {{KIT}}/scripts/sheet-cycles.py {{FIX}}/sc/ok.md --index --root {{FIX}}/sc | jq -r '.cycles[0].redContract'); b=$(python3 {{KIT}}/scripts/sheet-cycles.py {{FIX}}/sc/ok.md --cycle C1 --red --root {{FIX}}/sc); [ -n \"$a\" ] && [ \"$a\" = \"$b\" ] && echo same || echo \"differ: [$a] [$b]\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "same"
+      }
+    },
+    {
       "name": "--index plans a full closing when the block forces it, a cycle's ripple adding no reason; the contract prints the cycle's models first",
       "cmd": "python3 {{KIT}}/scripts/sheet-cycles.py {{FIX}}/sc/forced.md --index --root {{FIX}}/sc | jq -r '.closing.level, (.closing.reasons | join(\" ; \"))' | tr '\n' '|' && python3 {{KIT}}/scripts/sheet-cycles.py {{FIX}}/sc/forced.md --cycle C1 --red --root {{FIX}}/sc | sed -n 3p",
       "expect": {

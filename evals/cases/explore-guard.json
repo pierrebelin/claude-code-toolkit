@@ -154,7 +154,7 @@
       "input": {
         "tool_name": "Agent",
         "tool_input": {
-          "subagent_type": "tdd-implementer",
+          "subagent_type": "tdd-cycle",
           "description": "green phase",
           "prompt": "make the test pass"
         }
@@ -213,7 +213,7 @@
       "input": {
         "tool_name": "Agent",
         "tool_input": {
-          "subagent_type": "tdd-implementer",
+          "subagent_type": "tdd-cycle",
           "description": "GREEN phase",
           "prompt": "make the red test green"
         }
@@ -244,7 +244,7 @@
       "input": {
         "tool_name": "Agent",
         "tool_input": {
-          "subagent_type": "cctoolkit:tdd-implementer",
+          "subagent_type": "cctoolkit:tdd-cycle",
           "description": "GREEN phase",
           "prompt": "make the red test green"
         }

@@ -1,28 +1,49 @@
 {
   "cases": [
     {
-      "name": "main thread (no agent_id): silent, exit 0, no state written",
-      "cmd": "printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Read\"}' | bash {{KIT}}/hooks/run-notes.sh; echo \"rc=$? state=$(ls /tmp/claude-runnotes-rn-{{SID}}-* 2>/dev/null | wc -l | tr -d ' ')\"",
-      "expect": {"exit": 0, "stdout": "rc=0 state=0"}
+      "name": "main thread (no agent_id), Bash and Edit: no note, no state written",
+      "cmd": "printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo hi\"}}' | bash {{KIT}}/hooks/bash-dispatch.sh | grep -c Note; printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"README.md\"}}' | bash {{KIT}}/hooks/tdd-scope-guard.sh; echo \"rc=$? state=$(ls /tmp/claude-runnotes-rn-{{SID}}-* 2>/dev/null | wc -l | tr -d ' ')\"",
+      "expect": {"exit": 0, "stdout": "0\nrc=0 state=0"}
     },
     {
-      "name": "subagent outside a run, no state yet: python reads its prompt and caches `-` under the session and agent ids the bash regex read",
-      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rn-{{SID}}; kit_path R; mkdir -p $R/s/subagents && printf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $R/s/subagents/agent-a3.jsonl && printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Read\",\"transcript_path\":\"'$R/s.jsonl'\",\"agent_id\":\"a3\"}' | bash {{KIT}}/hooks/run-notes.sh; echo \"rc=$? [$(cat /tmp/claude-runnotes-rn-{{SID}}-a3 2>/dev/null)]\"",
+      "name": "subagent outside a run, no state yet, first Bash: python reads its prompt and caches `-` under the session and agent ids bash-dispatch parsed",
+      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rn-{{SID}}; kit_path R; mkdir -p $R/s/subagents && printf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $R/s/subagents/agent-a3.jsonl && printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo hi\"},\"transcript_path\":\"'$R/s.jsonl'\",\"agent_id\":\"a3\",\"agent_type\":\"Explore\"}' | bash {{KIT}}/hooks/bash-dispatch.sh | grep -c Note; echo \"[$(cat /tmp/claude-runnotes-rn-{{SID}}-a3 2>/dev/null)]\"",
+      "expect": {"exit": 0, "stdout": "0\n[-\t]"}
+    },
+    {
+      "name": "subagent outside a run, no state yet, first Edit: tdd-scope-guard reads the ids by regex and caches `-`",
+      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rn3-{{SID}}; kit_path R; mkdir -p $R/s/subagents && printf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $R/s/subagents/agent-a6.jsonl && printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"README.md\"},\"transcript_path\":\"'$R/s.jsonl'\",\"agent_id\":\"a6\",\"agent_type\":\"general-purpose\"}' | bash {{KIT}}/hooks/tdd-scope-guard.sh; echo \"rc=$? [$(cat /tmp/claude-runnotes-rn-{{SID}}-a6 2>/dev/null)]\"",
       "expect": {"exit": 0, "stdout": "rc=0 [-\t]"}
     },
     {
-      "name": "subagent whose cached state is `-`: silent, the state left as is",
-      "cmd": "printf -- '-\\t\\n' > /tmp/claude-runnotes-rn-{{SID}}-a4 && printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"tool_name\":\"Read\",\"agent_id\":\"a4\"}' | bash {{KIT}}/hooks/run-notes.sh; echo \"rc=$? [$(cat /tmp/claude-runnotes-rn-{{SID}}-a4)]\"",
-      "expect": {"exit": 0, "stdout": "rc=0 [-\t]"}
+      "name": "subagent whose cached state is `-`: silent on Bash and Edit, the state left as is",
+      "cmd": "printf -- '-\\t\\n' > /tmp/claude-runnotes-rn-{{SID}}-a4 && printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"tool_name\":\"Edit\",\"hook_event_name\":\"PreToolUse\",\"tool_input\":{\"file_path\":\"x\"},\"agent_id\":\"a4\"}' | bash {{KIT}}/hooks/tdd-scope-guard.sh; printf '%s' '{\"session_id\":\"rn-{{SID}}\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo hi\"},\"agent_id\":\"a4\"}' | bash {{KIT}}/hooks/bash-dispatch.sh | grep -c Note; echo \"rc=$? [$(cat /tmp/claude-runnotes-rn-{{SID}}-a4)]\"",
+      "expect": {"exit": 0, "stdout": "0\nrc=1 [-\t]"}
     },
     {
-      "name": "agent_id held twice (a nested object): jq reads the top-level ids, the state is keyed on them",
-      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rn2-{{SID}}; kit_path R; mkdir -p $R/s/subagents && printf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $R/s/subagents/agent-a5.jsonl && printf '%s' '{\"tool_response\":{\"agent_id\":\"nested\"},\"session_id\":\"rn-{{SID}}\",\"tool_name\":\"Agent\",\"transcript_path\":\"'$R/s.jsonl'\",\"agent_id\":\"a5\"}' | bash {{KIT}}/hooks/run-notes.sh; echo \"rc=$? top=$(ls /tmp/claude-runnotes-rn-{{SID}}-a5 2>/dev/null | wc -l | tr -d ' ') nested=$(ls /tmp/claude-runnotes-rn-{{SID}}-nested 2>/dev/null | wc -l | tr -d ' ')\"",
+      "name": "agent_id held twice on an Edit (a nested object): jq reads the top-level ids, the state is keyed on them",
+      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rn2-{{SID}}; kit_path R; mkdir -p $R/s/subagents && printf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $R/s/subagents/agent-a5.jsonl && printf '%s' '{\"tool_input\":{\"file_path\":\"x\",\"agent_id\":\"nested\"},\"session_id\":\"rn-{{SID}}\",\"tool_name\":\"Write\",\"hook_event_name\":\"PreToolUse\",\"transcript_path\":\"'$R/s.jsonl'\",\"agent_id\":\"a5\"}' | bash {{KIT}}/hooks/tdd-scope-guard.sh; echo \"rc=$? top=$(ls /tmp/claude-runnotes-rn-{{SID}}-a5 2>/dev/null | wc -l | tr -d ' ') nested=$(ls /tmp/claude-runnotes-rn-{{SID}}-nested 2>/dev/null | wc -l | tr -d ' ')\"",
       "expect": {"exit": 0, "stdout": "rc=0 top=1 nested=0"}
     },
     {
-      "name": "empty input: silent, exit 0",
-      "hook": "hooks/run-notes.sh",
+      "name": "a note never rides on a refusal: a Bash call the git guard denies keeps its reason alone, nothing acked; the next allowed call delivers the note",
+      "cmd": "R={{FIX}}/rnd-{{SID}}; rm -rf $R; mkdir -p $R/todo/x/run $R/s/subagents/workflows/w1 && cd $R && W=$R/todo/x/run/.work.jsonl && : > $W && printf '{\"kind\":\"note\",\"id\":\"n1\",\"batch\":\"F3\",\"text\":\"keep the old route\",\"at\":1}\\n' > todo/x/run/.pane.jsonl && jq -nc --arg w \"$W\" '{type: \"user\", message: {content: (\"Workflow run-lot, batch F3. Global plan: p. Batch sheet: s. Run work file: \" + $w + \".\\nAutonomous mode.\")}}' > $R/s/subagents/workflows/w1/agent-b1.jsonl && sh_(){ jq -nc --arg c \"$1\" --arg t \"$R/s.jsonl\" '{session_id: \"rnd-{{SID}}\", hook_event_name: \"PreToolUse\", tool_name: \"Bash\", tool_input: {command: $c}, transcript_path: $t, agent_id: \"b1\", agent_type: \"general-purpose\"}' | bash {{KIT}}/hooks/bash-dispatch.sh; }; d=$(sh_ 'git push' | jq -r '[.hookSpecificOutput.permissionDecision, (.hookSpecificOutput.additionalContext // \"none\")] | join(\",\")'); k1=$(grep -c note-taken $W); n=$(sh_ 'echo hi' | jq -r '.hookSpecificOutput.additionalContext // empty'); echo \"$d|$k1|$n|$(grep -c note-taken $W)\"; rm -f /tmp/claude-runnotes-rnd-{{SID}}-*",
+      "expect": {"exit": 0, "stdout": "deny,none|0|Note from the user for F3, binding over the sheet and your contract: keep the old route|1"}
+    },
+    {
+      "name": "a tdd-cycle agent's Edit: the note grafted onto the TDD scope hook's own answer path, delivered once",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/rnc-{{SID}}; T=$R.tmp; rm -rf $R $T; mkdir -p $R/src/A $R/tests/T $R/.claude $R/todo/x/run $R/s/subagents/workflows/w1 $T && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf 'v0\\n' > src/A/a.cs && printf 'v0\\n' > tests/T/aTests.cs && printf '{}' > .claude/kit.config.json && git add -A && git commit -qm init && export CLAUDE_PROJECT_DIR=$R TMPDIR=$T && W=$R/todo/x/run/.work.jsonl && : > $W && printf '{\"kind\":\"note\",\"id\":\"n1\",\"batch\":\"F3\",\"text\":\"keep the old route\",\"at\":1}\\n' > todo/x/run/.pane.jsonl && jq -nc --arg w \"$W\" '{type: \"user\", message: {content: (\"Workflow run-lot, batch F3. Global plan: p. Batch sheet: s. Run work file: \" + $w + \".\\nAutonomous mode.\")}}' > $R/s/subagents/workflows/w1/agent-c9.jsonl && H={{KIT}}/hooks/tdd-scope-guard.sh && jq -nc --arg t \"$R/s.jsonl\" '{hook_event_name: \"SubagentStart\", session_id: \"rnc-{{SID}}\", transcript_path: $t, agent_id: \"c9\", agent_type: \"cctoolkit:tdd-cycle\"}' | bash $H && ed(){ jq -nc --arg t \"$R/s.jsonl\" --arg f \"$R/tests/T/aTests.cs\" '{hook_event_name: \"PreToolUse\", tool_name: \"Write\", session_id: \"rnc-{{SID}}\", transcript_path: $t, agent_id: \"c9\", agent_type: \"cctoolkit:tdd-cycle\", tool_input: {file_path: $f}}' | bash $H | jq -r '[(.hookSpecificOutput.permissionDecision // \"pass\"), (.hookSpecificOutput.additionalContext // \"none\")] | join(\",\")'; }; a=$(ed); b=$(ed); echo \"$a|${b:-pass,none}|$(grep -c note-taken $W)\"; rm -f /tmp/claude-runnotes-rnc-{{SID}}-*",
+      "expect": {"exit": 0, "stdout": "pass,Note from the user for F3, binding over the sheet and your contract: keep the old route|pass,none|1"}
+    },
+    {
+      "name": "empty input: bash-dispatch silent, exit 0",
+      "hook": "hooks/bash-dispatch.sh",
+      "input": {},
+      "expect": {"decision": "none", "exit": 0}
+    },
+    {
+      "name": "empty input: tdd-scope-guard silent, exit 0",
+      "hook": "hooks/tdd-scope-guard.sh",
       "input": {},
       "expect": {"decision": "none", "exit": 0}
     }

@@ -10,7 +10,10 @@ Output: one line per agent (phase, label, model, start offset, duration, reads, 
 Bash calls, Bash time), then per phase its wall-clock (union of its agents' spans) and its
 summed agent time, then the run's span. A gap of 5 min or more inside one transcript is a
 stall (interruption, permission prompt, cut stream): shown apart, left out of the times. A Bash call longer than --slow (default 60 s) is
-listed under its agent. --json prints the same figures as one JSON object.
+listed under its agent. --json prints the same figures as one JSON object, plus per agent its turns
+(assistant messages) and tokens (cacheRead, cacheWrite, output), one usage per message id.
+Only `assistant` and `user` lines are read, each tool_use once by its id: the `api-request-blob`
+copies doubled the counts of calls, reads and greps before 2026-12-12.
 
 A run-lot phase is read from the agent label (the journal names the calling skill only);
 labels follow workflows/run-lot.js and run-plan.js.
@@ -80,15 +83,25 @@ def agent_figures(path, slow):
     idle = sum(b - a for a, b in zip(times, times[1:]) if b - a >= IDLE)
     calls, reads, greps, bash = 0, 0, 0, 0
     bash_time, slow_calls, opened, model = 0.0, [], {}, ""
+    seen, usage = set(), {}
     for d in lines:
+        # Only the conversation lines: an `api-request-blob` line carries a copy of the request,
+        # its tool_use blocks included, which doubled every count before 2026-12-12.
+        if d.get("type") not in ("assistant", "user"):
+            continue
         msg = d.get("message") if isinstance(d.get("message"), dict) else {}
         model = model or msg.get("model", "")
+        if d.get("type") == "assistant" and msg.get("id") and isinstance(msg.get("usage"), dict):
+            usage[msg["id"]] = msg["usage"]  # one message streams over several lines: its last usage
         content = msg.get("content") if isinstance(msg.get("content"), list) else []
         t = stamp(d.get("timestamp"))
         for item in content:
             if not isinstance(item, dict):
                 continue
             if item.get("type") == "tool_use":
+                if item.get("id") in seen:
+                    continue
+                seen.add(item.get("id"))
                 calls += 1
                 name, inp = item.get("name", ""), item.get("input") or {}
                 if name == "Read":
@@ -118,6 +131,10 @@ def agent_figures(path, slow):
         "greps": greps,
         "bash": bash,
         "bashSeconds": round(bash_time),
+        "turns": len(usage),
+        "cacheRead": sum(u.get("cache_read_input_tokens") or 0 for u in usage.values()),
+        "cacheWrite": sum(u.get("cache_creation_input_tokens") or 0 for u in usage.values()),
+        "output": sum(u.get("output_tokens") or 0 for u in usage.values()),
         "slow": slow_calls,
         "idle": round(idle),
     }

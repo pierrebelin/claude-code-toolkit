@@ -78,6 +78,9 @@ step (`implement-tdd` phase reads, one `Write` per new file, diff + cost with th
 Check after five batches with `turn-batching-check`: calls per tool-carrying turn back near
 1.2 means the line comes back.
 Checked 2026-11-27 (one repo, 30 days): 1.36 in the main chain, 1.28 in subagents — the line stays out.
+Checked 2026-12-12 (three repos, 53 days): 1.10 to 1.12 in the main chain, 1.10 to 1.17 in subagents,
+42 to 50 % of read turns groupable (`turn-batching-check`) — back under 1.2, so the line is back in
+`context-discipline.md` (2.27.0), one line, ~30 tokens per session; the nudge stays. Re-test 2027-01-31.
 
 ## Delegation
 
@@ -205,6 +208,8 @@ incremental inside the agents.
 | `tdd-test-author` | 22 | 224 s | 13.1 | 16 s | 15.8 s |
 | `tdd-implementer` | 19 | 187 s | 23.6 | 38 s | 6.3 s |
 | `ddd-tdd-auditor` | 13 | 309 s | 10.3 | 46 s | 25.5 s |
+
+The two TDD agents measured here were folded into `tdd-cycle` (2.27.0): their rows stay the record.
 
 Per batch: 2.2 audits (first pass + `resume`), 10 to 28 min. Of 30 verdicts, 27 GAPS, and
 the recurring first-round causes were mechanical: "N ids never classified" (8, Blocking),

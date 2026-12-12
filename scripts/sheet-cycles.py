@@ -269,7 +269,9 @@ def index(data, layout):
         "cycles": [
             {**{k: c.get(k, False if k in ("refactor", "guard") else "") for k in
                 ("id", "wave", "behaviour", "rmcu", "steps", "refactor", "guard", "methods", "decisions")},
-             "files": files_of(c, layout), "tests": tests_of(c, layout), "reads": reads_of(c, layout)}
+             "files": files_of(c, layout), "tests": tests_of(c, layout), "reads": reads_of(c, layout),
+             # The `--red` contract, relayed with the index: run-lot pastes it into the cycle's prompt.
+             "redContract": contract(c, "--red")}
             for c in sorted(data["cycles"], key=lambda c: (c["wave"], data["cycles"].index(c)))
         ],
     }

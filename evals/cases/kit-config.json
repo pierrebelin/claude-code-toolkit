@@ -218,7 +218,7 @@
     },
     {
       "name": "kit-diff: an untouched install is identical, exit 0",
-      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/run-notes.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/run-notes.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\nbash $K/scripts/kit-diff.sh $R\n",
+      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/session-cleanup.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/session-cleanup.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\nbash $K/scripts/kit-diff.sh $R\n",
       "expect": {
         "stdout": "0 missing, 0 added, 0 drifted",
         "exit": 0
@@ -226,15 +226,15 @@
     },
     {
       "name": "kit-diff: a drift naming the product is flagged before it flows back",
-      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/run-notes.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/run-notes.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\necho '# Zeta tweak' >> $R/.claude/hooks/run-notes.sh\nbash $K/scripts/kit-diff.sh $R\n",
+      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/session-cleanup.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/session-cleanup.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\necho '# Zeta tweak' >> $R/.claude/hooks/session-cleanup.sh\nbash $K/scripts/kit-diff.sh $R\n",
       "expect": {
-        "stdout": "ANONYMISATION  hooks/run-notes.sh: 'Zeta'",
+        "stdout": "ANONYMISATION  hooks/session-cleanup.sh: 'Zeta'",
         "exit": 1
       }
     },
     {
       "name": "kit-diff: run from an installed copy, it refuses",
-      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/run-notes.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/run-notes.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\nbash $R/scripts/kit-diff.sh $R\n",
+      "cmd": "B={{FIX}}/kd-{{SID}}; K=$B/kit; R=$B/repo\nmkdir -p $K/scripts $K/hooks $R/.claude/hooks $R/scripts\ncp {{KIT}}/hooks/session-cleanup.sh $K/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $K/scripts/\ncp {{KIT}}/hooks/session-cleanup.sh $R/.claude/hooks/ && cp {{KIT}}/scripts/kit-diff.sh $R/scripts/\nprintf '%s' '{\"product\": \"Zeta\"}' > $R/.claude/kit.config.json\nbash $R/scripts/kit-diff.sh $R\n",
       "expect": {
         "stderr": "run it from the toolkit checkout",
         "exit": 2
@@ -320,11 +320,11 @@
       }
     },
     {
-      "name": "scope-cache: writes the roots, the aggregate globs, the knowledge base, the rule sheet's name and the watched files, its mtime 1 s past the newest of them",
+      "name": "scope-cache: writes the use-case roots, the rule sheet's name and the watched files, its mtime 1 s past the newest of them",
       "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/sc-{{SID}}; kit_path R; A=$R/src/Acme.Application/Catalog/CreateProduct; rm -rf $R; mkdir -p $R/.claude $A $R/tests && cd $R && git init -q\nprintf '%s' '{\"preset\": \"clean-architecture\", \"product\": \"Acme\"}' > .claude/kit.config.json\nperl -e 'utime(time - 60, time - 60, @ARGV)' .claude/kit.config.json\nprintf 'public sealed class CreateProductCommandHandler { }\\n' > $A/CreateProductCommandHandler.cs\nprintf 'readme\\n' > README.md\nexport CLAUDE_PROJECT_DIR=$R\nC=$(bash {{KIT}}/bin/cctoolkit config scope-cache); cut -f1 \"$C\" | tr '\\n' ' '; grep -c '^watch' \"$C\"; grep '^uc' \"$C\"; [ \"$C\" -nt .claude/kit.config.json ] && echo newer; rm -f \"$C\"",
       "expect": {
         "exit": 0,
-        "stdout": "root kit watch watch watch uc test agg agg kb sheet 3\nuc\tsrc/Acme.Application\nnewer"
+        "stdout": "root kit watch watch watch uc sheet 3\nuc\tsrc/Acme.Application\nnewer"
       }
     },
     {
@@ -337,7 +337,7 @@
     },
     {
       "name": "scope-cache: a root pattern bash would not match as fnmatch does (a backslash) writes nothing",
-      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/sc-{{SID}}; kit_path R; A=$R/src/Acme.Application/Catalog/CreateProduct; rm -rf $R; mkdir -p $R/.claude $A $R/tests && cd $R && git init -q\nprintf '%s' '{\"preset\": \"clean-architecture\", \"product\": \"Acme\"}' > .claude/kit.config.json\nperl -e 'utime(time - 60, time - 60, @ARGV)' .claude/kit.config.json\nprintf 'public sealed class CreateProductCommandHandler { }\\n' > $A/CreateProductCommandHandler.cs\nprintf 'readme\\n' > README.md\nexport CLAUDE_PROJECT_DIR=$R\nprintf '%s' '{\"preset\": \"clean-architecture\", \"layout\": {\"tests\": {\"roots\": [\"te\\\\\\\\sts\"]}}}' > .claude/kit.config.json; perl -e 'utime(time - 60, time - 60, @ARGV)' .claude/kit.config.json\nC=$(bash {{KIT}}/bin/cctoolkit config scope-cache); echo \"[$C]\"",
+      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/sc-{{SID}}; kit_path R; A=$R/src/Acme.Application/Catalog/CreateProduct; rm -rf $R; mkdir -p $R/.claude $A $R/tests && cd $R && git init -q\nprintf '%s' '{\"preset\": \"clean-architecture\", \"product\": \"Acme\"}' > .claude/kit.config.json\nperl -e 'utime(time - 60, time - 60, @ARGV)' .claude/kit.config.json\nprintf 'public sealed class CreateProductCommandHandler { }\\n' > $A/CreateProductCommandHandler.cs\nprintf 'readme\\n' > README.md\nexport CLAUDE_PROJECT_DIR=$R\nprintf '%s' '{\"preset\": \"clean-architecture\", \"layout\": {\"useCase\": {\"roots\": [\"sr\\\\\\\\c\"]}}}' > .claude/kit.config.json; perl -e 'utime(time - 60, time - 60, @ARGV)' .claude/kit.config.json\nC=$(bash {{KIT}}/bin/cctoolkit config scope-cache); echo \"[$C]\"",
       "expect": {
         "exit": 0,
         "stdout": "[]"

@@ -48,7 +48,11 @@ let reviews = 0
 const isLight = variant.startsWith('light')
 const GAPV = { verdict: 'GAPS', gaps: [{ severity: 'Major', axis: 'Reuse', gap: 'Second type of the same shape', evidence: 'src/X.cs:3', closure: 'one type left', fix: 'rename' }, { severity: 'Major', axis: 'Scope', gap: 'Hunk outside the batch', evidence: 'src/Y.cs:1', closure: 'hunk gone', fix: 'revert' }], minors: [], validations: [], hypotheses: [], block: '## Verdict — GAPS' }
 const WRONGV = { ...GAPV, gaps: [{ severity: 'Blocking', axis: 'Correctness', gap: 'Null owner', evidence: 'src/X.cs:3', closure: 'owner checked', fix: 'guard' }] }
-const cyc = (id, wave, b) => ({ id, wave, behaviour: b, rmcu: 'RM-01', steps: ['1. Step'], refactor: false, guard: false, methods: ['A.ShouldX_WhenY', 'A.ShouldDead_WhenZ'], decisions: '' })
+// block, resumered: the resume state agent relays the kit, repo and commands, the index each cycle's `--red` contract —
+// pasted into the cycle's prompt, which then looks none of them up. The other variants: the cycle runs them itself.
+const PASTE = variant === 'block' || variant === 'resumered'
+const ENV = { kit: '/kit', repo: '/repo', build: 'dotnet build x.sln', testFast: 'dotnet test {suite}' }
+const cyc = (id, wave, b) => ({ id, wave, behaviour: b, rmcu: 'RM-01', steps: ['1. Step'], refactor: false, guard: false, methods: ['A.ShouldX_WhenY', 'A.ShouldDead_WhenZ'], decisions: '', ...(PASTE ? { redContract: `RM/CU: RM-01\nBehaviour: ${b}\nMethods: \`A.ShouldX_WhenY\`` } : {}) })
 const idx = { ok: true, missing: false, errors: [], declaratives: variant === 'block' || variant === 'deferred' ? ['src/X.cs — mirrors Y'] : [], cycles: variant === 'split' ? Array.from({ length: 13 }, (_, i) => cyc(`C${i + 1}`, 1, `B${i + 1}`)) : [cyc('C1', 1, 'One'), cyc('C2', 2, 'Two')] }
 if (variant === 'guardout') idx.cycles[1] = { ...idx.cycles[1], guard: true }
 if (variant === 'dag') {
@@ -85,6 +89,10 @@ function cycleAgent(prompt, o, l) {
   if (o.agentType !== 'cctoolkit:tdd-cycle' || !prompt.includes("cctoolkit tdd-scope red <<'RED_JSON'") || !prompt.includes(`--cycle ${own} --red`)) console.log('WARN cycle agent without its type, checkpoint or RED contract:', l)
   if (!(variant === 'guardout' && own === 'C2') && !prompt.includes(`--cycle ${own} --green`)) console.log('WARN cycle agent without its GREEN contract:', l)
   if (!prompt.includes('`decisions`')) console.log('WARN cycle agent not told to decide an ambiguity itself:', l)
+  const pasted = prompt.includes('Behaviour: ') && prompt.includes('Kit directory (`<kit>`): `/kit`') && prompt.includes('Build command: `dotnet build x.sln`') && prompt.includes('Fast test command: `dotnet test {suite}`') && prompt.includes('never run it again')
+  const looksUp = /First calls?, (in one message: )?`cctoolkit sheet-cycles|first call, `cctoolkit sheet-cycles/.test(prompt)
+  if (PASTE && (!pasted || looksUp)) console.log('WARN cycle prompt without its pasted RED contract, kit or commands:', l)
+  if (!PASTE && (pasted || !looksUp)) console.log('WARN cycle without a relayed contract not told to run it:', l)
   if (n > 1 && !prompt.includes('Before anything else, one call: `cctoolkit run-work append')) console.log('WARN retry without its attempt line:', l)
   if ((n === 3) !== (o.model === 'opus')) console.log('WARN opus not on the last attempt only:', l, o.model || 'default')
   if (n === 3 && !prompt.includes('Why each earlier attempt was rejected')) console.log('WARN last attempt without the reasons:', l)
@@ -187,7 +195,7 @@ const agent = async (prompt, o) => {
       : variant === 'resumeempty' ? [{ behaviour: 'One', rmcu: 'RM-01', steps: [], red: { ...REDOK, table: [], unreachable: [] }, green: { status: 'GREEN', exit: 0 } }]
       : variant === 'resumered' ? [{ behaviour: 'One', rmcu: 'RM-01', steps: [], red: REDOK }]
       : []
-    return { cycles: saved, index: variant === 'nodesign' ? { ok: false, missing: true, errors: ['no block'], declaratives: [], cycles: [] } : variant.startsWith('shortindex') ? { ...idx, count: 2, cycles: [] } : idx, ...(variant === 'asidesheet' ? { resume: 'resume: sheet changed since set aside (## Cycles) — work not put back, batch starts over; partial work: /p.patch' } : {}), ...(variant === 'asideconflict' ? { resume: 'resume: conflict on src/X.cs — batch starts over, its saved cycles dropped; partial work: /p.patch' } : {}) }
+    return { ...(PASTE ? ENV : {}), cycles: saved, index: variant === 'nodesign' ? { ok: false, missing: true, errors: ['no block'], declaratives: [], cycles: [] } : variant.startsWith('shortindex') ? { ...idx, count: 2, cycles: [] } : idx, ...(variant === 'asidesheet' ? { resume: 'resume: sheet changed since set aside (## Cycles) — work not put back, batch starts over; partial work: /p.patch' } : {}), ...(variant === 'asideconflict' ? { resume: 'resume: conflict on src/X.cs — batch starts over, its saved cycles dropped; partial work: /p.patch' } : {}) }
   }
   if (l.startsWith('index')) return variant === 'shortindex2' ? { ...idx, count: 2, cycles: idx.cycles.slice(1) } : variant === 'shortindex' ? { ...idx, count: 2 } : idx
   if (l === 'design') return { blocked: false, reason: '', review: ['choice x'] }
