@@ -45,7 +45,7 @@ const lot = await workflow('cctoolkit:run-lot', { sheet }).catch(e => ({ status:
 for (const x of lot.toReview || []) toReview.push(x)
 if (lot.status !== DONE) {
   log(`${code}: ${lot.status} — ${lot.reason}`)
-  return { status: lot.status, reason: lot.reason, report: lot.report || null, audit: lot.audit || null, toReview }
+  return { status: lot.status, reason: lot.reason, irreversible: lot.irreversible || [], report: lot.report || null, audit: lot.audit || null, toReview }
 }
 
 // --- Doc: the fix spec is the intent the user validated; its delta goes to the base unasked ---------
@@ -95,6 +95,8 @@ phase('Report')
 return {
   status: DONE,
   reason: '—',
+  // run-lot's `## Irreversible choices`, verbatim: /fix-bug relays them first.
+  irreversible: lot.irreversible || [],
   report: lot.report || null,
   audit: lot.audit || null,
   minors: lot.minors || [],

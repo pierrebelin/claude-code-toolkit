@@ -28,6 +28,7 @@ Every answer ends with `shown N of M`: N printed, M found; N below M is the budg
 
 Refreshes `.index/`, never `INDEX.md`. Exit 0, 1 no base, 2 usage, 3 config defect.
 """
+import functools
 import math
 import os
 import re
@@ -74,6 +75,7 @@ def stem(w):
     return w[:-1] if len(w) > 4 and w[-1] == "e" else w
 
 
+@functools.lru_cache(maxsize=None)
 def tokens(s):
     """Words folded to ASCII lower case, stop words out, stemmed; a CamelCase name also gives its parts."""
     out = []

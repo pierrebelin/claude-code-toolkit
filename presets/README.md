@@ -87,8 +87,11 @@ A repo of another shape names its preset and overrides only what differs — obj
 | `knowledge.root` | `docs/business` | the business knowledge base, one folder per bounded context (`skills/knowledge-sync/references/knowledge-format.md`); the same in every preset, so its defaults live in `lib/kit_config.py` | — |
 | `knowledge.contexts` | `{}` | id prefix per context, `{"Catalog": "CAT"}` — the folder name maps to the prefix of its ids; `cctoolkit next-id` refuses a context or prefix absent from it, `cctoolkit doctor` warns on a context folder without one | an id already given |
 | `knowledge.overviewBudget` | `1500` | the ceiling, in tokens, of each context's `OVERVIEW.md` | — |
+| `knowledge.ruleBudget` | `400` | the ceiling, in characters, of a rule's body (heading and `kit:` marker lines excluded); `cctoolkit knowledge-write apply` refuses a rule above it written (new or changed), the writing agent rewrites it as a business rule | — |
+| `knowledge.dupThreshold` | `0.8` | above 0 up to 1: a new rule whose BM25 score against another rule (the scorer of `cctoolkit ask`), relative to its score against itself, reaches it is refused as a near-duplicate, naming the other id — `<!-- kit:distinct <id> -->` says the two differ on purpose | — |
 | `knowledge.askBudget` | `1500` | what one `cctoolkit ask` answer may print, in tokens (characters / 4); the first item always shows, the rest are counted in `shown N of M` | — |
 | `knowledge.syncBudget` | `12000` | the packet of one context `cctoolkit knowledge-scan` hands the sync agent, in tokens (diffs plus the use-case files they reach); above it `/cctoolkit:knowledge-sync` asks between a whole-context scan and the diff as is | — |
+| `security.guidance` | `.claude/claude-security-guidance.md` | the repo's own security rules, a path relative to the repo root, read by the security pass (`agents/security-reviewer.md`: every closing of `run-lot`, the end of `run-plan`, `/verify-ddd-tdd diff --axes Security`) beside the generic classes; absent file = generic classes only; stack-neutral, so its default lives in `lib/kit_config.py` (`cctoolkit config security-guidance`) | — |
 
 Path patterns are segment globs relative to the repo root (`*` stays inside one folder), `layout.aggregate` excepted. `cctoolkit doctor` validates the file; a hook never reports a broken config — it exits 0 in silence.
 

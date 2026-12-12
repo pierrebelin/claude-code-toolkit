@@ -25,7 +25,8 @@ Ids in headings, `kit:` anchors, code in backticks — nothing else. Labels (`Ou
 - Any other id in a body is a citation. A rule cited anywhere in a use case's file applies to it — cited is applied, whatever the sentence around it; the contexts an ADR touches are the prefixes of the ids it cites. No list of links is kept elsewhere.
 - Under `## … <!-- kit:handlers -->`, the first code span of each list item is a handler name.
 - A line of an ADR ending with `<!-- kit:supersedes -->` names, by their ids, the ADRs it replaces (§ ADR).
-- A line ending with `<!-- kit:observed high|medium|low -->` marks its object `observed`: deduced from the code by `/knowledge-sync`, not yet validated. The line cites its source `path:line`; validation deletes it. Without it an object is `specified`. Its label follows `language.docs`: ``Observed: `src/Catalog/ListCatalogueQueryHandler.cs:31` <!-- kit:observed medium -->``.
+- A line ending with `<!-- kit:observed high|medium|low -->` marks its object `observed`: deduced from the code by `/knowledge-sync`, not yet validated. The line cites its source as a **symbol anchor**, `Type.Method` or `Type`, the declaration that decides the behaviour; validation deletes it. Without it an object is `specified`. Its label follows `language.docs`: ``Observed: `ListCatalogueQueryHandler.Handle` <!-- kit:observed medium -->``. The old `path:line` is still read, as a *legacy anchor* (`cctoolkit knowledge-scan --check` lists it), and refused on an object being written.
+- A line ending with `<!-- kit:external -->` exempts its code spans from the existence check (§ Writing rules): they live in an external package. A line ending with `<!-- kit:distinct <id> -->` in a rule says it differs on purpose from that near-duplicate rule.
 - In `OVERVIEW.md`, `<!-- kit:vocabulary -->` ends the vocabulary heading and `<!-- kit:relations -->` the relations heading; a context name in the relations section is a declared neighbour.
 - The other code spans of a `kit:handlers` item — exceptions, events, calls — tie its use case to every use case of another context whose items name the same span (§ `INDEX.md`, context map).
 - A parsed table carries `<!-- kit:cols … -->` above it and is read by position.
@@ -71,7 +72,9 @@ A command handler is one use case. The query handlers of one aggregate form a si
 
 The line citing the rules of other files opens `## Rules`, before the first rule: under a rule it would be that rule's body, and leave with it when the rule moves.
 
-A rule is its title, stated as the behaviour, plus at most a few lines: the outcome (exception or result, in code), a condition the title cannot hold. Exceptions and events are written in code spans: the drift check looks them up in the code. A handler reacting to another context's event names it in its item too (``on `ProductArchived` ``): the context map links the two use cases by that span.
+A rule is its title, stated as the behaviour, plus at most a few lines: the outcome (exception or result, in code), a condition the title cannot hold. Exceptions and events are written in code spans: the drift check looks them up in the code.
+
+A rule is a business rule: the business why, the user-visible effect — never the code restated. A body that is only `Outcome:` and exception names, or longer than `knowledge.ruleBudget` characters (400 by default, the heading and the marker lines excluded), is refused: rewrite it, do not drop it. A title alone, with no body, is a rule. A handler reacting to another context's event names it in its item too (``on `ProductArchived` ``): the context map links the two use cases by that span.
 
 ## Cross-cutting rules — `rules.md`
 
@@ -185,6 +188,7 @@ A link drawn dotted is declared and nothing else proves it; a link without `decl
 - No date, author or status field: git carries them, `kit:observed` excepted.
 - One exception to rewriting in place: an accepted ADR. It is never rewritten; a new ADR supersedes it (§ ADR), and the base keeps both, the old one marked by the new one's `kit:supersedes` line.
 - What git, the code or another object already says is cited, not copied.
+- **Checked against the code** (`lib/knowledge_check.py`). Every code span of a rule naming a symbol (`ProductNotFoundException`, `Product.Archive`) exists as an identifier under the source roots; a symbol anchor resolves (`Type` declared under the source roots, `Type.Member` found in a file declaring it); a legacy anchor's file and line exist and its rule's spans still sit within ten lines of it. A span living in an external package takes `<!-- kit:external -->` at the end of its line. `knowledge-write apply` refuses a rule or use case it writes (new, or its own lines changed) that fails, and a rule above `knowledge.ruleBudget` or stating no business rule, and a **new** rule whose BM25 similarity to another rule (the scorer of `cctoolkit ask`, relative to the rule's score against itself) reaches `knowledge.dupThreshold` (0.8 by default): modify the near-duplicate instead, or say what sets the new one apart and add `<!-- kit:distinct <id> -->`. The rest of the base is never frozen: `cctoolkit knowledge-scan --check` reports it (dead spans, dead and drifted anchors, legacy anchors, over-budget and bare rules, near-duplicates) and exits 0.
 
 ## Merge
 

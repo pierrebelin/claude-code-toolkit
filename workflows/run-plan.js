@@ -32,6 +32,7 @@ const DONE = 'DONE'
 const BLOCKED = 'BLOCKED'
 const USER = 'user decision'
 const TO_REVIEW = 'user decision to validate'
+const IRREVERSIBLE_HEADING = '## Irreversible choices'
 
 const STATUS_DONE = ['## STATUS — DONE', '## STATUT — TERMINÉ']
 const VERDICT_LINE = /^Verdict ?:\s*(.*)$/
@@ -737,7 +738,9 @@ for (const x of finalRed) toReview.push({ batch: '—', step: 'Final check', tex
 if (finalRed.length) log(`final check red: ${finalRedNames(finalRed)}`)
 
 // One security pass over what the plan committed, read-only, never a stop: the audits judge a batch
-// against its sheet, none looks at the plan's changes for what an attacker can reach.
+// against its sheet, none looks at the plan's changes for what an attacker can reach. The prompt (classes,
+// severities, guidance file) lives once in agents/security-reviewer.md; run-lot's closing runs the same agent
+// per batch and declares the same SECURITY schema (a Workflow script imports nothing, as for obj/arr/str).
 const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, finding: str, evidence: str, fix: str })) })
 const committed = ran.map(r => [(/\bcommitted ([0-9a-f]{4,40}):/.exec(r.commit || '') || [])[1], r.repo]).filter(([c]) => c)
 const commitsIn = committed.filter(([, repo]) => !repo).map(([c]) => c)
@@ -745,13 +748,12 @@ const commitsElsewhere = committed.filter(([, repo]) => repo).map(([c, repo]) =>
 const security = committed.length
   ? await (phase('Security'), agent(
       [
-        'Workflow run-plan, security pass after the last batch. Autonomous mode: nobody answers. Read-only: never edit, never a Git command that writes, never build nor run a test. Return the findings through the structured output; prose follows `language.docs` of `kit.config.json`.',
+        'Workflow run-plan, security pass after the last batch, over the commits of the whole plan (cross-batch view).',
         '',
-        `Batch commits of the plan: ${[...commitsIn, ...commitsElsewhere].join(' ')}. Read them with \`git show --stat <commit>\`, then bounded \`git show <commit> -- <path>\` on production files only, never tests${commitsElsewhere.length ? ' — a commit of another repository read with the `git -C <repo>` given beside it' : ''}.`,
-        'Look only for security defects these changes bring: authorisation missing, or checked on mere existence instead of the relationship that grants it; a resource of another organisation reachable; injection (SQL, command, path); a secret or personal data written to a log, a response or the repo; input reaching a query, a file path or an external call unvalidated; an unbounded read an anonymous caller can trigger.',
-        'Each finding: `severity` Blocking (exploitable as written) or Major (exploitable under an assumption you name), `finding` one line, `evidence` `path:line`, `fix` one line. No evidence, no finding; hardening wishes and style are not findings. Nothing found → `findings` empty.',
+        `Batch commits of the plan: ${[...commitsIn, ...commitsElsewhere].join(' ')}. Read them with \`git show --stat <commit>\`, then bounded \`git show <commit> -- <path>\` on production files only, never tests${commitsElsewhere.length ? ' — a commit of another repository read with the \`git -C <repo>\` given beside it' : ''}.`,
+        'Return the findings through the structured output.',
       ].join('\n'),
-      { schema: SECURITY, phase: 'Security', label: 'security', model: 'sonnet', effort: 'medium' },
+      { agentType: 'cctoolkit:security-reviewer', schema: SECURITY, phase: 'Security', label: 'security', model: 'sonnet', effort: 'medium' },
     ).catch(() => null))
   : null
 if (committed.length && !security) toReview.push({ batch: '—', step: 'Security', text: 'security pass without result: run /security-review on the plan commits' })
@@ -827,13 +829,16 @@ if (!ran.length) {
 const payload = JSON.stringify({ plan: pre.plan, scope: scope || 'whole plan', report: reportFile, stop: reason, batches: ran, aside, finalCheck: finalCheck ? finalCheck.suites : null }, null, 1)
 // What run-lot logged as decided alone (`info`) stays in its batch report: here, a count per batch.
 const decidedAlone = Object.entries(toReview.filter(x => x.info).reduce((n, x) => ({ ...n, [x.batch]: (n[x.batch] || 0) + 1 }), {})).map(([batch, n]) => ({ batch, n }))
-const review = JSON.stringify({ stop: reason, breaker, merge, toReview: toReview.filter(x => !x.info), decidedAlone, audits: ran.filter(r => r.audit).map(r => ({ batch: r.batch, audit: r.audit, report: r.report })), hypotheses: ran.flatMap(r => r.hypotheses.map(h => ({ batch: r.batch, h }))) }, null, 1)
+// The irreversible choices of every batch kept (run-lot's `irreversible` entries; a batch set aside was put back): they head the run report.
+const irreversible = toReview.filter(x => x.irreversible && !aside.some(a => a.batch === x.batch)).map(x => `${x.batch} — ${x.step} — ${x.text}`)
+const review = JSON.stringify({ stop: reason, breaker, merge, irreversible, toReview: toReview.filter(x => !x.info), decidedAlone, audits: ran.filter(r => r.audit).map(r => ({ batch: r.batch, audit: r.audit, report: r.report })), hypotheses: ran.flatMap(r => r.hypotheses.map(h => ({ batch: r.batch, h }))) }, null, 1)
 const rep = await agent(
   [
     FRAME,
     '',
     `First, one call: \`cctoolkit run-work journal ${work} ${pre.stamp}\`: the journal of the run, one line each.`,
     `Write \`${reportFile}\` in a single Write, headings verbatim, prose in the docs language of \`kit.config.json\`, from the two JSON below, without reading code, tests or batch reports. Header: plan, scope, start time = the \`start\` line of the journal, end time = \`date '+%Y-%m-%d %H:%M'\`. Then, in this order:`,
+    ...(irreversible.length ? [`- \`${IRREVERSIBLE_HEADING}\` — right after the header, before the table: every line of \`irreversible\` of the second JSON, one bullet each, verbatim, never summed up nor translated; then the sentence: these choices transform or delete persisted data or take something out of a public contract, decided by the run without the user — read them before deploying. They stay under \`## To validate\` as well.`] : []),
     '- table `| Batch | Status | Report | Commit | Patch |`, one row per batch of the first JSON, `Commit` = the hash `commit` starts with (`—` when absent)',
     ...(paired ? ['- in that table, a batch carrying `with` gets ` ∥ <with>` after its status: the two ran together, the second listed in a worktree of its own, then landed on the checkout or `DISCARDED` and run again alone'] : []),
     ...(ran.some(r => r.repo) ? ['- in that table, a batch carrying `repo` gets ` (<repo>, branch <branch>)` after its batch (` (<repo>)` without `branch`): it ran in that repository, on that branch, its commit and its patch are there'] : []),
@@ -843,7 +848,7 @@ const rep = await agent(
     `- \`## Final check\` — this block, its numbers, table and test names verbatim, never recounted, its sentences in the docs language:\n${finalCheck ? finalSection(finalCheck.suites) : 'Not run.'}\n(end of the block)`,
     '- `## Knowledge base` — from `merge` of the second JSON: `state` written → its `lines` verbatim one bullet each, then its `warnings`, then the line `Written to the base: review \`git diff -- <knowledge root>\` and commit it with the code.`; refused, blocked or failed → its `lines` verbatim, then `Not staged: <next>.`; nothing → its line verbatim; `merge` null → `Not run.`',
     '- `## Journal` — the journal lines verbatim, in order',
-    `\`lastLine\` = \`Plan stopped — <stop>\` when stop is not null, else \`Plan done — review of ${reportFile} required.\`${finalRed.length ? `, followed by \` — final check red: ${finalRedNames(finalRed)}\`` : ''}${merge && merge.state === 'written' ? ', followed by ` — knowledge base updated`' : ''}.`,
+    `\`lastLine\` = ${irreversible.length ? `\`${irreversible.length} irreversible choice(s) to review — \` followed by ` : ''}\`Plan stopped — <stop>\` when stop is not null, else \`Plan done — review of ${reportFile} required.\`${finalRed.length ? `, followed by \` — final check red: ${finalRedNames(finalRed)}\`` : ''}${merge && merge.state === 'written' ? ', followed by ` — knowledge base updated`' : ''}.`,
     `Then one call: \`cctoolkit run-work drop ${work} --run ${pre.stamp}; ${rmTmp('final')}; ${paired ? 'cctoolkit batch-worktree prune; ' : ''}command -v osascript >/dev/null && osascript -e 'display notification "<lastLine, double quotes removed>" with title "run-plan"' || true\` (the journal of the run, now copied into the report).`,
     '',
     '```json',
@@ -862,6 +867,7 @@ const RESTART = `A blocked batch never ends the plan: its partial work is kept u
 return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
+  irreversible,
   report: rep ? rep.path : null,
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
   batches: ran.map(r => ({ batch: r.batch, status: r.status, hypotheses: r.hypotheses.length, minors: r.minors.length, ...(r.with ? { with: r.with } : {}) })),

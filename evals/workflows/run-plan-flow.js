@@ -5,6 +5,7 @@
 // given its knowledge-base section, the result its `merge`. nomerge: every batch DONE, nothing to merge.
 // A security pass reads the batch commits after the final check; its findings (merge) go to `## To validate`.
 // A batch set aside keeps its saved cycles: F1's work kept under its ref resumes, F2 without a ref starts over.
+// distinct also gives F1 (set aside) and F3 (kept) an irreversible choice: only F3's heads the report, `## Irreversible choices`.
 // finalred: the final check finds a suite red — one count everywhere, the tests that did not run told apart.
 // Usage: node run-plan-flow.js <run-plan.js> common|distinct|merge|nomerge|finalred
 const fs = require('fs')
@@ -57,6 +58,7 @@ const agent = async (prompt, o) => {
   }
   if (l === 'report') {
     if (variant === 'distinct' && !(prompt.includes('partial work kept under `refs/cctoolkit/aside/x/F1`') && prompt.includes('aside-F2.patch` (`git apply` to take it back), the next run starts the batch over'))) console.log('WARN report without where the work set aside waits')
+    if (variant === 'distinct' && !(/"irreversible": \[\s*"F3 — Design — response field legacyCode dropped"\s*\]/.test(prompt) && prompt.includes('- `## Irreversible choices` — right after the header') && prompt.includes('`1 irreversible choice(s) to review — `'))) console.log('WARN report without the irreversible choices of the batches kept, at its head')
     if (variant === 'common' && !prompt.includes('## Plan stopped — common cause')) console.log('WARN report without the common-cause section')
     if (variant === 'merge' && (!prompt.includes('## Knowledge base') || !prompt.includes('"state": "written"'))) console.log('WARN report without the knowledge-base merge')
     if (variant === 'merge' && (!prompt.includes('### Security') || !prompt.includes('"step": "Security"'))) console.log('WARN report without the security findings')
@@ -70,9 +72,14 @@ const agent = async (prompt, o) => {
   if (l === 'cleanup') return { ok: true }
   console.log('UNHANDLED', l); return null
 }
+const IRREVERSIBLE = { F1: 'archived rows purged', F3: 'response field legacyCode dropped' }
 const workflow = async (name, a) => {
   const b = /-(F\d+)\.md$/.exec(a.sheet)[1]
   labels.push(`run-lot ${b}`)
+  const r = await lotResult(b)
+  return variant === 'distinct' && IRREVERSIBLE[b] ? { ...r, toReview: [{ step: b === 'F1' ? 'Cycle C1' : 'Design', text: IRREVERSIBLE[b], why: '', irreversible: true }] } : r
+}
+const lotResult = async b => {
   return b === 'F3' || variant === 'merge' || variant === 'nomerge' || variant === 'finalred'
     ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [] }
     : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [] }

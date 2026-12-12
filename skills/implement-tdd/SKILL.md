@@ -28,11 +28,13 @@ Before launching run-lot or run-plan: `cctoolkit plan-next-batch <plan> --outsid
 
 ## During the run
 
-The run never asks nor waits: an ambiguity is decided by the agent that meets it and listed under `## To validate`; what no retry settles ends the batch at once, `BLOCKED`. Never resume it (`resumeFromRunId`): launch a new run, the saved cycles are not redone.
+The run never asks nor waits: an ambiguity is decided by the agent that meets it and listed under `## To validate`, an irreversible one also at the head of the report, under `## Irreversible choices`; what no retry settles ends the batch at once, `BLOCKED`. Never resume it (`resumeFromRunId`): launch a new run, the saved cycles are not redone.
 
 ## End
 
-Relay the workflow result: status, reason, verdict, report path (`run/batches/FX.md`; for a plan, `run/<stamp>.md`, its `## To validate` first: the decisions taken without the user, to read after the plan). A plan result carrying `merge` → say its `state` and lines, then Skill `cctoolkit:knowledge-merge` with the plan path: it shows the diff and writes the base on the user's confirmation only. `BLOCKED` → fix the cause, record `Hn` marked `user decision` in the sheet, launch a new run.
+A result whose `irreversible` is not empty → the message opens with `## Irreversible choices` and every line of it verbatim, one bullet each, before anything else: choices the run took alone that transform or delete persisted data or take something out of a public contract, to read before deploying.
+
+Then relay the workflow result: status, reason, verdict, report path (`run/batches/FX.md`; for a plan, `run/<stamp>.md`, its `## To validate` first: the decisions taken without the user, to read after the plan). A plan result carrying `merge` → say its `state` and lines, then Skill `cctoolkit:knowledge-merge` with the plan path: it shows the diff and writes the base on the user's confirmation only. `BLOCKED` → fix the cause, record `Hn` marked `user decision` in the sheet, launch a new run.
 
 
 Batch run `DONE` → end with `→ Batch FX complete — manual validation required. Run /clear before any other batch.`

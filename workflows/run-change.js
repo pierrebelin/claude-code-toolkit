@@ -44,6 +44,11 @@ const SHELL = { model: 'haiku', effort: 'low' }
 const FRAME = 'Workflow run-change, supervisor step. Autonomous mode: nobody answers. Never AskUserQuestion, never a Git command that writes. Return the result through the structured output.'
 
 const toReview = []
+// An assumption of the draft opened by `irreversible: ` goes to run-lot, which heads the batch report with it.
+const IRREVERSIBLE = /^irreversible:\s*/i
+let handed = []
+// No skill relays run-change: its result tells whoever relays it.
+const RELAY_FIRST = 'Open the message to the user with `## Irreversible choices` and every `irreversible` line verbatim, before anything else. '
 const NONE = { plan: '', delta: [], assumptions: [], questions: [] }
 
 // --- Draft: sized first, then the spec, plan and sheet a fix-bug would write, from the request alone ---
@@ -66,7 +71,7 @@ if (resume) {
       '1. **Base** — the use case(s) and rules the change touches, cheapest first: `cctoolkit ask "<the change in the base\'s words>"`, then `cctoolkit ask --id <id>` for the candidates, `cctoolkit ask --handler <Name>` for a handler. Never `Read` a `rules.md` or `decisions.md` whole. A behaviour the code enforces and no rule states is a rule to add, not a reason to stop.',
       '2. **Code** — bounded: the handler(s), the `path:line` where the behaviour is decided today, the analogue the request points to or the code already has (the same choice made elsewhere: at creation, in a sibling command), the request, command, port and adapter it goes through, the existing test classes and fixtures, the production files to change.',
       '3. **Size** — the question is how big, not how many rules. The run takes the change when all hold: one bounded context; one batch, no step that must land and be checked before another starts; at most five cycles and twelve production files; no new aggregate or entity, no new use case or endpoint, no persistence schema change or migration. Inside that, all in: rules added or rewritten, an existing use case adjusted (a variant, a step, an error), a field added to an existing request or command, a port or adapter extended, a decision overturned. Otherwise `TOO_BIG`, nothing written, `reason` = the measure crossed, in one or two lines, and the open business decisions in `questions`.',
-      '4. **Open points** — a choice the request leaves open (which use case, both inputs given at once, what follows from the new path): settle it on the analogue of step 2 (the request says "as at creation" → what creation does, its validation and errors included), else on the code\'s current pattern; each one stated in `assumptions`, one line. `AMBIGUOUS` only when the request contradicts itself or the code, or two readings remain with no analogue to choose between them: nothing written, `questions` = up to three closed questions with their options.',
+      '4. **Open points** — a choice the request leaves open (which use case, both inputs given at once, what follows from the new path): settle it on the analogue of step 2 (the request says "as at creation" → what creation does, its validation and errors included), else on the code\'s current pattern; each one stated in `assumptions`, one line, opened by `irreversible: ` when the settlement transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event). `AMBIGUOUS` only when the request contradicts itself or the code, or two readings remain with no analogue to choose between them: nothing written, `questions` = up to three closed questions with their options.',
       '5. **Ids** — once, just before writing: a new object takes its id from `cctoolkit next-id <Context> RM|D --count <n>`; an object of the base keeps its own. `next-id` refusing the context → `BLOCKED` with its output.',
       '6. **Write** — from `<kit>/skills/fix-bug/references/fix-template.md`, three files under `todo/<code>/`, one `Write` each, in one message: `SPEC-<code>.md`, `<CODE>-PLAN.md`, `<CODE>-PLAN-F1.md`. Structure and anchors verbatim, prose in `language.docs`. A change, not a fix: titles read `Change: <title>`; §1 states the request and the behaviour today at its `path:line` in place of a cause, then the assumptions. Delta, one `###` heading per object, one anchor each: `<!-- kit:new -->` for an id just taken, `<!-- kit:modified -->` for the base\'s — a rule or a decision stated again whole, as it must read once changed (the base text is replaced by it); a use case only by what changes, under a `## Use cases <!-- kit:use-cases -->` section placed before the rules. `**Origin**` `change <CODE>`. The batch reason `business change`; the `kit:na-rules` line lists only the DDD/APP rules the change leaves untouched, `N/A — change inside an existing design`: a rule it does touch (a port extended, a request contract changed) stays out of that line. Cycles per `<kit>/skills/implement-tdd/references/design.md`: one per observable behaviour that changes or appears, its test red today, at the level where it is observed (a field on the request → its contract or mapping test); `rmcu` cites the rule ids; `methods` named `Should<Result>_When<Condition>`; `closing` `light`; `wave` 1 when files are disjoint.',
       '7. **Check** — one message: `cctoolkit sheet-cycles todo/<code>/<CODE>-PLAN-F1.md --index` and `cctoolkit plan-next-batch todo/<code>/<CODE>-PLAN.md --check`. A failure → fix the file it names, rerun; still red after two rounds → `BLOCKED` with the failing output in `reason`.',
@@ -93,7 +98,8 @@ if (resume) {
           : 'Nothing written to the code; the drafted files, if any, stay under todo/.',
     }
   }
-  for (const a of drafted.assumptions) toReview.push({ step: 'Draft', text: `assumption: ${a}` })
+  for (const a of drafted.assumptions.filter(x => !IRREVERSIBLE.test(x))) toReview.push({ step: 'Draft', text: `assumption: ${a}` })
+  handed = drafted.assumptions.filter(x => IRREVERSIBLE.test(x)).map(x => `assumption: ${x.replace(IRREVERSIBLE, '')}`)
   log(`→ ${drafted.delta.map(d => `${d.id} (${d.change})`).join(', ') || 'no delta'}`)
 }
 const code = plan.replace(/^.*\//, '').replace(/-PLAN\.md$/, '')
@@ -103,11 +109,11 @@ const delta = drafted ? drafted.delta : null
 // --- Change: the batch, its audit and its commit belong to run-lot -----------------------------------
 phase('Change')
 log(`→ ${code} F1 launched`)
-const lot = await workflow('cctoolkit:run-lot', { sheet }).catch(e => ({ status: BLOCKED, reason: `run-lot failed: ${e.message}`, report: null }))
+const lot = await workflow('cctoolkit:run-lot', { sheet, irreversible: handed }).catch(e => ({ status: BLOCKED, reason: `run-lot failed: ${e.message}`, report: null, irreversible: handed.map(x => `Draft — ${x}`), toReview: handed.map(text => ({ step: 'Draft', text, why: '', irreversible: true })) }))
 for (const x of lot.toReview || []) toReview.push(x)
 if (lot.status !== DONE) {
   log(`${code}: ${lot.status} — ${lot.reason}`)
-  return { status: lot.status, reason: lot.reason, plan, delta, report: lot.report || null, audit: lot.audit || null, toReview, next: `The plan stays under todo/; /cctoolkit:run-change ${plan} resumes from the saved cycles.` }
+  return { status: lot.status, reason: lot.reason, irreversible: lot.irreversible || [], plan, delta, report: lot.report || null, audit: lot.audit || null, toReview, next: `${lot.irreversible && lot.irreversible.length ? RELAY_FIRST : ''}The plan stays under todo/; /cctoolkit:run-change ${plan} resumes from the saved cycles.` }
 }
 
 // --- Doc: same step as run-fix's — a change to it goes to both ---------------------------------------
@@ -156,6 +162,8 @@ phase('Report')
 return {
   status: DONE,
   reason: '—',
+  // run-lot's `## Irreversible choices`, the draft's irreversible assumptions included: relay them first, verbatim.
+  irreversible: lot.irreversible || [],
   plan,
   delta,
   report: lot.report || null,
@@ -164,7 +172,7 @@ return {
   hypotheses: lot.hypotheses || [],
   toReview,
   ...(knowledge.state === 'nothing' ? {} : { merge: knowledge }),
-  next: knowledge.state === 'written'
+  next: (lot.irreversible && lot.irreversible.length ? RELAY_FIRST : '') + (knowledge.state === 'written'
     ? 'Change committed by run-lot; the knowledge base update is in the tree: review `git diff` and commit it.'
-    : 'Change committed by run-lot.',
+    : 'Change committed by run-lot.'),
 }

@@ -143,7 +143,7 @@ for (const c of plan.contexts) {
         `context: ${c.name} · prefix: ${c.prefix} · mode: repair · staging: ${staging}`,
         'No scan, no extraction: the drafts are staged. Fix only what these lines name, in the staged files, then `cctoolkit knowledge-write status --context ' + c.name + '`:',
         ...fix.map(l => `- ${l}`),
-        'A `dangling:` citation: remove it from the draft that holds it. A rule that `belongs in <Context>/rules.md`: move it there, staged whole, cited on the line opening the `## Rules` of each use case applying it. Report with empty lists.',
+        'A `dangling:` citation: remove it from the draft that holds it. A line asking to REWRITE a rule: rewrite it as a business rule (the business why, the user-visible effect), never drop it, never restate the code. A near-duplicate: modify the rule it names, or mark the new one `<!-- kit:distinct <id> -->` with what sets it apart. A dead span: correct it, or end its line `<!-- kit:external -->` when it lives in an external package. A legacy or dead anchor: restate it as `Type.Method`. A rule that `belongs in <Context>/rules.md`: move it there, staged whole, cited on the line opening the `## Rules` of each use case applying it. Report with empty lists.',
       ].join('\n'),
       { agentType: 'cctoolkit:knowledge-extractor', schema: EXTRACTED, phase: ph, label: `${c.name} · repair` },
     ).catch(() => null)

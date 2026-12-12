@@ -7,7 +7,7 @@ A catalogue manager withdraws a published product; it stays readable for history
 Also applies: CAT-RM-001, CAT-RM-004 — the product leaves the catalogue listing.
 
 ### CAT-RM-003 — Only a published product can be archived
-Outcome: `ProductNotPublishedException`
+Outcome: archiving a draft is refused with `ProductNotPublishedException`; the product keeps its status.
 
 ## Handlers <!-- kit:handlers -->
 

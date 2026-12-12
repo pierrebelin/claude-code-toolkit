@@ -12,7 +12,8 @@
 // accepted RED and writes the GREEN only. resumered: C1 saved with its RED only — one agent re-arms it.
 // resumenotable, resumeempty: C1 saved with a RED whose table is absent, or empty for no reason — its RED runs again.
 // triage: a fixture changed at GREEN, a plain decision and Majors the fix closed go to `## Decided alone`; a snapshot
-// changed and a `visible:` decision stay under `## To validate`.
+// changed and a `visible:` decision stay under `## To validate`; an `irreversible:` one too, and heads the report
+// under `## Irreversible choices`.
 // testsdiff: a GREEN changed a test, took a decision and reported a flagged cost — each to validate, the
 // cost handed to the audit, never a rejection.
 // ripple: an ALREADY_GREEN leaving ripple files out of the batch diff still writes its GREEN on them.
@@ -100,7 +101,7 @@ function cycleAgent(prompt, o, l) {
   if (variant === 'stop' && own === 'C1') return { red: { ...REDOK, exit: 0 } }
   if (variant === 'guardout' && own === 'C2') return { red: { ...REDOK, unreachable: [] } }
   if (variant === 'greenretry' && own === 'C1' && n === 1) return { red: REDOK, green: { ...GREENOK, exit: 1 } }
-  if (variant === 'triage' && own === 'C1') return { red: REDOK, green: { ...GREENOK, testsDiff: [{ path: 'tests/Core/DataBuilder/XBuilder.cs', why: 'compile ripple' }, { path: 'tests/U/X.verified.txt', why: 'message the contract gives' }] }, decisions: ['stub returns an empty list → hook refuses NotImplementedException', 'visible: refusal message → the ADR wording'] }
+  if (variant === 'triage' && own === 'C1') return { red: REDOK, green: { ...GREENOK, testsDiff: [{ path: 'tests/Core/DataBuilder/XBuilder.cs', why: 'compile ripple' }, { path: 'tests/U/X.verified.txt', why: 'message the contract gives' }] }, decisions: ['stub returns an empty list → hook refuses NotImplementedException', 'visible: refusal message → the ADR wording', 'irreversible: archived rows purged at migration → RM-03 keeps none'] }
   if (variant === 'testsdiff' && own === 'C1') return { red: REDOK, green: { ...GREENOK, cost: FLAGGED, testsDiff: [{ path: 'tests/A/ATests.cs', why: 'fixture built the wrong id' }] }, decisions: ['empty name → refused, RM-01 says so'] }
   return { red: REDOK, green: GREENOK }
 }
@@ -192,21 +193,24 @@ const agent = async (prompt, o) => {
   if (l === 'design') return { blocked: false, reason: '', review: ['choice x'] }
   if (l === 'declaratives') { if (!prompt.includes('`cctoolkit config command build` prints it') || prompt.includes('test-scope.md')) console.log('WARN declaratives without the build command, or sent to test-scope.md'); if (!prompt.includes('batch-baseline put-back') || !prompt.includes('deferred')) console.log('WARN declaratives without the deferred move repair'); return variant === 'deferred' ? { ok: true, deferred: [{ path: 'src/Old.cs', cycle: 'C1' }] } : { ok: true } }
   if (l === 'pre-audit') return variant === 'gatered' ? { ok: true, files: [], preauditGreen: false, failures: ['DEAD REFERENCE RM-09'] } : { ok: true, files: [], preauditGreen: true, failures: [] }
+  if (l === 'security') { if (!prompt.includes('batch-baseline diff') || !/security-F\d+\.diff/.test(prompt)) console.log('WARN security pass without the batch diff'); return { findings: variant === 'secfinding' ? [{ severity: 'Major', finding: 'IDOR on the read', evidence: 'src/X.cs:10', fix: 'check the owner' }] : [] } }
   if (l === 'capture') { if (!prompt.includes('--base todo/x/run/.work.jsonl --suites-green UnitTests')) console.log('WARN capture without base or green suites'); return { ok: true } }
-  if (/^audit (code|plan)/.test(l)) { if (prompt.includes('First run')) console.log('WARN split auditor reruns the capture'); if (!prompt.includes('Decisions the run took')) console.log('WARN audit without decisions'); return { verdict: 'VALID', gaps: [], minors: [`minor of ${l}`], validations: [], hypotheses: [], block: `## Verdict — ${l}` } }
+  if (/^audit (code|plan)/.test(l) && (variant === 'split' || l === 'audit plan')) {
+    if (l === 'audit plan' && variant === 'snapshot' && !(prompt.includes('Test files the global green repair wrote, each a point to verify') && prompt.includes(SNAP))) console.log('WARN plan audit not handed the test edits')
+    if (l === 'audit plan' && variant === 'gatered' && !prompt.includes('Failures the pre-audit gate left after its rounds')) console.log('WARN plan audit not handed the gate failures'); if (prompt.includes('First run')) console.log('WARN split auditor reruns the capture'); if (!prompt.includes('Decisions the run took')) console.log('WARN audit without decisions'); return { verdict: 'VALID', gaps: [], minors: [`minor of ${l}`], validations: [], hypotheses: [], block: `## Verdict — ${l}` } }
   if (l.startsWith('audit')) {
     audits += 1
-    if (variant === 'snapshot' && !(prompt.includes('Test files the global green repair wrote, each a point to verify') && prompt.includes(SNAP))) console.log('WARN audit not handed the test edits')
+    if (variant === 'snapshot' && l !== 'audit code' && !(prompt.includes('Test files the global green repair wrote, each a point to verify') && prompt.includes(SNAP))) console.log('WARN audit not handed the test edits')
     if (variant === 'testsdiff' && !(prompt.includes('`Cost` lines a GREEN reported flagged') && prompt.includes(FLAGGED))) console.log('WARN audit not handed the flagged cost')
-    if (variant === 'gatered' && !prompt.includes('Failures the pre-audit gate left after its rounds, each a gap of its axis unless the code shows it settled: DEAD REFERENCE RM-09')) console.log('WARN audit not handed the gate failures')
-    if (audits === 1 && !prompt.includes('--base todo/x/run/.work.jsonl --suites-green UnitTests')) console.log('WARN audit capture without base or green suites')
+    if (variant === 'gatered' && l !== 'audit code' && !prompt.includes('Failures the pre-audit gate left after its rounds, each a gap of its axis unless the code shows it settled: DEAD REFERENCE RM-09')) console.log('WARN audit not handed the gate failures')
+    if (audits === 1 && l !== 'audit code' && !prompt.includes('--base todo/x/run/.work.jsonl --suites-green UnitTests')) console.log('WARN audit capture without base or green suites')
     if (!prompt.includes('Decisions the run took')) console.log('WARN audit without decisions')
     if (audits === 2 && !(l === 'audit retry' && prompt.includes('Files the fix declared: `src/X.cs`'))) console.log('WARN second audit not on the fix files:', l)
     if (['fullgaps', 'triage'].includes(variant) && audits === 1) return GAPV
     if ((variant === 'fullblock' && audits === 1) || variant === 'wrong') return WRONGV
     return VALIDV
   }
-  if (l === 'report') { if (!prompt.includes('## To validate')) console.log('WARN report without To validate'); if (variant === 'triage') { const at = h => prompt.indexOf(h); const act = prompt.slice(at('## To validate'), at('## Decided alone')); const info = prompt.slice(at('## Decided alone'), at('## Audit gaps')); console.log('TRIAGE act', (act.match(/^- /gm) || []).length, act.includes('X.verified.txt') && act.includes('refusal message') ? 'ok' : 'MISSING', '| info', (info.match(/^- /gm) || []).length, info.includes('XBuilder.cs') && info.includes('empty list') && info.includes('Second type') ? 'ok' : 'MISSING') } if (prompt.includes('## STATUS — DONE') && !(prompt.includes('cctoolkit batch-baseline commit todo/x/run/.work.jsonl F3 --sheet todo/x/X-PLAN-F3.md') && prompt.includes('--kind preexisting,question,answer'))) console.log('WARN batch not committed nor its lines reduced'); if (!prompt.includes('run/batches/F3.md')) console.log('WARN report not under run/batches'); return { path: 'todo/x/run/batches/F3.md' } }
+  if (l === 'report') { if (!prompt.includes('## To validate')) console.log('WARN report without To validate'); if (variant === 'triage') { const at = h => prompt.indexOf(h); const act = prompt.slice(at('## To validate'), at('## Decided alone')); const info = prompt.slice(at('## Decided alone'), at('## Audit gaps')); console.log('TRIAGE act', (act.match(/^- /gm) || []).length, act.includes('X.verified.txt') && act.includes('refusal message') ? 'ok' : 'MISSING', '| info', (info.match(/^- /gm) || []).length, info.includes('XBuilder.cs') && info.includes('empty list') && info.includes('Second type') ? 'ok' : 'MISSING', '| head', (prompt.slice(at('## Irreversible choices'), at('## Closing summary')).match(/^- /gm) || []).length, at('Verdict:') < at('## Irreversible choices') && at('## Irreversible choices') < at('## Closing summary') && act.includes('archived rows purged') ? 'ok' : 'MISSING') } if (prompt.includes('## STATUS — DONE') && !(prompt.includes('cctoolkit batch-baseline commit todo/x/run/.work.jsonl F3 --sheet todo/x/X-PLAN-F3.md') && prompt.includes('--kind preexisting,question,answer'))) console.log('WARN batch not committed nor its lines reduced'); if (!prompt.includes('run/batches/F3.md')) console.log('WARN report not under run/batches'); return { path: 'todo/x/run/batches/F3.md' } }
   console.log('UNHANDLED', l); return null
 }
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', src)

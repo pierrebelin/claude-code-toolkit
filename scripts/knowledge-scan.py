@@ -4,6 +4,7 @@
     cctoolkit knowledge-scan [--context C[,C]] [--since <commit> | --full] [--json | --plan]
     cctoolkit knowledge-scan --context C --part N [--since <commit>] --json
     cctoolkit knowledge-scan --reminder [--staged | <path>...]
+    cctoolkit knowledge-scan --check [--context C[,C]]
 
 Per bounded context:
 
@@ -27,6 +28,12 @@ run-sync workflow; `--part N`: the packet of one part only.
 tests never count, and a context whose `sync` row is staged too stays silent. Silent without
 a base. Always exit 0.
 
+`--check`: the whole base against the code, report only, exit 0 — one line per finding
+`<kind>: <id> <file>:<line> — <detail>`, then `check: <n> rules, <n> dead span, <n> dead anchor,
+<n> drifted anchor, <n> legacy anchor, <n> over budget, <n> no business statement, <n> near-duplicate`.
+The same checks refuse the entries `knowledge-write apply` writes (`lib/knowledge_check.py`); here an
+existing base is only measured, never frozen.
+
 Exit 2 on usage, 3 on a config defect.
 """
 import fnmatch
@@ -41,6 +48,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 import kit_config  # noqa: E402
 import knowledge  # noqa: E402
+import knowledge_check  # noqa: E402
 
 PENDING = "todo"
 SINGLE = "Main"  # the context name when layout.useCase.contextDepth is 0 and none is configured
@@ -612,9 +620,22 @@ def summary(result):
         print(f"\nno context: {len(result['unassigned'])} handler(s), e.g. {', '.join(result['unassigned'][:3])}")
 
 
+def check(ctx_filter):
+    texts = {r: t for r, t in knowledge.base_texts(C).items()
+             if not ctx_filter or r.split("/")[0] in ctx_filter}
+    found = knowledge_check.report(C, texts)
+    for kind, oid, rel, line, detail in sorted(found, key=lambda f: (f[2], f[3], f[0])):
+        print(f"{kind}: {oid} {rel}:{line} — {detail}")
+    rules = sum(1 for e in knowledge_check.entries(texts).values() if e.kind == "RM")
+    counts = {k: sum(1 for f in found if f[0] == k) for k in knowledge_check.KINDS}
+    print(f"check: {rules} rules, " + ", ".join(f"{n} {k}" for k, n in counts.items()))
+    return 0
+
+
 def main(argv):
     global C
     ctx_filter, since, full, part, as_json, as_plan, remind, staged, paths = None, None, False, None, False, False, False, False, []
+    as_check = False
     it = iter(argv)
     for a in it:
         if a == "--context":
@@ -630,6 +651,8 @@ def main(argv):
             as_json = True
         elif a == "--plan":
             as_plan = True
+        elif a == "--check":
+            as_check = True
         elif a == "--reminder":
             remind = True
         elif a == "--staged":
@@ -640,6 +663,8 @@ def main(argv):
             paths.append(a)
     if (staged or paths) and not remind:
         usage("--staged and paths go with --reminder")
+    if as_check and (since or full or part or as_json or as_plan or remind or staged or paths):
+        usage("--check goes with --context only")
     if since and full:
         usage("--since and --full exclude each other")
     if as_json and as_plan:
@@ -653,6 +678,8 @@ def main(argv):
             return 0
         print(f"kit.config.json: {e} — cctoolkit doctor", file=sys.stderr)
         return 3
+    if as_check:
+        return check(ctx_filter)
     if remind:
         try:
             # The hook's bash fast path (lib/scope-cache.sh) reads what this writes.
@@ -693,7 +720,7 @@ def main(argv):
     sources = list(walk_sources())
     taken = set(C.contexts.values())
     result = {"root": C.knowledge_root, "head": knowledge.head(C.root), "budget": C.sync_budget,
-              "overviewBudget": C.overview_budget, "language": language_docs(), "contexts": [],
+              "overviewBudget": C.overview_budget, "ruleBudget": C.rule_budget, "language": language_docs(), "contexts": [],
               "unassigned": unassigned}
     for ctx in names:
         prefix = C.contexts.get(ctx)

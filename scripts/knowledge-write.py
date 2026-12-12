@@ -26,8 +26,14 @@ Format: `skills/knowledge-sync/references/knowledge-format.md`.
         defined twice, an unknown prefix, a file outside a context folder, a base file staged
         by two contexts, a rule left in a use case's file while several apply it, an accepted
         ADR rewritten or deleted, a `kit:supersedes` line naming no ADR of the base, an ADR
-        already superseded, or the ADR itself. Warns on an
-        `OVERVIEW.md` above `knowledge.overviewBudget`.
+        already superseded, or the ADR itself; for each rule or use case written (new, or its own
+        lines changed): a code span found nowhere under the source roots (unless its line ends
+        `<!-- kit:external -->`), an anchor that does not resolve or that is still `path:line`, a rule above
+        `knowledge.ruleBudget` or stating no business rule, a new rule near-duplicating another
+        (`knowledge.dupThreshold`, unless `<!-- kit:distinct <id> -->`) — the message says to REWRITE
+        the rule as a business rule, never to drop it (`lib/knowledge_check.py`). Warns on an
+        `OVERVIEW.md` above `knowledge.overviewBudget`. `--dry-run`: every check, nothing written,
+        nothing cleared — for the drafting agent to settle its refusals before it reports.
     cctoolkit knowledge-write mark --context C[,C]
         `apply` with nothing staged: the row `sync <HEAD> | —`.
     cctoolkit knowledge-write status|apply --merge <CODE>
@@ -50,6 +56,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 import kit_config  # noqa: E402
 import knowledge  # noqa: E402
+import knowledge_check  # noqa: E402
 import knowledge_index  # noqa: E402
 
 STAGING = ".sync"
@@ -71,7 +78,7 @@ def usage(msg=None):
         print(f"knowledge-write: {msg}", file=sys.stderr)
     print("usage: cctoolkit knowledge-write init | status [--context C,…] | validate --context C,… [--accept L,…] [--drop L,…] [--keep id,…]\n"
           "       cctoolkit knowledge-write rename <Context> <Old> <New> | retire <Context> <Handler>\n"
-          "       cctoolkit knowledge-write apply [--context C,…] | mark --context C,…\n"
+          "       cctoolkit knowledge-write apply [--context C,…] [--dry-run] | mark --context C,…\n"
           "       cctoolkit knowledge-write status|apply --merge <CODE>", file=sys.stderr)
     sys.exit(2)
 
@@ -86,6 +93,7 @@ def base():
 
 
 MERGE = None
+DRY = False
 
 
 def staging():
@@ -468,6 +476,9 @@ def apply(ctxs):
     adr = adr_errors(before_texts, after_texts)
     if adr:
         return refuse(adr)
+    quality = knowledge_check.refusals(C, before_texts, after_texts)
+    if quality:
+        return refuse(quality)
     applied = {context_of_rel(r) for r in files} | set(ctxs)
     was = {(m[0], m[1]) for m in knowledge.misplaced(before_texts)}
     moved, kept = [], []
@@ -486,6 +497,9 @@ def apply(ctxs):
             errors.append(f"{ov} ~{n} tokens, above knowledge.overviewBudget {C.overview_budget} — condense it")
     if errors:
         return refuse(errors)
+    if DRY:
+        print("dry run: nothing refused, nothing written")
+        return 0
     if MERGE:
         label = knowledge.read(os.path.join(staging(), ".feature")).strip() or MERGE
     else:
@@ -569,7 +583,7 @@ def levels(arg):
 
 
 def main(argv):
-    global C, MERGE
+    global C, MERGE, DRY
     if not argv:
         usage()
     cmd, rest = argv[0], argv[1:]
@@ -580,6 +594,8 @@ def main(argv):
             MERGE = next(it, "")
             if not re.match(r"^[A-Za-z0-9][A-Za-z0-9_-]*$", MERGE):
                 usage("--merge takes the spec's code")
+        elif a == "--dry-run":
+            DRY = True
         elif a == "--context":
             ctxs = [x for x in next(it, "").split(",") if x]
         elif a == "--accept":
@@ -614,6 +630,8 @@ def main(argv):
         return rename(*args)
     if cmd == "retire" and len(args) == 2:
         return retire(*args)
+    if DRY and cmd != "apply":
+        usage("--dry-run goes with apply")
     if cmd == "apply" and not args:
         return apply(ctxs)
     if cmd == "mark" and ctxs and not args:

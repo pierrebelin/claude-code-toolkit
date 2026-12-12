@@ -33,7 +33,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js block | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | declaratives | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | declaratives | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -49,7 +49,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js snapshot | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED|GLOBAL|REASON' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | suites repair | suites tests | audit | report;GLOBAL GREEN suites run haiku | suites repair default | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, snapshot-promoted: tests/C/BTests.Get.verified.txt;"
+        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Global green | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | suites repair | suites tests | security | capture | audit code | audit plan | report;GLOBAL GREEN suites run haiku | suites repair default | suites tests haiku;REASON — | TO VALIDATE test file written to reach green, snapshot-promoted: tests/C/BTests.Get.verified.txt;"
       }
     },
     {
@@ -73,7 +73,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js nodesign | grep -E 'AGENTS|ERR' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "AGENTS resume state | design | index X-PLAN-F3.md | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "AGENTS resume state | design | index X-PLAN-F3.md | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -89,7 +89,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js resumered | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -97,7 +97,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js retry | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C1 w1 One +GREEN | diagnose C1 | RED C1 w1 One +GREEN opus | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C1 w1 One +GREEN | diagnose C1 | RED C1 w1 One +GREEN opus | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -121,7 +121,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js guardout | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,Cycle C2 | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | RED C2 w2 Two +GREEN | diagnose C2 | RED C2 w2 Two +GREEN opus | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,Cycle C2 | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | RED C2 w2 Two +GREEN | diagnose C2 | RED C2 w2 Two +GREEN opus | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -129,7 +129,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js greenretry | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -137,10 +137,10 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js testsdiff | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 4 Cycle C1,RED One,GREEN One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 4 Cycle C1,RED One,GREEN One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
-    {"name": "run-lot flow: the batch report sorts what the run decided — a snapshot changed at GREEN, a `visible:` decision and the unreachable guards stay under `## To validate`; a fixture builder changed, a plain decision and Majors the fix closed go to `## Decided alone`", "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js triage | grep -E 'TRIAGE|ERR|WARN|UNHANDLED' | tr '\n' ';'", "expect": {"exit": 0, "stdout": "TRIAGE act 4 ok | info 4 ok;"}},
+    {"name": "run-lot flow: the batch report sorts what the run decided — a snapshot changed at GREEN, a `visible:` decision, an `irreversible:` one and the unreachable guards stay under `## To validate`, the irreversible one also heading the report under `## Irreversible choices`; a fixture builder changed, a plain decision and Majors the fix closed go to `## Decided alone`", "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js triage | grep -E 'TRIAGE|ERR|WARN|UNHANDLED' | tr '\n' ';'", "expect": {"exit": 0, "stdout": "TRIAGE act 5 ok | info 4 ok | head 1 ok;"}},
     {
       "name": "run-lot flow: an index relayed short of its cycles is read again alone, and every cycle runs",
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js shortindex | grep -E 'log: (resume|[0-9]+ wave)|STATUS|ERR' | tr '\\n' ';'",
@@ -162,7 +162,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js pin | grep -E 'STATUS|ERR|WARN|UNHANDLED|AGENTS|REASON' | tr '\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 3 Package,RED One,RED Two | audits 1;AGENTS resume state | package pin | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 3 Package,RED One,RED Two | audits 1;AGENTS resume state | package pin | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -178,7 +178,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js root | grep -E 'STATUS|ERR|WARN (agent without|work file outside|suites run without)|UNHANDLED|AGENTS' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -186,7 +186,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js ripple | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -194,7 +194,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js gatered | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Closing | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | report;"
+        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Closing | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -202,7 +202,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js fullgaps | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 5 RED One,RED Two,Audit,Audit,Audit | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | fix | report;"
+        "stdout": "STATUS DONE | toReview 5 RED One,RED Two,Audit,Audit,Audit | audits 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | fix | report;"
       }
     },
     {
@@ -210,7 +210,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js fullblock | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | fix | audit retry | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | audits 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | fix | audit retry | report;"
       }
     },
     {
@@ -218,7 +218,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js wrong | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED|REASON' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS GAPS | toReview 2 RED One,RED Two | audits 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | audit | fix | audit retry | report;REASON Blocking on the Correctness axis after the fix: production is wrong | TO VALIDATE ;"
+        "stdout": "STATUS GAPS | toReview 2 RED One,RED Two | audits 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | capture | audit code | audit plan | fix | audit retry | report;REASON Blocking on the Correctness axis after the fix: production is wrong | TO VALIDATE ;"
       }
     },
     {
@@ -226,7 +226,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js light | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 4 RED One,RED Two,Audit,Audit | light reviews 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | review light | fix | report;"
+        "stdout": "STATUS DONE | toReview 4 RED One,RED Two,Audit,Audit | light reviews 1;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | review light | fix | report;"
       }
     },
     {
@@ -234,7 +234,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js lightblock | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | light reviews 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | review light | fix | review light retry | report;"
+        "stdout": "STATUS DONE | toReview 2 RED One,RED Two | light reviews 2;AGENTS resume state | RED C1 w1 One +GREEN | RED C2 w2 Two +GREEN | suites run | pre-audit | security | review light | fix | review light retry | report;"
       }
     },
     {
@@ -242,7 +242,7 @@
       "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js split | grep -E 'AGENTS|ERR|WARN|UNHANDLED' | sed 's/.*B13 +GREEN | //' | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "suites run | pre-audit | capture | audit code | audit plan | report;"
+        "stdout": "suites run | pre-audit | security | capture | audit code | audit plan | report;"
       }
     },
     {
@@ -294,7 +294,7 @@
       }
     },
     {
-      "name": "run-plan flow: distinct causes leave the plan going, the next batch runs",
+      "name": "run-plan flow: distinct causes leave the plan going, the next batch runs; the irreversible choice of the batch kept heads the run report, the one of the batch set aside does not",
       "cmd": "node {{KIT}}/evals/workflows/run-plan-flow.js {{KIT}}/workflows/run-plan.js distinct | grep -E 'STATUS|AGENTS|ERR|WARN|UNHANDLED' | tr '\n' ';'",
       "expect": {
         "exit": 0,

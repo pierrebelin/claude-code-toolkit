@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "${BASH_SOURCE[0]%/*}/../lib/platform.sh"
+. "${BASH_SOURCE[0]%/*}/../lib/audit-checks.sh"
 
 # Audit capture — the deterministic material for /verify-ddd-tdd, in one file.
 # Usage:
@@ -10,6 +11,8 @@ set -uo pipefail
 # Targeted test filters are left to the audit: only build and ArchitectureTests run here.
 # The `## Mechanical audit — F<n>` section (table Axis | Check | Result | Evidence) states
 # what the capture itself established: ok / gap / not checked. Read by ddd-tdd-auditor.
+# Rows by grep on the diff (same helpers as pre-audit.sh): production comments, aggregate test,
+# spy / double-state assertion, Infrastructure change with no integration test. Cost: access-cost.py.
 
 usage() {
     echo "Usage: cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green <S1,S2>]" >&2
@@ -46,6 +49,7 @@ if ! KIT_VARS="$(python3 "$KIT_PY" shell "$ROOT")"; then
 fi
 eval "$KIT_VARS"
 read -ra CODE_DIRS <<<"$KIT_SOURCE_DIRS $KIT_TEST_DIRS"
+read -ra SOURCE_DIRS <<<"$KIT_SOURCE_DIRS"
 read -ra SOURCE_INCLUDES <<<"$KIT_SOURCE_INCLUDES"
 
 mkdir -p "$(dirname "$OUT")"
@@ -275,6 +279,33 @@ case "${TEST_EDITS%%$'\t'*}" in
     *) mrow Test "$TEST_EDIT_CHECK" 'not checked' 'work file unreadable' ;;
 esac
 
+# Greps on the batch diff, the same helpers as pre-audit.sh. A `gap` names file:line, at most 5.
+first_lines() { local n; n="$(grep -c . <<<"$1")"; { head -5 <<<"$1"; [[ $n -gt 5 ]] && echo "(+$((n - 5)) more)"; } | tr '\n' ';'; }
+COMMENTS="$(python3 "$KIT_PY" diff-comments "$ROOT" <"$DIFF_FILE")"
+COMMENT_CHECK='no comment line added under the source roots (`layout.sources.comment`)'
+if [[ -z "$COMMENTS" ]]; then mrow Comments "$COMMENT_CHECK" ok 'none added'
+else mrow Comments "$COMMENT_CHECK" gap "judge each, a constraint or decision the code cannot carry is not a deviation: $(first_lines "$COMMENTS")"; fi
+
+AGG_TESTS="$(python3 "$KIT_PY" diff-aggregate-tests "$ROOT" <"$DIFF_FILE")"
+AGG_CHECK='no test file named after an aggregate in `layout.tests.interaction` (test-scope.md §5)'
+if [[ -z "$AGG_TESTS" ]]; then mrow Test "$AGG_CHECK" ok 'none'
+else mrow Test "$AGG_CHECK" gap "$(first_lines "$AGG_TESTS")"; fi
+
+SPIES="$(scan_interactions "$DIFF_FILE")"
+SPY_CHECK='no spy, call count or double-state assertion added in `layout.tests.interaction` (test-scope.md §5)'
+if [[ -z "$SPIES" ]]; then mrow Test "$SPY_CHECK" ok 'none added'
+else mrow Test "$SPY_CHECK" gap "$(first_lines "$SPIES")"; fi
+
+INFRA_CHECK='Infrastructure change (`layout.integrationGuard`) carries an integration test or a sheet waiver'
+INFRA="$(scan_persistence "$SHEET" "$BATCH_FILES")"; INFRA_RC=$?
+if [[ $INFRA_RC -ne 0 ]]; then mrow Test "$INFRA_CHECK" 'not checked' 'no `layout.integrationGuard` in kit.config.json'
+else case "$INFRA" in
+    "") mrow Test "$INFRA_CHECK" ok 'persistence untouched' ;;
+    TESTED) mrow Test "$INFRA_CHECK" ok 'integration test changed' ;;
+    WAIVED) mrow Test "$INFRA_CHECK" ok 'waiver written in the sheet' ;;
+    *) mrow Test "$INFRA_CHECK" gap "no integration test, no waiver: $(first_lines "$INFRA")" ;;
+esac; fi
+
 COST_CHECK='no Infrastructure call in a loop or lambda, no in-memory filter'
 case "${COST_RC:-}" in
     0) mrow Cost "$COST_CHECK" ok "$(tail -1 <<<"$COST_OUT")" ;;
@@ -285,7 +316,7 @@ mrow Validations 'build' "${BUILD_ROW[@]}"
 mrow Validations 'ArchitectureTests' "${ARCH_ROW[@]}"
 if [[ -n "$GREEN" ]]; then mrow Validations 'suites green after the last production change' ok "global green: $GREEN"
 else mrow Validations 'suites green after the last production change' 'not checked' 'no `--suites-green`'; fi
-mrow 'Layer rules' 'Correctness, Reuse, Simplification, Placement, Comments, Test policy' 'not checked' 'judged pass: the auditor'"'"'s'
+mrow 'Layer rules' 'Correctness, Reuse, Simplification, Placement, and the Comments / Test judgment beyond the rows above' 'not checked' 'judged pass: the auditor'"'"'s'
 
 printf '| Axis | Check | Result | Evidence |\n|------|-------|--------|----------|\n%s' "$ROWS" >>"$OUT"
 

@@ -37,7 +37,7 @@
       "name": "ask: a question ranks cards by BM25 — archived, archive and archives share a stem; --kind narrows",
       "cmd": "R={{FIX}}/ki-{{SID}}; rm -rf $R; mkdir -p $R/.claude $R/docs; cp -R {{KIT}}/examples/docs/business $R/docs/\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"STU\"}}}' > $R/.claude/kit.config.json\ncd $R || exit 1; export CLAUDE_PROJECT_DIR=$R; I=\"python3 {{KIT}}/scripts/knowledge-index.py\"; A=\"python3 {{KIT}}/scripts/ask.py\"\n$A restore archived --kind rule\n",
       "expect": {
-        "stdout": "- CAT-RM-005 — Only an archived product can be restored · rule · CAT-CU-03\n  Outcome: `ProductNotArchivedException`\n  docs/business/Catalog/usecases/CAT-CU-03-restore-product.md:9\n",
+        "stdout": "- CAT-RM-005 — Only an archived product can be restored · rule · CAT-CU-03\n  Outcome: restoring a product that was never archived is refused with `ProductNotArchivedException`; nothing changes.\n  docs/business/Catalog/usecases/CAT-CU-03-restore-product.md:9\n",
         "exit": 0
       }
     },
@@ -61,7 +61,7 @@
       "name": "ask --id: the object whole with what it applies to and what cites it; a retired id names its HISTORY.md row",
       "cmd": "R={{FIX}}/ki-{{SID}}; rm -rf $R; mkdir -p $R/.claude $R/docs; cp -R {{KIT}}/examples/docs/business $R/docs/\nprintf '%s' '{\"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\", \"Studio\": \"STU\"}}}' > $R/.claude/kit.config.json\ncd $R || exit 1; export CLAUDE_PROJECT_DIR=$R; I=\"python3 {{KIT}}/scripts/knowledge-index.py\"; A=\"python3 {{KIT}}/scripts/ask.py\"\nprintf '| 2026-10-20 | sync abc1234 | -CAT-RM-007 |\\n' >> docs/business/Catalog/HISTORY.md; $A --id CAT-RM-003,CAT-RM-007,CAT-RM-099\n",
       "expect": {
-        "stdout": "docs/business/Catalog/usecases/CAT-CU-02-archive-product.md:9\n### CAT-RM-003 — Only a published product can be archived\nOutcome: `ProductNotPublishedException`\napplies to: CAT-CU-02 · handlers: `ArchiveProductCommandHandler`\nCAT-RM-007: retired — Catalog/HISTORY.md, 2026-10-20 sync abc1234\nCAT-RM-099: not in the base\nshown 3 of 3",
+        "stdout": "docs/business/Catalog/usecases/CAT-CU-02-archive-product.md:9\n### CAT-RM-003 — Only a published product can be archived\nOutcome: archiving a draft is refused with `ProductNotPublishedException`; the product keeps its status.\napplies to: CAT-CU-02 · handlers: `ArchiveProductCommandHandler`\nCAT-RM-007: retired — Catalog/HISTORY.md, 2026-10-20 sync abc1234\nCAT-RM-099: not in the base\nshown 3 of 3",
         "exit": 0
       }
     },

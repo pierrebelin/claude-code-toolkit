@@ -17,11 +17,13 @@ CLI (hooks, shell scripts, and the skills through `cctoolkit root`):
                                            # `pack` / `usePackage` {version}, {feed} (packages.feed unless
                                            # --feed) and {property} (packages.versionProperty); empty = unset
     kit_config.py package-feed             # packages.feed, the local package feed folder; empty = unset
+    kit_config.py security-guidance        # security.guidance, the repo-relative security rules file (default .claude/claude-security-guidance.md; may not exist)
     kit_config.py parallel-batches         # run.parallelBatches, 1 to 2 (1 when unset or malformed)
     kit_config.py parallel-cycles          # run.parallelCycles, 1 to 3 (2 when unset, 1 when malformed)
     kit_config.py scope-cache [<root>]     # writes the scope cache lib/scope-cache.sh reads, prints its path
     kit_config.py diff-comments <root>     # added comment lines under the source roots (diff on stdin)
     kit_config.py diff-interaction <root>  # added lines of the interaction suites (diff on stdin)
+    kit_config.py diff-aggregate-tests <root>  # test files of the interaction suites named after an aggregate (diff on stdin)
     kit_config.py diff-tags <root>         # tag values on added lines (diff on stdin)
     kit_config.py diff-test-classes <root> # classes of the test files the diff touches (diff on stdin)
 """
@@ -40,9 +42,12 @@ import unicodedata
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = os.path.join(KIT, "presets")
 DEFAULT_PRESET = "clean-architecture"
-TOP_KEYS = {"language", "preset", "product", "layout", "testTag", "commands", "tdd", "knowledge", "closing", "run", "git", "packages"}
+TOP_KEYS = {"language", "preset", "product", "layout", "testTag", "commands", "tdd", "knowledge", "closing", "run", "git", "packages", "security"}
 # The knowledge base is stack-neutral: its defaults live here, not in a preset.
-KNOWLEDGE_DEFAULTS = {"root": "docs/business", "contexts": {}, "overviewBudget": 1500, "syncBudget": 12000, "askBudget": 1500}
+KNOWLEDGE_DEFAULTS = {"root": "docs/business", "contexts": {}, "overviewBudget": 1500, "syncBudget": 12000, "askBudget": 1500,
+                      "ruleBudget": 400, "dupThreshold": 0.8}
+# The security pass of the closings (agents/security-reviewer.md) is stack-neutral: its default lives here.
+SECURITY_DEFAULTS = {"guidance": ".claude/claude-security-guidance.md"}
 PREFIX_RE = re.compile(r"[A-Z][A-Z0-9]{1,5}")
 # What a preset or the repo leaves unset of `closing` (lib/closing_level.py): no rule, no cap.
 CLOSING_DEFAULTS = {"maxProductionFiles": 0, "full": []}
@@ -316,6 +321,12 @@ class Config:
         self.overview_budget = k["overviewBudget"]
         self.sync_budget = k["syncBudget"]
         self.ask_budget = k["askBudget"]
+        self.rule_budget = k["ruleBudget"]
+        self.dup_threshold = k["dupThreshold"]
+        sec = data.get("security")
+        self.security = merge(SECURITY_DEFAULTS, sec if isinstance(sec, dict) else {})
+        g = self.security["guidance"]
+        self.security_guidance = g.replace(os.sep, "/") if isinstance(g, str) and g else SECURITY_DEFAULTS["guidance"]
 
     # --- paths ------------------------------------------------------------------
     def expand(self, s):
@@ -618,7 +629,7 @@ def validate(root):
         out.append(("WARN", "layout.tests.roots", f"{', '.join(c.test_roots)} matches no directory"))
     if not c.product:
         out.append(("ok", "product", "unset — {product} expands to * (one match expected)"))
-    return out + validate_knowledge(c, cfg.get("knowledge"))
+    return out + validate_security(c, cfg.get("security")) + validate_knowledge(c, cfg.get("knowledge"))
 
 
 def validate_test_fast(c):
@@ -709,9 +720,18 @@ def validate_closing(raw):
     return out
 
 
+def validate_security(c, raw):
+    g = c.security.get("guidance") if isinstance(c.security, dict) else None
+    if raw is not None and (not isinstance(raw, dict) or not isinstance(g, str) or not g or os.path.isabs(g)):
+        return [("FAIL", "security.guidance", "expects {\"guidance\": \"<path relative to the repo root>\"}")]
+    if os.path.isfile(os.path.join(c.root, c.security_guidance)):
+        return [("ok", "security.guidance", c.security_guidance)]
+    return [("ok", "security.guidance", f"{c.security_guidance} absent — the security pass runs on the generic classes")]
+
+
 def validate_knowledge(c, raw):
     if raw is not None and not isinstance(raw, dict):
-        return [("FAIL", "knowledge", "expects {\"root\": \"<path>\", \"contexts\": {\"<Context>\": \"<PREFIX>\"}, \"overviewBudget\": <tokens>, \"syncBudget\": <tokens>, \"askBudget\": <tokens>}")]
+        return [("FAIL", "knowledge", "expects {\"root\": \"<path>\", \"contexts\": {\"<Context>\": \"<PREFIX>\"}, \"overviewBudget\": <tokens>, \"syncBudget\": <tokens>, \"askBudget\": <tokens>, \"ruleBudget\": <characters>, \"dupThreshold\": <0 to 1>}")]
     out = []
     root = c.knowledge_root
     if not isinstance(root, str) or not root or root.startswith("..") or os.path.isabs(root):
@@ -731,6 +751,10 @@ def validate_knowledge(c, raw):
     for key, b in (("overviewBudget", c.overview_budget), ("syncBudget", c.sync_budget), ("askBudget", c.ask_budget)):
         if not isinstance(b, int) or isinstance(b, bool) or b <= 0:
             out.append(("FAIL", f"knowledge.{key}", "expects a positive number of tokens"))
+    if not isinstance(c.rule_budget, int) or isinstance(c.rule_budget, bool) or c.rule_budget <= 0:
+        out.append(("FAIL", "knowledge.ruleBudget", "expects a positive number of characters"))
+    if not isinstance(c.dup_threshold, (int, float)) or isinstance(c.dup_threshold, bool) or not 0 < c.dup_threshold <= 1:
+        out.append(("FAIL", "knowledge.dupThreshold", "expects a number above 0, at most 1"))
     if out or root is None:
         return out
     base = os.path.join(c.root, root)
@@ -826,6 +850,12 @@ def _cli(argv):
     if cmd == "root":
         print(project_root())
         return 0
+    if cmd == "security-guidance":
+        try:
+            print(load().security_guidance)
+        except KitConfigError:
+            print(SECURITY_DEFAULTS["guidance"])
+        return 0
     if cmd == "parallel-batches":
         try:
             print(load().parallel_batches)
@@ -898,6 +928,18 @@ def _cli(argv):
             mark = c.comment_of(f)
             if mark and c.under(f, c.source_roots) and text.lstrip().startswith(mark):
                 print(f"{f}:{n}: {text}")
+        return 0
+    if cmd == "diff-aggregate-tests":
+        names = {os.path.splitext(os.path.basename(f))[0]
+                 for pat in c.aggregate for f in glob.glob(os.path.join(c.root, pat))}
+        seen = set()
+        for f, n, text in added_lines(diff):
+            stem = os.path.splitext(os.path.basename(f))[0]
+            if f in seen or not c.under(f, c.interaction):
+                continue
+            if any(stem == a or re.fullmatch(re.escape(a) + r"(Tests?|Specs?)", stem) for a in names):
+                seen.add(f)
+                print(f"{f}:{n}")
         return 0
     if cmd == "diff-interaction":
         for f, n, text in added_lines(diff):

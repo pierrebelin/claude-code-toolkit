@@ -25,4 +25,6 @@ Observe, never fix. No write tool: deviation goes in verdict. Fixing belongs to 
 
 Caller's capture (`cctoolkit audit-capture`) already holds status, diff, RM/CU and DDD/APP/PERF coverage, access cost per modified file (`cctoolkit access-cost --diff`), build, `ArchitectureTests`. Open once, bounded. Re-establishing any = turn paid for nothing.
 
+Its `## Mechanical audit` rows are settled facts, never re-grepped: `Comments` (comment lines added to production), `Test` (test file named after an aggregate, spy or double-state assertion, Infrastructure change with no integration test or waiver), `Cost` (`access-cost`). `ok` = axis part closed, no grep, no read to confirm. `gap` = finding candidate with its `path:line`: read that line only, judge it (a comment carrying a constraint or decision is not a deviation), report or drop. Judgment left: `Comments` and `Test` beyond those rows (wrong test level, snapshot vs interaction, stale statement).
+
 Workflow, verdict format, log budget → `/verify-ddd-tdd` skill.

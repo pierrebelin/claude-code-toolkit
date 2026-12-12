@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 . "${BASH_SOURCE[0]%/*}/../lib/platform.sh"
+. "${BASH_SOURCE[0]%/*}/../lib/audit-checks.sh"
 
 # Pre-audit gate — the mechanical half of /verify-ddd-tdd: red means no audit fork.
 # Frozen literals are read in English and in the French of older sheets and labels.
@@ -243,20 +244,7 @@ else
 fi
 
 # ── 7. Handler tests observe results and SavedEvents, never the double ──────
-# Spy names: identifiers holding Received/CallCount/Called that the sources do not already use.
-ADDED_TESTS="$(python3 "$KIT_PY" diff-interaction "$ROOT" <"$DIFF_FILE" | grep -E 'Received|CallCount|Called|_fixture\.')"
-DOMAIN_WORDS="$(grep -rhoE "${SOURCE_INCLUDES[@]}" '\b[A-Za-z]*(Received|CallCount|Called)[A-Za-z]*\b' "${SOURCE_DIRS[@]}" 2>/dev/null | sort -u)"
-INTERACTIONS=""
-while IFS= read -r l; do
-    [[ -z "$l" ]] && continue
-    code="${l#*: }"
-    spy=""
-    while IFS= read -r w; do
-        [[ -n "$w" ]] && ! grep -qxF -- "$w" <<<"$DOMAIN_WORDS" && spy="$w"
-    done < <(grep -oE '\b[A-Za-z]*(Received|CallCount|Called)[A-Za-z]*\b' <<<"$code")
-    state="$(grep -oE 'Assert\.[A-Za-z]+\(_fixture\.[A-Za-z]*(Repository|Service|Client|Gateway)\.[A-Za-z]+' <<<"$code" | grep -vE '\.(Saved[A-Za-z]*)?Events$')"
-    [[ -n "$spy" || -n "$state" ]] && INTERACTIONS+="$l"$'\n'
-done <<<"$ADDED_TESTS"
+INTERACTIONS="$(scan_interactions "$DIFF_FILE")"
 if [[ -z "$INTERACTIONS" ]]; then
     ok "handler tests: no interaction or double-state assertion"
 else
@@ -324,35 +312,7 @@ fi
 # Opt-in: `layout.integrationGuard` {"sources": [globs], "tests": [globs]}. A change under
 # `sources` passes with a change under `tests` or a waiver line in the sheet
 # (`Integration test waiver: <reason>` / `Dérogation TI : <raison>`). No guard: not run.
-INFRA="$(CHANGED_FILES="$CHANGED" python3 - "$ROOT" "$(dirname "$KIT_PY")" "$SHEET" <<'PY'
-import os, re, sys
-root, lib, sheet = sys.argv[1:4]
-sys.path.insert(0, lib)
-try:
-    import kit_config
-    cfg = kit_config.load(root)
-except Exception:
-    sys.exit(3)
-guard = cfg.layout.get("integrationGuard")
-if not isinstance(guard, dict):
-    sys.exit(3)
-sources, tests = cfg._list(guard.get("sources", [])), cfg._list(guard.get("tests", []))
-if not sources or not tests:
-    sys.exit(3)
-changed = [l.strip() for l in os.environ.get("CHANGED_FILES", "").splitlines() if l.strip()]
-touched = [p for p in changed if cfg.under(p, sources)]
-if not touched:
-    sys.exit(0)
-if any(cfg.under(p, tests) for p in changed):
-    print("TESTED")
-    sys.exit(0)
-with open(sheet, encoding="utf-8", errors="ignore") as fh:
-    if re.search(r"Integration test waiver:|Dérogation TI :", fh.read()):
-        print("WAIVED")
-        sys.exit(0)
-print("\n".join(touched))
-PY
-)"
+INFRA="$(scan_persistence "$SHEET" "$CHANGED")"
 INFRA_RC=$?
 if [[ $INFRA_RC -eq 0 ]]; then
     case "$INFRA" in

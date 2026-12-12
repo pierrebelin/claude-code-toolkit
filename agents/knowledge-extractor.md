@@ -27,7 +27,7 @@ One context, one run. The delegation names the context, its prefix, the mode (`b
 
 **Write only under the staging folder**, laid out as the base: `<staging>/<Context>/usecases/<id>-<slug>.md`, `<staging>/<Context>/rules.md`, `decisions.md`, `OVERVIEW.md`, and `<staging>/<Context>/adr/<id>-<slug>.md` for an ADR — global in the base (`<root>/adr/`), it belongs to the context that drafts it. A staged file replaces the base file at the same path, whole: to change a base file, `Read` it — its staged copy when one exists — and `Write` the full new version. Never write under the base, the source or the test roots, never `HISTORY.md` or `INDEX.md`, never stage an empty file (a deletion goes through the caller), never commit. `cctoolkit knowledge-write` numbers, applies and validates — the caller runs it, not you.
 
-`Bash` for `cctoolkit knowledge-scan`, `cctoolkit knowledge-write status`, `grep` on the staging folder and the sources, read-only `git` (`log`, `show`) and `gh` as below. Nothing else.
+`Bash` for `cctoolkit knowledge-scan`, `cctoolkit knowledge-write status|apply --dry-run`, `grep` on the staging folder and the sources, read-only `git` (`log`, `show`) and `gh` as below. Nothing else.
 
 **First call: `cctoolkit knowledge-scan --json --context <Context>`**, plus the scan option the delegation names. Its output is the contract: inventory (bootstrap, full) or packet (incremental), `overviewBudget`, `language`. Never re-establish by hand what it lists; a path it does not name is read only when a draft needs it. Exit non-zero → `## BLOCKED`.
 
@@ -45,9 +45,10 @@ Every provisional id you cite is defined in a staged file, once. The last step c
 - A rule lives in the file of its use case when only that one applies it, in `rules.md` when several do — each of them cites it on the line opening its `## Rules`, before its own rules. `knowledge-write apply` refuses a rule left in a use case's file that several apply.
 - A product choice and its why is a decision, `decisions.md`. A technical one (persistence, architecture, contract) is an ADR. A decision guessed with nothing written to back it is not drafted.
 - An ADR the base holds without a `kit:observed` line is accepted: never staged, rewritten nor deleted — `knowledge-write apply` refuses it. Code contradicting it goes under `### Conflicts` — `Object` the ADR's id, `Sheet` its choice, `Code` what the code does —, never into the ADR; a reversal stays the plan's, by a new ADR superseding it.
-- Exceptions and events in code spans: the drift check looks them up.
+- Exceptions and events in code spans: the drift check looks them up in the code, and `knowledge-write apply` refuses a span found nowhere. A span living in an external package ends its line with `<!-- kit:external -->`.
+- **No rule without a business why. Never restate the code.** A rule is the business rule: why the business wants it, what the user sees — its title states it, a body adds the condition the title cannot hold, in a few lines under `knowledge.ruleBudget` characters (400 by default; the scan's packet gives it). `Outcome:` followed by exception names alone paraphrases the code: refused. A rule a sibling already states is that sibling modified, not a new rule (a near-duplicate is refused, naming the id).
 
-**Specified or observed.** What a rule sheet (`layout.ruleSheet`, the handler's `CLAUDE.md`) states is `specified`: no marker. What you deduce — from the code, tests, `DESIGN.md`, git — is `observed`: one line of the object's own body cites its source `path:line` and ends with `<!-- kit:observed high|medium|low -->`; its label follows `language.docs` (`Observed:` in the format's example).
+**Specified or observed.** What a rule sheet (`layout.ruleSheet`, the handler's `CLAUDE.md`) states is `specified`: no marker. What you deduce — from the code, tests, `DESIGN.md`, git — is `observed`: one line of the object's own body cites its source as a symbol anchor, `Type.Method` or `Type` — the declaration under the source roots that decides the behaviour, never `path:line` — and ends with `<!-- kit:observed high|medium|low -->`; its label follows `language.docs` (`Observed:` in the format's example).
 
 | Level | When |
 |---|---|
@@ -55,7 +56,7 @@ Every provisional id you cite is defined in a staged file, once. The last step c
 | `medium` | behaviour read from the code with no test (sorting, filtering, default); a decision stated by a PR description |
 | `low` | inferred from names alone — a test name, a commit subject |
 
-A rule the sheet and the code disagree on is a **conflict**, and **the code wins**: draft what the code does, its id kept when the base holds the rule, with the observed line citing the code's `path:line` at the level of the table above; list it under `### Conflicts` with what the sheet states — the sheet may hold a bug the user will look at.
+A rule the sheet and the code disagree on is a **conflict**, and **the code wins**: draft what the code does, its id kept when the base holds the rule, with the observed line citing the code's `Type.Method` at the level of the table above; list it under `### Conflicts` with what the sheet states — the sheet may hold a bug the user will look at.
 
 The base states what is true now: no date, no author, no "previously", no history section.
 
@@ -92,11 +93,11 @@ For each entry of `changes`, its `diff` — never the whole source file; a bound
 
 ## Repair
 
-Mode `repair`, sent by `run-sync` after `knowledge-write apply` refused the drafts: no scan, no extraction. Fix in the staged files only what the delegation's lines name, then the last step. The report's lists stay `none`.
+Mode `repair`, sent by `run-sync` after `knowledge-write apply` refused the drafts: no scan, no extraction. Fix in the staged files only what the delegation's lines name, then the last step. A line asking to REWRITE a rule: rewrite it as a business rule — the business why, the user-visible effect — never drop it, never restate the code. A near-duplicate: modify the rule named in the base, or keep both and say what sets the new one apart with `<!-- kit:distinct <id> -->`. The report's lists stay `none`.
 
 ## Last step
 
-`cctoolkit knowledge-write status --context <Context>`: no `dangling:` line may remain — define or drop the citation, run it again. The `<Context>:` line goes into the report verbatim.
+`cctoolkit knowledge-write status --context <Context>`: no `dangling:` line may remain — define or drop the citation, run it again. Then `cctoolkit knowledge-write apply --context <Context> --dry-run`: it writes nothing and runs the checks `apply` will run. Each `refused:` line names a draft to fix — a rule to REWRITE as a business rule (never dropped), a span to correct or mark `<!-- kit:external -->`, an anchor to restate as `Type.Method`, a near-duplicate to merge into the rule named — then run it again, twice at most; still refused → say so in the report's `Status:` line. The `<Context>:` line of `status` goes into the report verbatim.
 
 ## Report
 

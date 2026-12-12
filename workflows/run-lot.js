@@ -7,7 +7,7 @@ export const meta = {
     { title: 'RED · GREEN', detail: 'one tdd-cycle agent per cycle writes its RED, passes the checkpoint the hook checks, then its GREEN and the handler CLAUDE.md; a cycle starts once every earlier cycle it meets is done, run.parallelCycles at once; rejected → one retry, then a diagnosis and one on opus, then stop; a failing run is rerun by the TDD scope hook and its failures handed to both' },
     { title: 'Global green', detail: 'beside the pre-audit gate: suites run on haiku as cctoolkit suites-plan resolves them; red → suites repair, its writes under the test roots checked against testEdits; closing level full or light read off the batch diff' },
     { title: 'Closing', detail: 'cctoolkit pre-audit and what it lists, one pass beside global green; what stays red goes to the audit' },
-    { title: 'Audit', detail: 'full: cctoolkit audit-capture, ddd-tdd-auditor; light: one review of the diff on Correctness and Scope; GAPS → one fix, a second review only after a Blocking on Correctness' },
+    { title: 'Audit', detail: 'beside it, every closing: one security pass (security-reviewer) on the batch diff, findings to the review, never the fix; full: cctoolkit audit-capture, then two ddd-tdd-auditors in parallel, code axes and plan axes; light: one review of the diff on Correctness and Scope; GAPS → one fix, a second review only after a Blocking on Correctness' },
     { title: 'Report', detail: 'run/batches/FX.md, written even on stop; DONE: batch committed, its lines reduced to the cycle states' },
   ],
 }
@@ -53,6 +53,7 @@ const GAPS = 'GAPS'
 const AUDIT_PENDING = 'to redo'
 const GAPS_CARRIED = 'GAPS carried'
 const TO_REVIEW = 'user decision to validate'
+const IRREVERSIBLE_HEADING = '## Irreversible choices'
 
 const str = { type: 'string' }
 const int = { type: 'integer' }
@@ -219,12 +220,19 @@ function testWrites(tree, declared) {
 const history = { cycles: [], suites: null, gate: null, verdicts: [], fixes: [], audit: null, toReview: [], closing: null }
 // `info`: decided alone, nothing for the user to do (a compile ripple, a choice of the smallest change,
 // a gap fixed): `## Decided alone` of the batch report, out of `## To validate`.
-const toReview = (step, text, why = '', info = false) => history.toReview.push({ step, text, why, ...(info ? { info: true } : {}) })
+// `irreversible`: also listed at the head of the batch report, under `## Irreversible choices`.
+const toReview = (step, text, why = '', info = false, irreversible = false) => history.toReview.push({ step, text, why, ...(info ? { info: true } : {}), ...(irreversible ? { irreversible: true } : {}) })
 // A test helper written to follow a signature (fixture, builder, double): never an assertion.
 const TEST_HELPER = /(^|[\/._-])(fixtures?|builders?|databuilders?|doubles?|mocks?|fakes?|stubs?)([\/._-]|$)|(Fixture|Builder|Mock|Fake|Stub|Double)s?\.[A-Za-z]+$/i
 const helperOnly = path => TEST_HELPER.test(path) && !/\.(verified|approved|received)\./i.test(path)
 // The prefix a cycle agent puts on a decision a user or a client of the product sees.
-const VISIBLE = /^visible:\s*/i
+// `irreversible: ` is the stronger one: a choice that transforms or deletes persisted data, or takes something out of a public contract.
+const PREFIXED = /^(visible|irreversible):\s*/i
+const IRREVERSIBLE = /^irreversible:\s*/i
+// A decision line of a cycle or of the design, routed by its prefix.
+const decided = (step, line) => toReview(step, line.replace(PREFIXED, ''), '', !PREFIXED.test(line), IRREVERSIBLE.test(line))
+// run-change hands the irreversible assumptions of its draft: they head the batch report with the run's own.
+for (const line of Array.isArray(opts.irreversible) ? opts.irreversible : []) toReview('Draft', line.replace(PREFIXED, ''), '', false, true)
 const USER = 'user decision'
 
 // lib/tdd_scope.py writes this at the head of a BLOCKED diagnostic, from the tree it checks.
@@ -232,7 +240,7 @@ const RED_ON_STUB = 'RED on stub: '
 const COST_CLEAR = ['Infrastructure in loop or in-memory filter: none', 'Infrastructure en boucle ou filtre mémoire : aucun']
 
 // Nobody answers a run: an ambiguity is decided by the agent that meets it, listed for the review after the plan.
-const AMBIGUITY = `An ambiguity of the sheet or the contract → never stop on it: pick the option the spec, the rules, the handler \`CLAUDE.md\` or an earlier \`Hn\` favour, else the smallest one keeping every RM/CU; one line in \`decisions\` (question → choice → why), opened by \`visible: \` when the choice changes what a user or a client of the product sees (a message, a response field, a status code, a rule kept or dropped) — the user validates those; the others are the run's log. A compile ripple, a stub shape or a parameter position is no decision: no line. Never copy it into the sheet.`
+const AMBIGUITY = `An ambiguity of the sheet or the contract → never stop on it: pick the option the spec, the rules, the handler \`CLAUDE.md\` or an earlier \`Hn\` favour, else the smallest one keeping every RM/CU; one line in \`decisions\` (question → choice → why), opened by \`irreversible: \` when the choice transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event), else by \`visible: \` when it changes what a user or a client of the product sees (a message, a response field, a status code, a rule kept or dropped) — the user validates those, the irreversible ones first; the others are the run's log. A compile ripple, a stub shape or a parameter position is no decision: no line. Never copy it into the sheet.`
 
 const slug = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)
 
@@ -452,7 +460,7 @@ async function runCycle(c, together = false) {
     if (!red) red = x.red
     const greenWhy = !x ? 'cycle agent without result' : needsGreen(c, red) ? checkGreen(x.green) : null
     if (!greenWhy) {
-      for (const d of x.decisions || []) toReview(`Cycle ${c.id}`, d.replace(VISIBLE, ''), '', !VISIBLE.test(d))
+      for (const d of x.decisions || []) decided(`Cycle ${c.id}`, d)
       accepted(c, red, x.green || null)
       return null
     }
@@ -520,6 +528,7 @@ function renderReport(status, reason, verdict) {
   const reviewLine = x => `- ${cell(x.step)} — ${cell(x.text)}${x.why ? ` (${cell(x.why)})` : ''}`
   const toAct = history.toReview.filter(x => !x.info)
   const logged = history.toReview.filter(x => x.info)
+  const irreversible = history.toReview.filter(x => x.irreversible)
   const files = new Set([
     ...(lotIndex?.declaratives ?? []),
     ...cycles.flatMap(c => [...(c.red?.tests ?? []), ...(c.red?.stubs ?? []), ...(c.red?.productionDiff ?? []), ...(c.green?.production ?? []), ...(c.green?.testsDiff ?? []).map(t => t.path ?? t)]),
@@ -556,6 +565,7 @@ function renderReport(status, reason, verdict) {
     `Verdict: ${finalVerdict}`,
     '',
     ...(history.closing ? [`Closing: ${history.closing.level} — ${cell(history.closing.reasons.join('; ') || 'no file on authorisation, migration or public contract')}`, ''] : []),
+    ...(irreversible.length ? [IRREVERSIBLE_HEADING, '', ...irreversible.map(reviewLine), ''] : []),
     `## Closing summary — batch ${batch}`,
     '',
     `${cycles.length} TDD cycle(s)${cycles.some(c => c.resumed) ? `, ${cycles.filter(c => c.resumed).length} resumed from an earlier run` : ''}.`,
@@ -643,6 +653,7 @@ async function finish(status, reason, verdict) {
   return {
     status,
     reason,
+    irreversible: history.toReview.filter(x => x.irreversible).map(x => `${x.step} — ${x.text}`),
     verdict: verdict ? verdict.verdict : 'none',
     gaps: verdict ? verdict.gaps.filter(e => e.severity !== 'Minor') : [],
     hypotheses: verdict ? verdict.hypotheses : [],
@@ -683,7 +694,7 @@ function designPrompt(target, targetBatch) {
     `Earlier batches and sheet paths in one call: \`cctoolkit plan-next-batch ${plan} --context ${targetBatch}\` prints the \`## Audit gaps\` of the earlier batches' reports, the \`${USER}\`/GAPS lines of the sheets, saved cycles, and the source and test paths the sheet cites that do not exist. Never reread those reports nor grep those sheets.`,
     'A choice an earlier audit rejected or a recorded user decision overrides a contrary line of the sheet (test level, double, exception "carried over"): design per the source, one `review` line citing it. Never design a choice already rejected.',
     'An absent cited path is either a file the batch creates (`toCreate`) or a stale anchor: fix the stale one in the block, never search for it twice.',
-    `Ambiguity → decide, never stop: the option the spec, the rules, the handler \`CLAUDE.md\` or an earlier decision favour, else the smallest one keeping every RM/CU; one line in \`review\` (question → choice → why). A choice that changes scope or an RM/CU also gets one line under \`## Decisions\`, marked \`${TO_REVIEW}\`, and its \`review\` line opens with \`visible: \` — the user validates those, the other lines are the run's log. \`blocked: true\` only when no option is defensible (options of comparable weight on behaviour a customer sees, data loss, security, contract of an external system) or the sheet cannot be implemented at all.`,
+    `Ambiguity → decide, never stop: the option the spec, the rules, the handler \`CLAUDE.md\` or an earlier decision favour, else the smallest one keeping every RM/CU; one line in \`review\` (question → choice → why). A choice that changes scope or an RM/CU also gets one line under \`## Decisions\`, marked \`${TO_REVIEW}\`, and its \`review\` line opens with \`visible: \` — the user validates those, the other lines are the run's log. A choice that transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event), opens with \`irreversible: \` instead. \`blocked: true\` only when no option is defensible (options of comparable weight on behaviour a customer sees, data loss, security, contract of an external system) or the sheet cannot be implemented at all.`,
     `A \`${USER}\` of the sheet overriding a contract → its text in \`decisions\` of each cycle it touches.`,
     'Saved cycles listed by `--context`: keep their `behaviour` verbatim in the block, the run reuses them by that key.',
     '',
@@ -749,7 +760,7 @@ if (!lotIndex || !lotIndex.ok) {
   log(!lotIndex ? 'cycle index unread — design writes the block' : lotIndex.missing ? 'no `## Cycles` block — design writes it' : `\`## Cycles\` invalid — design fixes it: ${short(lotIndex.errors.join(' ; '), 80)}`)
   const { result, reason } = await withRetry('Design', designed, designRejected)
   if (reason) return await finish(BLOCKED, `design — ${reason}`)
-  for (const line of result.design.review || []) toReview('Design', line.replace(VISIBLE, ''), '', !VISIBLE.test(line))
+  for (const line of result.design.review || []) decided('Design', line)
   lotIndex = result.index
 }
 
@@ -968,13 +979,14 @@ const capture = `<tmp>/audit-${batch}.txt`
 const greenSuites = (history.suites?.suites ?? []).filter(x => x.exit === 0).map(x => x.name)
 const captureCommand = `cctoolkit audit-capture ${batch} ${sheet} "$(${tmpCommand})/audit-${batch}.txt" --base ${workFile}${greenSuites.length ? ` --suites-green ${greenSuites.join(',')}` : ''}`
 
-// A batch past SPLIT_CYCLES cycles is audited by two auditors in parallel, one per
-// group of axes, on one shared capture (2026-10-14: a 27-cycle batch, a 5584-line
-// diff, one auditor out of turns after 5.6 min, its retry 13.6 min).
-const SPLIT_CYCLES = 12
+// A full closing is audited by two auditors in parallel, one per group of axes, on one shared capture
+// (2026-10-14: a 27-cycle batch, a 5584-line diff, one auditor out of turns after 5.6 min, its retry
+// 13.6 min; the split then applied from 12 cycles, now every full closing: the wall time is the slower half).
+// Both read the whole capture: its mechanical section and its diff hold what the other group's traces need
+// (the plan auditor traces a hunk to an RM/CU from the capture, never from the code auditor's findings).
 const PARTS = [
-  { key: 'code', scope: 'Audit only the code axes of §2 — Correctness, Reuse, Simplification, Cost, Placement, Comments — over the production hunks of the diff. Coverage (§1.2), the Test, Plan and Scope axes and the validations (§3) belong to a second auditor running beside you: leave them out, `validations` empty.' },
-  { key: 'plan', scope: 'Audit only §1 (scope, id coverage, every hunk traced to an RM/CU or step) and the Test, Plan and Scope axes of §2, TDD evidence included, then the validations (§3). The code axes (Correctness, Reuse, Simplification, Cost, Placement, Comments) belong to a second auditor running beside you: read a production hunk only to trace it.' },
+  { key: 'code', scope: 'Audit only the code axes of §2 — Correctness, Reuse, Simplification, Cost, Placement, Comments — over the production hunks of the diff. Coverage (§1.2), the Test, Plan and Scope axes and the validations (§3) belong to a second auditor running beside you: leave them out, `validations` empty. Rows of the capture\'s `## Mechanical audit` section belong to the axis they name: take those of the code axes only.' },
+  { key: 'plan', scope: 'Audit only §1 (scope, id coverage, every hunk traced to an RM/CU or step) and the Test, Plan and Scope axes of §2, TDD evidence included, then the validations (§3). The code axes (Correctness, Reuse, Simplification, Cost, Placement, Comments) belong to a second auditor running beside you: read a production hunk only to trace it. Rows of the capture\'s `## Mechanical audit` section: take those of your axes only.' },
 ]
 
 const notesOf = key => `<tmp>/audit-${batch}.${key}.notes.md`
@@ -1055,7 +1067,6 @@ function merged(verdicts) {
 }
 
 async function firstAudit() {
-  if (history.cycles.length < SPLIT_CYCLES) return audited(null)
   const captured = await agent(
     [FRAME, '', `Run \`${captureCommand}\` in the foreground, ${TMP}. Read nothing else. \`ok\` = exit 0, \`detail\` = on failure, its last 6 lines.`].join('\n'),
     { schema: OK, phase: 'Audit', label: 'capture', model: 'haiku', effort: 'low' },
@@ -1081,6 +1092,32 @@ function cycleFiles() {
     const files = [...new Set([...(t?.red?.tests ?? []), ...(t?.red?.stubs ?? []), ...(t?.green?.production ?? []), ...(t?.red?.pendingRipple ?? [])].map(relative).filter(Boolean))]
     return `- ${c.id} — ${short(c.behaviour, 60)} — ${list(files)}`
   })
+}
+
+// Security pass of every closing, light or full: one sonnet agent (agents/security-reviewer.md, the prompt the
+// run-plan end-of-plan pass uses too) reads the batch diff beside the auditors, so it adds no wall time. Its
+// findings go to the user's review like run-plan's, never to the fix agent: the fix runs without a second
+// review of a security change, and a finding of a pass that reads the diff only is a lead to validate.
+const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, finding: str, evidence: str, fix: str })) })
+const securityDiff = `<tmp>/security-${batch}.diff`
+
+const securityPass = () => agent(
+  [
+    FRAME,
+    '',
+    `Security pass of batch ${batch}, run beside the audit. The diff: one call, \`mkdir -p "$(${tmpCommand})" && cctoolkit batch-baseline diff ${workFile} ${batch} --code > "$(${tmpCommand})/security-${batch}.diff"\`, then read \`${securityDiff}\` (${TMP}). That diff is all you review; the suites are green, never build nor run one.`,
+    'Return the findings through the structured output.',
+  ].join('\n'),
+  { agentType: 'cctoolkit:security-reviewer', schema: SECURITY, phase: 'Audit', label: 'security', model: 'sonnet', effort: 'medium' },
+).catch(() => null)
+
+// Started with the audit, settled before the batch ends (every finish below waits for it).
+let securityRun = null
+const securitySettled = async () => {
+  const r = await securityRun
+  if (!r) toReview('Security', 'security pass without result: `/verify-ddd-tdd diff --axes Security` on the batch diff')
+  for (const f of r ? r.findings : []) toReview('Security', `${f.severity} — ${f.finding}`, `${f.evidence} ; proposed fix: ${f.fix}`)
+  securityRun = Promise.resolve({ findings: [] })
 }
 
 // One fix of the verdict's Blocking and Major gaps. `reaudit`: a second review follows (a Blocking on
@@ -1153,6 +1190,7 @@ const toValidate = (gaps, why, fixed = false) => {
 // One audit pass: the audit (full) or the light review, one fix when GAPS, a second review only after a
 // Blocking on Correctness — still one after it, the batch ends GAPS. Every other gap fixed goes to review.
 phase('Audit')
+securityRun = securityPass()
 let verdict = light ? await reviewedLight(null) : await firstAudit()
 if (!verdict) auditPending()
 else {
@@ -1178,7 +1216,7 @@ else {
         verdict = next
         history.verdicts.push(verdict)
         if (verdict.verdict === GAPS) {
-          if (wrongProduction(verdict)) return await finish(GAPS, 'Blocking on the Correctness axis after the fix: production is wrong', verdict)
+          if (wrongProduction(verdict)) return (await securitySettled(), await finish(GAPS, 'Blocking on the Correctness axis after the fix: production is wrong', verdict))
           history.audit = GAPS_CARRIED
           toValidate(verdict.gaps, g => `proposed fix: ${g.fix}`)
         }
@@ -1187,4 +1225,5 @@ else {
   }
 }
 
+await securitySettled()
 return await finish(DONE, '—', verdict)
