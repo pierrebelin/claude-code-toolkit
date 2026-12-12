@@ -29,13 +29,14 @@ flowchart TB
     P5 --> P7{"whole plan delivered?"}
     P7 -->|yes| P8["Merge: run-merge — knowledge-merger · sonnet, prepare included<br/>→ knowledge-write apply --merge · haiku"]
     P7 -->|"no: a batch aside, --until, --only"| P9
-    P8 --> P9["Report · haiku → run/stamp.md<br/>decisions taken without the user first"]
+    P8 --> P9["Report · haiku → run/stamp.md<br/>decisions taken without the user first, ## Built"]
+    P9 -->|"whole plan delivered"| P10["Close · haiku: plan-archive --commit --knowledge<br/>archive + base in one commit, todo/ emptied"]
   end
   P8 --> KB[(knowledge base)]
   P8 -->|apply refused| ST[".merge/CODE stays staged → /knowledge-merge"]
 ```
 
-Sources: `skills/business-spec/SKILL.md` (reading the base, `next-id`, the review), `skills/plan-implementation/SKILL.md` (one review per sheet, the quiz), `run-plan.js` — its `meta.phases`, the nested `workflow('cctoolkit:run-lot', …)`, the Gate's `commit FX` agent, the Aside arbiter, the `Merge` phase and its nested `workflow('cctoolkit:run-merge', …)`; `run-merge.js`. Security is reviewed per batch, at each closing (next sections): the end-of-plan pass is gone (`docs/BRICKS.md` § Simplification log). Batch by batch (`/cctoolkit:run-lot <sheet>`), no merge is written: `/cctoolkit:knowledge-merge` writes it once the plan is done.
+Sources: `skills/business-spec/SKILL.md` (reading the base, `next-id`, the review), `skills/plan-implementation/SKILL.md` (one review per sheet, the quiz), `run-plan.js` — its `meta.phases`, the nested `workflow('cctoolkit:run-lot', …)`, the Gate's `commit FX` agent, the Aside arbiter, the `Merge` phase and its nested `workflow('cctoolkit:run-merge', …)`, the `Close` agent after the report (`cctoolkit plan-archive --commit`); `run-merge.js`. Security is reviewed per batch, at each closing (next sections): the end-of-plan pass is gone (`docs/BRICKS.md` § Simplification log). Batch by batch (`/cctoolkit:run-lot <sheet>`), no merge is written: `/cctoolkit:knowledge-merge` writes it once the plan is done.
 
 ## A batch: `run-lot`
 
@@ -56,7 +57,7 @@ flowchart TB
     F -->|rejected| RT["retry tdd-cycle; third attempt:<br/>diagnose · sonnet, then tdd-cycle · opus"]
   end
   F -->|accepted| CL["Closing — next section"]
-  CL --> R["report · haiku → run/batches/FX.md,<br/>✅ in plan and sheet, batch-baseline commit unless commit:false"]
+  CL --> R["report · haiku → run/batches/FX.md: ### Built per cycle,<br/>## Resume = action + exact command after a stop;<br/>✅ in plan and sheet, batch-baseline commit unless commit:false"]
   WF[/"run/.work.jsonl"/]
   K -.->|cycle line| WF
   F -.->|"cycle, test-edit lines"| WF
@@ -107,21 +108,22 @@ Sources: `run-lot.js` — the `Promise.all` of the global green and the gate (`r
 
 ```mermaid
 flowchart LR
-  U((user)) --> FB["/fix-bug — already fixed? diagnosis by Explore,<br/>one decision with the user, a one-batch fix plan"]
+  U((user)) --> FB["/fix-bug — already fixed? diagnosis by Explore, its approach,<br/>one stop only for what it leaves open: verdict unless sure,<br/>approach, business — then a one-batch fix plan"]
   FB -->|"run-change PLAN.md, --delta none for a Bug"| L
   U --> RC0["/run-change 'the change'"] --> DR
   subgraph RC["Draft — skipped when the argument is a plan"]
-    DR["one agent: sized → READY / TOO_BIG / AMBIGUOUS;<br/>SPEC + PLAN + F1 from fix-template, closing light"]
+    DR["one agent: sized → READY / TOO_BIG / AMBIGUOUS;<br/>a design choice settled only on the code's analogue;<br/>SPEC + PLAN + F1 from fix-template, closing light"]
   end
   subgraph TAIL["run-change, both ways"]
-    L["run-lot on F1, which commits it"] --> DOC["Doc: run-merge — knowledge-merger · sonnet<br/>→ apply --merge · haiku, nobody asked;<br/>no agent when the spec carries no delta"] --> REP["Report: one result"]
+    L["run-lot on F1, commit:false"] --> DOC["Doc: run-merge — knowledge-merger · sonnet<br/>→ apply --merge · haiku, nobody asked;<br/>no agent when the spec carries no delta"] --> CLO["Close · haiku: plan-archive → run.archive,<br/>one commit — batch, base, archive —, purge"] --> REP["Report: one result — built,<br/>after a stop the action and the exact resume command"]
   end
   DR -->|READY| L
-  DR -->|"TOO_BIG, AMBIGUOUS"| BS["→ /business-spec"]
+  DR -->|TOO_BIG| BS["→ /business-spec"]
+  DR -->|"AMBIGUOUS: closed questions,<br/>a placement among them"| AQ(("answered in the request,<br/>/run-change again"))
   DOC --> KB[(knowledge base)]
 ```
 
-Sources: `skills/fix-bug/SKILL.md` (§ 4, the launch); `run-change.js` (`planGiven` skips `Draft`, `noDelta` from `--delta none` or an empty draft delta skips `run-merge`, then `Change`, `Doc`, `Report`); `run-merge.js`, the same merge `run-plan` runs. `closing: light` comes from the template; a `closing.full` rule still makes it full.
+Sources: `skills/fix-bug/SKILL.md` (§ 4, the launch); `run-change.js` (`planGiven` skips `Draft`, `noDelta` from `--delta none` or an empty draft delta skips `run-merge`, then `Change` with `commit: false`, `Doc`, `Close` — `cctoolkit plan-archive` then `batch-baseline commit`: the batch, the base and the archive in one commit —, `Report`); `run-merge.js`, the same merge `run-plan` runs. `closing: light` comes from the template; a `closing.full` rule still makes it full.
 
 ## The knowledge base caught up: `/knowledge-sync` → `run-sync`
 
@@ -129,7 +131,7 @@ For code changed outside the kit's flow: a hotfix, a refactor, another developer
 
 ```mermaid
 flowchart LR
-  U((user)) --> KS["/knowledge-sync — asks only the prefix of a new context"] --> SC
+  U((user)) --> KS["/knowledge-sync — nothing asked: a new context<br/>gets the prefix drawn from its name"] --> SC
   subgraph RS["run-sync"]
     SC["Scan · haiku — knowledge-write init, knowledge-scan --plan:<br/>each context changed since its sync mark, its mode and parts"]
     SC --> MX["mechanical: knowledge-write retire, rename"]

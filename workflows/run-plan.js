@@ -311,7 +311,7 @@ const serialOnly = new Set()
 let paired = false
 
 function record(b, result, together = null) {
-  const entry = { batch: b.batch, status: result.status, reason: result.reason, report: result.report, audit: result.audit || null, hypotheses: result.hypotheses || [], minors: result.minors || [], ...(together ? { with: together } : {}), ...(samePath(b.repo || pre.root, pre.root) ? {} : { repo: slashed(b.repo).replace(/\/$/, '') }), ...(b.branch ? { branch: b.branch } : {}) }
+  const entry = { batch: b.batch, status: result.status, reason: result.reason, report: result.report, audit: result.audit || null, hypotheses: result.hypotheses || [], minors: result.minors || [], built: result.built || [], ...(together ? { with: together } : {}), ...(samePath(b.repo || pre.root, pre.root) ? {} : { repo: slashed(b.repo).replace(/\/$/, '') }), ...(b.branch ? { branch: b.branch } : {}) }
   ran.push(entry)
   for (const x of result.toReview || []) toReview.push({ batch: b.batch, ...x })
   return entry
@@ -347,7 +347,8 @@ async function putAside(b, result, entry, failure, at = null) {
     return true
   }
   entry.patch = patchOf(b.batch)
-  aside.push({ batch: b.batch, reason: failure, patch: entry.patch, report: result.report || null, restored: back ? back.detail || '' : '' })
+  // `action`: what run-lot's stop calls for, its resume command dropped — here the plan is relaunched.
+  aside.push({ batch: b.batch, reason: failure, action: String(result.next || '').replace(/; then \/cctoolkit:\S+ .*$/, ''), patch: entry.patch, report: result.report || null, restored: back ? back.detail || '' : '' })
   log(`→ ${b.batch} set aside, tree restored — ${failure}`)
   if (aside.length >= 2) {
     const b2 = await checkBreaker()
@@ -696,7 +697,7 @@ for (const x of aside) {
   const ref = (/, ref: (\S+)/.exec(x.restored || '') || [])[1]
   const kept = ref ? ` — partial work kept under \`${ref}\` (patch \`${x.patch}\`), put back by the next run, which resumes from the saved cycles`
     : x.patch ? ` — partial work: \`${x.patch}\` (\`git apply\` to take it back), the next run starts the batch over` : ''
-  toReview.push({ batch: x.batch, step: 'Set aside', text: `${x.reason}${kept}${/left \(/.test(x.restored || '') ? ` — ${x.restored}` : ''} — dependents not launched: ${x.dependents.length ? x.dependents.join(', ') : 'none'}` })
+  toReview.push({ batch: x.batch, step: 'Set aside', text: `${x.reason}${x.action ? ` — to do: ${x.action}` : ''}${kept}${/left \(/.test(x.restored || '') ? ` — ${x.restored}` : ''} — dependents not launched: ${x.dependents.length ? x.dependents.join(', ') : 'none'}` })
 }
 const left = aside.length
   ? `batches set aside: ${aside.map(x => `${x.batch}${x.dependents.length ? ` (holds back ${x.dependents.join(', ')})` : ''}`).join(', ')}`
@@ -776,10 +777,11 @@ const rep = await agent(
     ...(paired ? ['- in that table, a batch carrying `with` gets ` ∥ <with>` after its status: the two ran together, the second listed in a worktree of its own, then landed on the checkout or `DISCARDED` and run again alone'] : []),
     ...(ran.some(r => r.repo) ? ['- in that table, a batch carrying `repo` gets ` (<repo>, branch <branch>)` after its batch (` (<repo>)` without `branch`): it ran in that repository, on that branch, its commit and its patch are there'] : []),
     ...(breaker ? ['- `## Plan stopped — common cause` — from `breaker` of the second JSON: the cause, the batches it reached, what to fix in the spec or the plan before relaunching (`fixBeforeRelaunch`), then the relaunch: a new `/run-plan` skips the batches ✅ DONE'] : []),
+    ...(ran.some(r => r.status === DONE && r.built.length) ? ['- `## Built` — what each batch built, read before its diff: one `### FX` per batch of the first JSON whose status is DONE and whose `built` is not empty, its `built` lines verbatim, one bullet each'] : []),
     `- \`## To validate\` — from the second JSON, everything the run decided without the user (marked \`${TO_REVIEW}\`), to review after the plan, one \`###\` per kind: \`### Stop\` (\`stop\` verbatim, only when not null), \`### Batches set aside\` (\`toReview\` entries of step \`Set aside\`), \`### Start\` (\`toReview\` entries of step \`Start\`), \`### Final check\` (\`toReview\` entries of step \`Final check\`, their numbers verbatim, never recounted), \`### Security\` (\`toReview\` entries of step \`Security\`),\`### Audits to redo\` (\`audit\` = \`to redo\`: batch, report, command \`/verify-ddd-tdd batch FX\`), \`### Audit gaps carried\` (\`toReview\` entries of step \`Audit\`, and \`audit\` = \`GAPS carried\`), \`### Arbiter and design decisions\` (other \`toReview\` entries, step and why kept), \`### Assumptions\` (every \`h\`). One bullet per entry, prefixed by its batch; \`None.\` for an empty section. Last, when \`decidedAlone\` is not empty, one line after the sections: \`Decided alone, nothing to do: <total> — section Decided alone of the batch reports (<FX n, …>).\``,
     '- `## Minor` — every minor of the first JSON, prefixed by its batch; `None.` when none',
     `- \`## Final check\` — this block, its numbers, table and test names verbatim, never recounted, its sentences in the docs language:\n${finalCheck ? finalSection(finalCheck.suites) : 'Not run.'}\n(end of the block)`,
-    '- `## Knowledge base` — from `merge` of the second JSON: `state` written → its `lines` verbatim one bullet each, then its `warnings`, then the line `Written to the base: review \`git diff -- <knowledge root>\` and commit it with the code.`; refused, blocked or failed → its `lines` verbatim, then `Not staged: <next>.`; nothing → its line verbatim; `merge` null → `Not run.`',
+    '- `## Knowledge base` — from `merge` of the second JSON: `state` written → its `lines` verbatim one bullet each, then its `warnings`, then the line `Written to the base: committed at the end of the run, with the plan archived — the run result says so if git refused it.`; refused, blocked or failed → its `lines` verbatim, then `Not staged: <next>.`; nothing → its line verbatim; `merge` null → `Not run.`',
     '- `## Journal` — the journal lines verbatim, in order',
     `\`lastLine\` = ${irreversible.length ? `\`${irreversible.length} irreversible choice(s) to review — \` followed by ` : ''}\`Plan stopped — <stop>\` when stop is not null, else \`Plan done — review of ${reportFile} required.\`${finalRed.length ? `, followed by \` — final check red: ${finalRedNames(finalRed)}\`` : ''}${merge && merge.state === 'written' ? ', followed by ` — knowledge base updated`' : ''}.`,
     `Then one call: \`cctoolkit run-work drop ${work} --run ${pre.stamp}; ${rmTmp('final')}; ${paired ? 'cctoolkit batch-worktree prune; ' : ''}command -v osascript >/dev/null && osascript -e 'display notification "<lastLine, double quotes removed>" with title "run-plan"' || true\` (the journal of the run, now copied into the report).`,
@@ -795,13 +797,35 @@ const rep = await agent(
   { schema: REPORT, phase: 'Report', label: 'report', model: 'haiku' },
 )
 
+// --- Close: a plan delivered whole leaves todo/ — its folder archived under `run.archive`, then one commit of the
+// archive and of the knowledge-base update the merge wrote, then what is left of the folder removed (the
+// batches were committed at their gate). Archive off: the knowledge-base update alone is committed.
+let closed = null
+if (!reason && !scope && ran.some(r => r.status === DONE)) {
+  phase('Close')
+  closed = await agent(
+    [
+      FRAME,
+      '',
+      `One call, nothing else: \`cctoolkit plan-archive ${pre.plan} --commit${merge && merge.state === 'written' ? ' --knowledge' : ''}\`.`,
+      '`ok` = it exited 0. `archived` = the line starting `archived:` or `archive off:`, verbatim (empty when none). `commit` = the line starting `committed` or `nothing to commit`, its error output verbatim when it failed.',
+    ].join('\n'),
+    { schema: obj({ ok: { type: 'boolean' }, archived: str, commit: str }), phase: 'Close', label: 'close', model: 'haiku', effort: 'low' },
+  ).catch(() => null)
+  log(`close: ${(closed && closed.archived) || '—'} · ${(closed && closed.commit) || 'agent without result'}`)
+}
+const archivedTo = ((closed && closed.archived) || '').match(/^archived: (\S+)/)
+const planDir = slashed(pre.plan).replace(/\/[^/]*$/, '')
+const movedReport = p => (p && archivedTo ? slashed(p).replace(/^.*?(?=run\/)/, `${archivedTo[1]}/`) : p)
+
 const RESTART = `A blocked batch never ends the plan: its partial work is kept under \`refs/cctoolkit/aside/<plan folder>/FX\` (and \`run/<stamp>-aside-FX.patch\` to read), the tree goes back to the last batch commit (files the user modified before the batch left as they are), its saved cycles stay and the plan goes on with every batch that does not depend on it; \`${BLOCKED}\` here means batches were set aside (listed in \`setAside\` with their dependents) or the run met a technical stop (\`reason\`). The arbiter settles what it can, a question waits 10 min then takes its recommendation, so a batch is set aside for a technical stop, a production Blocking the audit fixes did not lift, a \`STOP\` answer, a question without answer nor recommendation, a step still stopped after its last attempt, or a gate still red after its repair. From the second batch set aside, an arbiter compares the reasons: a cause shared with an earlier one stops the plan, named under \`## Plan stopped — common cause\` of the run report with what to fix in the spec or the plan first. Fix the cause: write the decision into \`decisions\` of the cycles it touches in the \`## Cycles\` block of the batch sheet (and as \`Hn\` marked \`${USER}\`), or answer in the run-lot-pane mod, then launch a new run-plan: batches ✅ DONE are skipped, a batch set aside gets its work back and resumes from its saved cycles (a file that no longer merges: it starts over, listed to validate). Never \`resumeFromRunId\`: replay re-runs finished work.`
 
 return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
   irreversible,
-  report: rep ? rep.path : null,
+  report: rep ? movedReport(rep.path) : null,
+  ...(closed ? { close: { ok: !!closed.ok, archived: closed.archived, commit: closed.commit, ...(closed.ok ? {} : { next: `the plan's archive or the knowledge-base update is not committed (${closed.commit || 'no output'}): \`cctoolkit plan-archive ${planDir}/<CODE>-PLAN.md --commit --knowledge\` once the cause is fixed` }) } } : {}),
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
   batches: ran.map(r => ({ batch: r.batch, status: r.status, hypotheses: r.hypotheses.length, minors: r.minors.length, ...(r.with ? { with: r.with } : {}) })),
   finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest } }) : null,

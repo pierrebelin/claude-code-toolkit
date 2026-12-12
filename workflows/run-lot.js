@@ -547,6 +547,34 @@ const tableOf = (head, rows) => rows.length
   : ['None.']
 const bullets = xs => (xs.length ? xs.map(x => `- ${cell(x)}`) : ['None.'])
 
+// What the batch built, one line per cycle: its behaviour, its rule ids and the production files its RED stubbed and its
+// GREEN wrote — the user reads what each new type is for before the diff, instead of asking after it.
+const builtLines = () => history.cycles
+  .map(c => ({ c, files: [...new Set([...(c.red?.stubs ?? []), ...(c.green?.production ?? [])].map(relative).filter(Boolean).map(f => f.split('/').pop()))] }))
+  .filter(x => x.files.length)
+  .map(({ c, files }) => `${short(c.behaviour || c.id || '', 90)} (${c.rmcu || '—'}) — ${files.map(f => `\`${f}\``).join(', ')}`)
+
+// After a stop: the one action its reason calls for, and the exact command that resumes the batch. A caller relaying
+// run-lot under its own command (run-change) passes it as `resume`; under run-plan (commit:false) the plan is relaunched.
+const resumeCommand = (opts.resume || '').trim() || (commitAtEnd ? `/cctoolkit:run-lot ${sheet}` : `/cctoolkit:run-plan ${plan}`)
+function resumeOf(reason) {
+  const r = String(reason || '')
+  const action = /## Cycles|cycle index/.test(r)
+    ? `fix the \`## Cycles\` block of \`${sheet}\` as the reason says (its writer: /cctoolkit:plan-implementation, /cctoolkit:fix-bug or the run-change draft) until \`cctoolkit sheet-cycles ${sheet} --index\` passes`
+    : /^declaratives/.test(r)
+      ? `fix the declarative files the reason names, or their cycle in \`${sheet}\``
+      : /^package pin/.test(r)
+        ? 'check the producer\'s package and the local feed the reason names (`commands.usePackage`, `packages.feed`)'
+        : /^global green|^BLOCKED — test writes/.test(r)
+          ? 'make the suite the reason names pass, or start what it needs (docker, the test database); the cycles already through are kept'
+          : /Correctness/.test(r)
+            ? `read \`## Audit gaps\`: fix the production it names, or write a \`${USER}\` into the \`decisions\` field of the cycle it touches in \`${sheet}\``
+            : /^(RED|GREEN) /.test(r)
+              ? `read the cycle's diagnostic in the reason, then write the decision into the \`decisions\` field of that cycle in \`${sheet}\` (and as \`Hn\` marked \`${USER}\` under \`## Assumptions\`)`
+              : 'fix the cause the reason states'
+  return { action, command: resumeCommand }
+}
+
 function renderReport(status, reason, verdict) {
   const cycles = history.cycles
   const reviewLine = x => `- ${cell(x.step)} — ${cell(x.text)}${x.why ? ` (${cell(x.why)})` : ''}`
@@ -593,6 +621,10 @@ function renderReport(status, reason, verdict) {
     `## Closing summary — batch ${batch}`,
     '',
     `${cycles.length} TDD cycle(s)${cycles.some(c => c.resumed) ? `, ${cycles.filter(c => c.resumed).length} resumed from an earlier run` : ''}.`,
+    '',
+    '### Built',
+    '',
+    ...bullets(builtLines()),
     '',
     '### Files',
     '',
@@ -641,7 +673,7 @@ function renderReport(status, reason, verdict) {
     ...(auditGaps.length ? auditGaps : ['None.']),
     ...(status === DONE
       ? []
-      : ['', '## Resume', '', `Stop on a \`## Cycles\` block absent or invalid, on blocked declaratives, a cycle still rejected after its retry and its \`${LAST_MODEL}\` attempt, a global green not reached or a Blocking on Correctness after the fix: fix the cause, write the decision into the \`decisions\` field of the cycles it touches in the \`## Cycles\` block of \`${sheet}\` (and as \`Hn\` marked \`${USER}\` under \`## Assumptions\`), then launch a new \`/run-plan\` or \`/run-lot ${sheet}\`: cycles already through (\`cycle\` lines of \`${workFile}\`) are not redone. Under \`/run-plan\`, the batch was set aside: tree put back to its start state, partial work in \`<stamp>-aside-${batch}.patch\` of the run folder, cycles cleared, the batch starts over.`]),
+      : ['', '## Resume', '', `- Action: ${resumeOf(reason).action}.`, `- Command: \`${resumeCommand}\` — cycles already through (\`cycle\` lines of \`${workFile}\`) are not redone.${commitAtEnd || opts.resume ? '' : ` Under /run-plan the batch was set aside: tree put back to its start state, partial work in \`<stamp>-aside-${batch}.patch\` of the run folder, cycles cleared, the batch starts over.`}`]),
   ].join('\n') + '\n'
 }
 
@@ -659,7 +691,7 @@ async function report(status, reason, verdict) {
       ...(status === DONE
         ? [commitAtEnd
             ? `Then one call: \`cctoolkit batch-baseline commit ${workFile} ${batch} --sheet ${sheet} && cctoolkit run-work drop ${workFile} --batch ${batch} --kind preexisting,question,answer; cctoolkit run-work rm-tmp ${batch}\`. \`commit\` = the line the commit printed (stderr included on failure). The commit holds the files of the batch only, the user's earlier changes left out; the \`cycle\` lines stay as the TDD evidence a later correction resumes from. This is the intended end of every finished batch.`
-            : `Then one call: \`cctoolkit run-work drop ${workFile} --batch ${batch} --kind question,answer; cctoolkit run-work rm-tmp ${batch}\`. The run-plan gate commits the batch after its build check. \`commit\` empty.`]
+            : `Then one call: \`cctoolkit run-work drop ${workFile} --batch ${batch} --kind question,answer; cctoolkit run-work rm-tmp ${batch}\`. The caller commits the batch: the run-plan gate after its build check, run-change at its close. \`commit\` empty.`]
         : [`Then one call: \`cctoolkit run-work drop ${workFile} --batch ${batch} --kind question,answer\`: the \`preexisting\` and \`cycle\` lines stay for the resume.`]),
       'Return the written path.',
       '',
@@ -686,6 +718,8 @@ async function finish(status, reason, verdict) {
     toReview: history.toReview,
     report: written ? written.path : null,
     commit: written && written.commit ? written.commit : null,
+    built: builtLines(),
+    ...(status === DONE ? {} : { next: `${resumeOf(reason).action}; then ${resumeCommand}` }),
   }
 }
 

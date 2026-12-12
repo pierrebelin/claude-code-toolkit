@@ -143,6 +143,7 @@ const agent = async (prompt, o) => {
     return { path: '/r/todo/x/run/2026-11-27-1000.md', lastLine: 'x' }
   }
   if (l === 'cleanup') return { ok: true }
+  if (l === 'close') return { ok: true, archived: 'archived: docs/archives/x (9 file(s))', commit: 'committed abc1234: 9 file(s)' }
   console.log('UNHANDLED', l)
   return null
 }

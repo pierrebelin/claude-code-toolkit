@@ -13,6 +13,7 @@ A fix is a one-batch plan: `run-lot` runs its sheet, `knowledge-merge` merges it
 
 <root cause, two sentences, `path:line`> · Reproduction: <input and state> → <observed>, expected <expected>.
 Verdict: <Bug | Rule to correct> — <the user's answers of the decision, one line each>.
+Approach: <where the fix puts the decision, `path`> — <the alternative set aside and why, when §2 asked; else `no alternative`>.
 
 ## 2. Business rules <!-- kit:business-rules -->
 

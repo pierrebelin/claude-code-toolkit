@@ -32,6 +32,11 @@ const agent = async (prompt, o) => {
     if (!prompt.includes('F1 — BLOCKED — design ambiguity on archive date') || !prompt.includes('report `todo/x/run/batches/F2.md`')) console.log('WARN breaker without the reasons and reports')
     return variant === 'common' ? { commonCause: true, cause: 'archive date source ambiguous in the spec', batches: ['F1', 'F2'], fixBeforeRelaunch: 'state the archive date source' } : { commonCause: false, cause: 'unrelated', batches: [], fixBeforeRelaunch: '' }
   }
+  if (l === 'close') {
+    const want = `\`cctoolkit plan-archive /r/todo/x/X-PLAN.md --commit${variant === 'merge' ? ' --knowledge' : ''}\``
+    if (!prompt.includes(want)) console.log('WARN close without the archive commit, or the knowledge flag on a merge not written')
+    return { ok: true, archived: 'archived: docs/archives/x (9 file(s))', commit: 'committed abc1234: 12 file(s)' }
+  }
   if (l === 'journal') return { ok: true }
   if (l.startsWith('gate') && (!prompt.includes('`cctoolkit config command build` prints the solution build') || prompt.includes('test-scope.md'))) console.log('WARN gate without the build command, or sent to test-scope.md')
   if (l.startsWith('gate')) return { statusLine: '## STATUS — DONE', verdictLine: 'Verdict: VALID', planDone: true, build: 0 }
@@ -44,6 +49,8 @@ const agent = async (prompt, o) => {
     if (variant === 'distinct' && !(prompt.includes('partial work kept under `refs/cctoolkit/aside/x/F1`') && prompt.includes('aside-F2.patch` (`git apply` to take it back), the next run starts the batch over'))) console.log('WARN report without where the work set aside waits')
     if (variant === 'distinct' && !(/"irreversible": \[\s*"F3 — Design — response field legacyCode dropped"\s*\]/.test(prompt) && prompt.includes('- `## Irreversible choices` — right after the header') && prompt.includes('`1 irreversible choice(s) to review — `'))) console.log('WARN report without the irreversible choices of the batches kept, at its head')
     if (variant === 'common' && !prompt.includes('## Plan stopped — common cause')) console.log('WARN report without the common-cause section')
+    if (variant === 'distinct' && !(prompt.includes('- `## Built` — what each batch built') && prompt.includes('"Archive (CAT-RM-003) — `Product.cs`"'))) console.log('WARN report without what the batches built')
+    if (variant === 'distinct' && !prompt.includes('design ambiguity on archive date — to do: state the archive date source in C1 — partial work')) console.log('WARN set-aside batch without its action')
     if (variant === 'merge' && (!prompt.includes('## Knowledge base') || !prompt.includes('"state": "written"'))) console.log('WARN report without the knowledge-base merge')
     if (variant === 'merge' && (!prompt.includes('### Security') || !prompt.includes('"step": "Security"'))) console.log('WARN report without the security findings')
     if (variant === 'finalred') {
@@ -73,10 +80,10 @@ const workflow = async (name, a) => {
 const lotResult = async b => {
   const security = variant === 'merge' && b === 'F2' ? [{ step: 'Security', text: 'Major — archive reachable from another organisation', why: 'src/A.cs:12 ; proposed fix: check the organisation link' }] : []
   return b === 'F3' || variant === 'merge' || variant === 'nomerge' || variant === 'finalred'
-    ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: [], minors: [] }
-    : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [] }
+    ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: [], minors: [], built: ['Archive (CAT-RM-003) — `Product.cs`'] }
+    : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [], ...(b === 'F1' ? { next: 'state the archive date source in C1; then /cctoolkit:run-plan todo/x/X-PLAN.md' } : {}) }
 }
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', src)
 fn('todo/x/X-PLAN.md', agent, m => console.log('log:', m), () => {}, async ts => Promise.all(ts.map(t => t())), workflow)
-  .then(r => { console.log('STATUS', r.status, '|', r.reason); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed`) })
+  .then(r => { console.log('STATUS', r.status, '|', r.reason); if (r.close) console.log('CLOSE', r.close.archived, '|', r.close.commit, '|', r.report); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed`) })
   .catch(e => { console.log('ERR', e.stack); process.exitCode = 1 })

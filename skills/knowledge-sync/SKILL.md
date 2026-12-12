@@ -25,9 +25,9 @@ No `bootstrap` context without a prefix in `knowledge.contexts` → §3.
 
 ## 2. Framing — contexts new to the base
 
-Show one table: context, handlers (commands, queries), rule sheets and their rules, handlers without a sheet, `DESIGN.md`, proposed prefix. One AskUserQuestion: "As proposed (Recommended)", "Change a prefix", "Leave contexts out" — a change or an exclusion comes through the answer's text. A prefix: 2 to 6 capitals or digits, not `ADR`, unique.
+Show one table: context, handlers (commands, queries), rule sheets and their rules, handlers without a sheet, `DESIGN.md`, prefix. No question: each prefix is the one proposed — 2 to 6 capitals or digits drawn from the context's name, not `ADR`, unique — and the line after the table names them: the ids the sync writes carry them for good. A context the user named to leave out in the request gets none.
 
-Add the confirmed prefixes to `knowledge.contexts` in `.claude/kit.config.json`, the existing entries kept. `cctoolkit config validate .` — a `FAIL` on `knowledge` → fix it before going on. A context left out has no prefix: the workflow skips it.
+Add the prefixes to `knowledge.contexts` in `.claude/kit.config.json`, the existing entries kept. `cctoolkit config validate .` — a `FAIL` on `knowledge` → fix it before going on. A context left out has no prefix: the workflow skips it.
 
 ## 3. Run
 

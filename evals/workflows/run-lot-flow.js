@@ -229,6 +229,8 @@ fn(variant === 'root' ? { sheet: 'todo/x/X-PLAN-F3.md', root: '/w/F3/', run: '/m
     console.log('REVIEW', r.toReview.map(x => `${x.step}: ${x.text.slice(0, 60)}`).join(' ; '))
     console.log('AGENTS', labels.join(' | '))
     console.log('GLOBAL GREEN', green.join(' | '))
+    if (r.built) console.log('BUILT', r.built.length ? r.built.join(' ; ') : 'none')
+    if (r.next) console.log('RESUME', r.next)
     if (variant === 'dag') console.log('SCHED', sched.join(' '), '| at most', most)
     if (GREENTRAP.includes(variant) || ['stop', 'wrong', 'pinfail'].includes(variant)) console.log('REASON', r.reason, '| TO VALIDATE', r.toReview.filter(x => x.step === 'Global green').map(x => x.text).join(' ; '))
   })

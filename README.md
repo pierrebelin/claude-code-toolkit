@@ -17,6 +17,37 @@ Restart Claude Code, then run **`/cctoolkit:kit-init`**: it reads your repo, ask
 
 Requirements, options and what `kit-init` writes: **[INSTALL.md](INSTALL.md)**.
 
+## What you can do
+
+Every entry point of the kit, and where it hands the decision to you. Yellow: you answer or review. Blue: it runs alone, nothing asked.
+
+```mermaid
+flowchart TB
+  classDef you fill:#fde68a,stroke:#b45309,color:#000
+  classDef auto fill:#dbeafe,stroke:#1d4ed8,color:#000
+
+  U((you))
+  U --> KI["/kit-init — once per repo<br/>a few questions, never overwrites"]:::you
+
+  U --> BS["/business-spec — one decision per question,<br/>then the holes a reviewer found"]:::you
+  BS --> PI["/plan-implementation — the technical choices,<br/>then a quiz on the plan, optional"]:::you
+  PI --> RP["/run-plan — every batch"]:::auto
+  PI --> RL["/run-lot — one batch"]:::auto
+  RL --> RV1["you review the batch, then the next one"]:::you
+  RV1 --> RL
+  RV1 -->|plan done| KM["/knowledge-merge — on your confirmation"]:::you
+  RP --> RV["you read the run report:<br/>irreversible choices first, what was built,<br/>what to validate; plan archived and committed"]:::you
+
+  U --> FB["/fix-bug — one stop, only for what the diagnosis<br/>leaves open: verdict, approach, business"]:::you
+  FB --> RC["run-change on the fix plan"]:::auto
+  U --> RCH["/run-change 'the change' — sized first,<br/>too big or ambiguous: stops and says why"]:::auto
+  RC & RCH --> RVC["you read the result: one commit made —<br/>code, knowledge base, plan archived"]:::you
+
+  U --> KS["/knowledge-sync — no question"]:::auto --> RS["run-sync"]:::auto
+  U --> QR["/quality-report — the Stryker mode"]:::you --> RA["run-audit"]:::auto
+  U --> ASK["/ask, /quiz — questions on the product"]:::you
+```
+
 ## How it works
 
 Three commands, one per step. Each one writes a file the next one reads.
@@ -64,11 +95,11 @@ flowchart LR
 
 The orchestrator writes neither tests nor code: it splits the work, checks the reports and settles the design. One agent per behaviour writes the failing test, passes a checkpoint read off the disk, then makes it pass; a test it changes after that checkpoint is recorded with its assertions and judged by the audit. Other agents audit the batch and look for the security defects it brings. Every step, the audit's included, is drawn in [`workflows/README.md`](workflows/README.md).
 
-A batch that stops short: fix the cause and run `/cctoolkit:run-lot` on the same sheet again, it resumes from the cycles already done. `/cctoolkit:verify-ddd-tdd` audits a batch on demand — `diff` audits any change on its diff alone.
+A batch that stops short says what to do: its report names the one action the stop calls for and the exact command to run again, which resumes from the cycles already done. Each report also lists what every behaviour built, and why, before you read the diff. `/cctoolkit:verify-ddd-tdd` audits a batch on demand — `diff` audits any change on its diff alone.
 
-**A bug?** `/cctoolkit:fix-bug <ticket>` checks it is not already fixed, diagnoses the cause in a read-only agent and asks you one thing: bug, rule to correct, or spec gap (→ `/business-spec`). Then the `run-change` workflow, given that fix plan, writes the failing test, the fix, audits the diff and updates the knowledge base from the validated cause.
+**A bug?** `/cctoolkit:fix-bug <ticket>` checks it is not already fixed, diagnoses the cause in a read-only agent and asks you, once, only what it cannot settle: bug, rule to correct or spec gap (→ `/business-spec`) when it is not sure, and where the fix goes when it could sit elsewhere (a check, a dependency between contexts, stored data). Then the `run-change` workflow, given that fix plan, writes the failing test, the fix, audits the diff, updates the knowledge base from the validated cause and commits it all at once, the fix plan archived under `docs/archives/`.
 
-**A small change?** `/cctoolkit:run-change "<the change>"` skips the spec → plan → run-plan chain when the change fits one batch: a rule changed or added, a use case adjusted, a field on an existing request. One agent first judges its size, then writes the delta, a one-batch plan and its sheet, settling an open point on what the code already does elsewhere. The same run then writes the failing tests, the change, audits the diff and updates the base, without a question. Too big (a new aggregate, use case or migration, two contexts, more than one batch) stops before any code and points to `/business-spec`.
+**A small change?** `/cctoolkit:run-change "<the change>"` skips the spec → plan → run-plan chain when the change fits one batch: a rule changed or added, a use case adjusted, a field on an existing request. One agent first judges its size, then writes the delta, a one-batch plan and its sheet, settling an open point on what the code already does elsewhere; a design choice the code has no precedent for stops it with the question, before any code. The same run then writes the failing tests, the change, audits the diff, updates the base and commits it all in one commit, without a question. Too big (a new aggregate, use case or migration, two contexts, more than one batch) stops before any code and points to `/business-spec`.
 
 Want to see the files? **[`examples/`](examples/README.md)** walks one small feature from spec to report.
 
@@ -85,7 +116,7 @@ flowchart LR
     H["code changed<br/>outside the kit"] -->|"/knowledge-sync"| K
 ```
 
-- **`/cctoolkit:knowledge-sync`** builds the base from your code the first time, then catches up with what changed outside the kit: only the contexts changed since their last sync are read, the code taken as the truth, in the background — it asks only the prefix of a new context, and ends on a report of the rules added, changed and removed, to review in `git diff` before committing.
+- **`/cctoolkit:knowledge-sync`** builds the base from your code the first time, then catches up with what changed outside the kit: only the contexts changed since their last sync are read, the code taken as the truth, in the background — a new context gets the prefix drawn from its name, nothing asked, and it ends on a report of the rules added, changed and removed, to review in `git diff` before committing.
 - **`/cctoolkit:business-spec`** reads the base first and writes the spec as a delta: what the feature adds, changes or retires.
 - When a whole plan is delivered, `run-plan` writes the spec's delta into the base itself: the spec was validated before the plan, you review the base's diff with the code before committing. A merge it could not write stays staged for **`/cctoolkit:knowledge-merge`**.
 - **`/cctoolkit:ask`** answers how the product behaves, or why, from the base, each fact cited by its id.

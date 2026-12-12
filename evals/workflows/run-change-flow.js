@@ -8,7 +8,8 @@
 // fix: the fix plan /fix-bug wrote, its spec rewriting a rule — no draft, run-lot, run-merge writes it.
 // nodelta: the fix plan with `--delta none` (verdict Bug) — no draft, run-lot, no merge at all.
 // refused: the fix plan, run-merge's apply refused — the merge stays staged, its skill named, listed to validate.
-// Usage: node run-change-flow.js <run-change.js> written|toobig|ambiguous|nopath|blocked|resume|fix|nodelta|refused
+// closefail: the fix plan, its close refused by git — the batch listed as not committed, the plan reported where it was archived.
+// Usage: node run-change-flow.js <run-change.js> written|toobig|ambiguous|nopath|blocked|resume|fix|nodelta|refused|closefail
 const fs = require('fs')
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/^export const meta/m, 'const meta')
 const variant = process.argv[3] || 'written'
@@ -24,10 +25,17 @@ const agent = async (prompt, o) => {
     if (variant === 'nopath') return { ...READY, plan: '' }
     return READY
   }
+  if (l === 'close') {
+    const dir = PLAN.replace(/\/[^/]*$/, '')
+    if (!prompt.includes(`cctoolkit plan-archive ${PLAN} && cctoolkit batch-baseline commit ${dir}/run/.work.jsonl F1 --sheet "$(cctoolkit plan-archive ${PLAN} --where)/${PLAN.replace(/^.*\//, '').replace(/\.md$/, '-F1.md')}" && cctoolkit plan-archive ${PLAN} --purge`)) console.log('WARN close without archive, one batch commit, then purge')
+    return variant === 'closefail'
+      ? { ok: false, archived: `archived: docs/archives/${dir.replace(/^todo\//, '')} (4 file(s))`, commit: 'git refused the commit' }
+      : { ok: true, archived: `archived: docs/archives/${dir.replace(/^todo\//, '')} (4 file(s))`, commit: 'committed abc1234: 6 file(s)' }
+  }
   console.log('UNHANDLED', l)
   return null
 }
-const FIX = ['fix', 'nodelta', 'refused'].includes(variant)
+const FIX = ['fix', 'nodelta', 'refused', 'closefail'].includes(variant)
 const PLAN = FIX ? 'todo/fix-1/FIX-1-PLAN.md' : 'todo/chg-archive/CHG-ARCHIVE-PLAN.md'
 const workflow = async (name, a) => {
   if (name === 'cctoolkit:run-merge') {
@@ -39,9 +47,11 @@ const workflow = async (name, a) => {
   }
   labels.push(`${name.replace(/^cctoolkit:/, '')} ${a.sheet}`)
   if (name !== 'cctoolkit:run-lot' || a.sheet !== PLAN.replace(/\.md$/, '-F1.md')) console.log('WARN run-lot not launched on the plan\'s sheet')
+  if (a.commit !== false) console.log('WARN run-lot commits alone: the batch, the base and the archive belong in one commit')
+  if (a.resume !== `/cctoolkit:run-change ${PLAN}${variant === 'nodelta' ? ' --delta none' : ''}`) console.log(`WARN run-lot resume command: ${a.resume}`)
   return variant === 'blocked'
-    ? { status: 'BLOCKED', reason: 'C1 RED rejected twice', report: 'todo/chg-archive/run/batches/F1.md', toReview: [] }
-    : { status: 'DONE', reason: '—', report: 'todo/chg-archive/run/batches/F1.md', audit: 'VALID', minors: [], hypotheses: [], toReview: [{ step: 'Audit', text: 'Major — Scope — x' }] }
+    ? { status: 'BLOCKED', reason: 'C1 RED rejected twice', report: 'todo/chg-archive/run/batches/F1.md', toReview: [], built: [], next: `write the decision into C1; then ${a.resume}` }
+    : { status: 'DONE', reason: '—', report: `${PLAN.replace(/\/[^/]*$/, '')}/run/batches/F1.md`, audit: 'VALID', minors: [], hypotheses: [], toReview: [{ step: 'Audit', text: 'Major — Scope — x' }], built: ['Archived product hidden (CAT-RM-003) — `ListProductsQueryHandler.cs`'] }
 }
 const arg = variant === 'resume' ? 'todo\\chg-archive\\CHG-ARCHIVE-PLAN.md'
   : variant === 'nodelta' ? 'todo/fix-1/FIX-1-PLAN.md --delta none'
@@ -56,5 +66,6 @@ fn(arg, agent, m => console.log('log:', m), () => {}, workflow)
     console.log('MERGE', r.merge ? `${r.merge.state} | ${r.merge.next || '—'}` : 'none')
     console.log('REVIEW', (r.toReview || []).map(x => x.step).join(',') || 'none')
     console.log('NEXT', r.next)
+    if (r.status === 'DONE') console.log('CLOSE', r.plan, '|', r.report, '|', r.commit)
   })
   .catch(e => { console.log('ERR', e.stack); process.exitCode = 1 })

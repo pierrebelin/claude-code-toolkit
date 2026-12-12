@@ -4,6 +4,18 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.29.0 — 2026-12-12
+
+- `cctoolkit` `/cctoolkit:fix-bug`: the diagnosis now names the fix's approach. When the fix could sit elsewhere (a check between endpoint, handler and domain, a dependency between two contexts, data stored rather than read from its owner, a new domain type), its one stop asks where it goes, before any code. The answer reaches each cycle it touches as a `user decision`, and the fix spec records it on an `Approach:` line.
+- `cctoolkit` `/cctoolkit:run-change`: the draft settles a design choice only on the same choice already made in the code, cited as a `design: ` assumption. Two placements with no such precedent stop the run `AMBIGUOUS` with the question, before any code; you answer it in the request and run it again.
+- `cctoolkit` `run-lot`: the batch report opens its closing summary with `### Built`, one line per behaviour with its rule ids and the files it wrote. After a stop, `## Resume` gives the one action the stop's reason calls for and the exact command that resumes the batch, in place of the list of every possible stop. The result carries both (`built`, `next`). `run-change` and `/cctoolkit:fix-bug` relay them and name `/cctoolkit:run-change <plan>` as the resume command. The `run-plan` report adds `## Built` per batch done, and each batch set aside states its action.
+- `cctoolkit`: the README opens with a map of every entry point and where each one hands the decision to you.
+- `cctoolkit`: a delivered run tidies up after itself. `run-change`, and so `/cctoolkit:fix-bug`, now ends on one commit holding the batch, its knowledge-base update and the plan folder, archived. Before, `run-lot` committed the batch and the base update was left in the tree for you. `run-plan`, once the whole plan is delivered, archives the plan folder and commits it with the knowledge-base update in one commit after its report. The archive is `docs/archives/<code>/`: spec, plans, sheets and run reports, so `todo/` keeps only what is in flight; a `.ignore` in the archive keeps it out of Grep and Glob, so an archived plan never fills an agent's context. New `cctoolkit plan-archive` and new key `run.archive` (default `docs/archives`; `""` keeps the folder in `todo/`, the base update still committed).
+- `cctoolkit` `/cctoolkit:knowledge-sync`: no longer asks to confirm the prefixes of new contexts. The proposed prefix is applied and shown in the table. Every answer recorded so far took the proposal as is.
+- `cctoolkit` `/cctoolkit:fix-bug`: the verdict is no longer asked when the diagnosis is sure it is a bug, that is, one rule of the base states the expected behaviour. With nothing else open, the fix starts with no question at all.
+
+**Rules changed** — `rules/markdown-output.md` (the report heading `## Built` joins the frozen literals). Re-run `/cctoolkit:kit-init` to pull it.
+
 ## 2.28.0 — 2026-12-12
 
 - `cctoolkit`: a bug fix runs through `run-change`. `/cctoolkit:fix-bug` launches `/cctoolkit:run-change` on the fix plan it wrote, followed by `--delta none` when the verdict is a bug the knowledge base already states: the plan given skips the run's draft, `--delta none` skips the merge, so a plain bug fix spawns no knowledge-base agent at all. The `run-fix` workflow is gone: it ran the same three steps as `run-change`, written twice. A fix plan left by an earlier `run-fix` stop resumes with `/cctoolkit:run-change <plan>`.

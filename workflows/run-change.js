@@ -67,7 +67,7 @@ if (planGiven) {
       '1. **Base** — the use case(s) and rules the change touches, cheapest first: `cctoolkit ask "<the change in the base\'s words>"`, then `cctoolkit ask --id <id>` for the candidates, `cctoolkit ask --handler <Name>` for a handler. Never `Read` a `rules.md` or `decisions.md` whole. A behaviour the code enforces and no rule states is a rule to add, not a reason to stop.',
       '2. **Code** — bounded: the handler(s), the `path:line` where the behaviour is decided today, the analogue the request points to or the code already has (the same choice made elsewhere: at creation, in a sibling command), the request, command, port and adapter it goes through, the existing test classes and fixtures, the production files to change.',
       '3. **Size** — the question is how big, not how many rules. The run takes the change when all hold: one bounded context; one batch, no step that must land and be checked before another starts; at most five cycles and twelve production files; no new aggregate or entity, no new use case or endpoint, no persistence schema change or migration. Inside that, all in: rules added or rewritten, an existing use case adjusted (a variant, a step, an error), a field added to an existing request or command, a port or adapter extended, a decision overturned. Otherwise `TOO_BIG`, nothing written, `reason` = the measure crossed, in one or two lines, and the open business decisions in `questions`.',
-      '4. **Open points** — a choice the request leaves open (which use case, both inputs given at once, what follows from the new path): settle it on the analogue of step 2 (the request says "as at creation" → what creation does, its validation and errors included), else on the code\'s current pattern; each one stated in `assumptions`, one line, opened by `irreversible: ` when the settlement transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event). `AMBIGUOUS` only when the request contradicts itself or the code, or two readings remain with no analogue to choose between them: nothing written, `questions` = up to three closed questions with their options.',
+      '4. **Open points** — a choice the request leaves open (which use case, both inputs given at once, what follows from the new path): settle it on the analogue of step 2 (the request says "as at creation" → what creation does, its validation and errors included), else on the code\'s current pattern; each one stated in `assumptions`, one line, opened by `irreversible: ` when the settlement transforms or deletes data already persisted, or removes or renames anything of a public contract (a response field, an endpoint, a status code, a published event). A design choice a reviewer could make otherwise — where a check (authorisation, validation) lives between endpoint, handler and domain, a dependency added between two bounded contexts or two aggregates, data stored rather than read from its owner, a type added to the domain — is an open point too: settled only on an analogue the code already has (`path:line` cited in the assumption, opened by `design: `), never on taste. `AMBIGUOUS` only when the request contradicts itself or the code, or two readings or two such placements remain with no analogue to choose between them: nothing written, `questions` = up to three closed questions with their options, each placement with its cost — the user answers them in the request when relaunching, so the design is settled before any code, not argued over the diff.',
       '5. **Ids** — once, just before writing: a new object takes its id from `cctoolkit next-id <Context> RM|D --count <n>`; an object of the base keeps its own. `next-id` refusing the context → `BLOCKED` with its output.',
       '6. **Write** — from `<kit>/skills/fix-bug/references/fix-template.md`, three files under `todo/<code>/`, one `Write` each, in one message: `SPEC-<code>.md`, `<CODE>-PLAN.md`, `<CODE>-PLAN-F1.md`. Structure and anchors verbatim, prose in `language.docs`. A change, not a fix: titles read `Change: <title>`; §1 states the request and the behaviour today at its `path:line` in place of a cause, then the assumptions. Delta, one `###` heading per object, one anchor each: `<!-- kit:new -->` for an id just taken, `<!-- kit:modified -->` for the base\'s — a rule or a decision stated again whole, as it must read once changed (the base text is replaced by it); a use case only by what changes, under a `## Use cases <!-- kit:use-cases -->` section placed before the rules. `**Origin**` `change <CODE>`. The batch reason `business change`; the `kit:na-rules` line lists only the DDD/APP rules the change leaves untouched, `N/A — change inside an existing design`: a rule it does touch (a port extended, a request contract changed) stays out of that line. Cycles per `<kit>/skills/implement-tdd/references/design.md`: one per observable behaviour that changes or appears, its test red today, at the level where it is observed (a field on the request → its contract or mapping test); `rmcu` cites the rule ids; `methods` named `Should<Result>_When<Condition>`; `closing` `light`; `wave` 1 when files are disjoint.',
       '7. **Check** — one message: `cctoolkit sheet-cycles todo/<code>/<CODE>-PLAN-F1.md --index` and `cctoolkit plan-next-batch todo/<code>/<CODE>-PLAN.md --check`. A failure → fix the file it names, rerun; still red after two rounds → `BLOCKED` with the failing output in `reason`.',
@@ -105,11 +105,14 @@ const delta = drafted ? drafted.delta : null
 // --- Change: the batch, its audit and its commit belong to run-lot -----------------------------------
 phase('Change')
 log(`→ ${code} F1 launched`)
-const lot = await workflow('cctoolkit:run-lot', { sheet, irreversible: handed }).catch(e => ({ status: BLOCKED, reason: `run-lot failed: ${e.message}`, report: null, irreversible: handed.map(x => `Draft — ${x}`), toReview: handed.map(text => ({ step: 'Draft', text, why: '', irreversible: true })) }))
+// `resume`: the command run-lot's report and `next` name after a stop — this run again, which skips the draft and resumes the saved cycles.
+const resumeWith = `/cctoolkit:run-change ${plan}${noDelta ? ' --delta none' : ''}`
+// `commit: false`: the batch, its knowledge-base update and the plan's archive land in one commit, at Close.
+const lot = await workflow('cctoolkit:run-lot', { sheet, irreversible: handed, resume: resumeWith, commit: false }).catch(e => ({ status: BLOCKED, reason: `run-lot failed: ${e.message}`, report: null, irreversible: handed.map(x => `Draft — ${x}`), toReview: handed.map(text => ({ step: 'Draft', text, why: '', irreversible: true })) }))
 for (const x of lot.toReview || []) toReview.push(x)
 if (lot.status !== DONE) {
   log(`${code}: ${lot.status} — ${lot.reason}`)
-  return { status: lot.status, reason: lot.reason, irreversible: lot.irreversible || [], plan, delta, report: lot.report || null, audit: lot.audit || null, toReview, next: `${lot.irreversible && lot.irreversible.length ? RELAY_FIRST : ''}The plan stays under todo/; /cctoolkit:run-change ${plan}${noDelta ? ' --delta none' : ''} resumes from the saved cycles.` }
+  return { status: lot.status, reason: lot.reason, irreversible: lot.irreversible || [], plan, delta, report: lot.report || null, audit: lot.audit || null, built: lot.built || [], toReview, next: `${lot.irreversible && lot.irreversible.length ? RELAY_FIRST : ''}${lot.next ? `${lot.next} — the plan stays under todo/, the saved cycles are not redone.` : `The plan stays under todo/; ${resumeWith} resumes from the saved cycles.`}` }
 }
 
 // --- Doc: the spec is the intent the user validated (the fix verdict, or the change as asked); its delta goes
@@ -122,6 +125,25 @@ const knowledge = noDelta || (drafted && !drafted.delta.length)
 log(`knowledge base: ${knowledge.state}${knowledge.next ? ` — ${knowledge.next}` : ''}`)
 if (!['written', 'nothing'].includes(knowledge.state)) toReview.push({ step: 'Doc', text: `knowledge base not written: ${knowledge.lines.join(' ; ')} — ${knowledge.next}` })
 
+// --- Close: the plan folder archived (`run.archive`), then one commit of the batch files — the knowledge-base
+// update and the archive among them, the run folder left out —, then what is left of the folder removed.
+phase('Close')
+const work = `${plan.replace(/\/[^/]*$/, '')}/run/.work.jsonl`
+const sheetName = sheet.replace(/^.*\//, '')
+const CLOSED = obj({ ok: { type: 'boolean' }, archived: str, commit: str })
+const closed = await agent(
+  [
+    'Workflow run-change, close step. Autonomous mode: nobody answers. Run exactly this, one call, nothing else:',
+    `\`cctoolkit plan-archive ${plan} && cctoolkit batch-baseline commit ${work} F1 --sheet "$(cctoolkit plan-archive ${plan} --where)/${sheetName}" && cctoolkit plan-archive ${plan} --purge\``,
+    '`ok` = the call exited 0. `archived` = the line starting `archived:` or `archive off:`, verbatim (empty when none). `commit` = the line `batch-baseline` printed (`committed …` or `nothing to commit`), its error output verbatim when it failed, empty when it did not run.',
+  ].join('\n'),
+  { schema: CLOSED, phase: 'Close', label: 'close', model: 'haiku', effort: 'low' },
+).catch(e => ({ ok: false, archived: '', commit: `close agent failed: ${e.message}` }))
+const archivedTo = ((closed && closed.archived) || '').match(/^archived: (\S+)/)
+const moved = p => (archivedTo && p ? p.replace(`${plan.replace(/\/[^/]*$/, '')}/`, `${archivedTo[1]}/`) : p)
+if (!closed || !closed.ok) toReview.push({ step: 'Close', text: `batch not committed: ${(closed && closed.commit) || 'agent without result'}${archivedTo ? ` — plan archived to ${archivedTo[1]}` : ''}: commit the batch by hand` })
+log(`close: ${(closed && closed.archived) || '—'} · ${(closed && closed.commit) || '—'}`)
+
 // --- Report ----------------------------------------------------------------------------------------
 phase('Report')
 return {
@@ -129,15 +151,20 @@ return {
   reason: '—',
   // run-lot's `## Irreversible choices`, the draft's irreversible assumptions included: relay them first, verbatim.
   irreversible: lot.irreversible || [],
-  plan,
+  plan: moved(plan),
   delta,
-  report: lot.report || null,
+  report: moved(lot.report) || null,
+  commit: (closed && closed.commit) || null,
+  ...(closed && closed.archived ? { archived: closed.archived } : {}),
   audit: lot.audit || null,
   minors: lot.minors || [],
   hypotheses: lot.hypotheses || [],
+  // What was built, one line per cycle (behaviour, rule ids, production files): shown to the user before the diff.
+  built: lot.built || [],
   toReview,
   ...(knowledge.state === 'nothing' ? {} : { merge: knowledge }),
-  next: (lot.irreversible && lot.irreversible.length ? RELAY_FIRST : '') + (knowledge.state === 'written'
-    ? 'Batch committed by run-lot; the knowledge base update is in the tree: review `git diff` and commit it.'
-    : 'Batch committed by run-lot.'),
+  next: (lot.irreversible && lot.irreversible.length ? RELAY_FIRST : '') + (lot.built && lot.built.length ? 'Show `built` to the user, one bullet each, as what was built and why. ' : '')
+    + (closed && closed.ok
+      ? `Committed in one commit: the batch${knowledge.state === 'written' ? ', the knowledge base update' : ''}${archivedTo ? ` and the plan, archived to ${archivedTo[1]}` : ''}.`
+      : 'The batch is not committed: see `toReview`.'),
 }

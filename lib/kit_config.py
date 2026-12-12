@@ -20,6 +20,7 @@ CLI (hooks, shell scripts, and the skills through `cctoolkit root`):
     kit_config.py security-guidance        # security.guidance, the repo-relative security rules file (default .claude/claude-security-guidance.md; may not exist)
     kit_config.py parallel-batches         # run.parallelBatches, 1 to 2 (1 when unset or malformed)
     kit_config.py parallel-cycles          # run.parallelCycles, 1 to 3 (2 when unset, 1 when malformed)
+    kit_config.py archive-dir              # run.archive, where a delivered plan folder is archived; empty = kept in place
     kit_config.py scope-cache [<root>]     # writes the scope cache lib/scope-cache.sh reads, prints its path
     kit_config.py diff-comments <root>     # added comment lines under the source roots (diff on stdin)
     kit_config.py diff-interaction <root>  # added lines of the interaction suites (diff on stdin)
@@ -58,7 +59,7 @@ SUITE_REQUIRES = {"docker"}
 # second in a worktree of its own (`cctoolkit batch-worktree`), their long builds one at a time (`build-lock`).
 # Inside a batch, cycles whose files do not meet run side by side, `parallelCycles` at most: past 3 the
 # builds of one checkout queue behind each other (`build-lock`) and the gain is gone.
-RUN_DEFAULTS = {"parallelBatches": 1, "parallelCycles": 2}
+RUN_DEFAULTS = {"parallelBatches": 1, "parallelCycles": 2, "archive": "docs/archives"}
 # A plan's batch that another repository's batch consumes as a package (`F1(package)`, run-plan): the local feed the
 # producer packs into and the consumer restores from, and the build property the consumer's version is read from.
 PACKAGES_DEFAULTS = {"feed": "", "versionProperty": ""}
@@ -455,6 +456,14 @@ class Config:
         return min(max(n, 1), MAX_PARALLEL_CYCLES) if isinstance(n, int) and not isinstance(n, bool) else 1
 
     @property
+    def archive_dir(self):
+        """`run.archive`: repo-relative folder a delivered plan folder moves to; empty = kept in place."""
+        a = self.run.get("archive", RUN_DEFAULTS["archive"])
+        if not isinstance(a, str) or os.path.isabs(a) or ".." in a.replace("\\", "/").split("/"):
+            return RUN_DEFAULTS["archive"]  # outside the repo or malformed: the doctor's FAIL says so
+        return a.strip().strip("/")
+
+    @property
     def default_branches(self):
         """`git.defaultBranches`: branches a batch of the plan's other repository is never committed on."""
         b = self.git.get("defaultBranches", GIT_DEFAULT_BRANCHES)
@@ -677,7 +686,7 @@ def validate_run(raw):
     if raw is None:
         return []
     if not isinstance(raw, dict):
-        return [("FAIL", "run", "expects {\"parallelBatches\": <n>, \"parallelCycles\": <n>}")]
+        return [("FAIL", "run", "expects {\"parallelBatches\": <n>, \"parallelCycles\": <n>, \"archive\": \"<folder>\"}")]
     out = []
     n = raw.get("parallelBatches", 1)
     if not isinstance(n, int) or isinstance(n, bool) or n < 1:
@@ -689,6 +698,9 @@ def validate_run(raw):
         out.append(("FAIL", "run.parallelCycles", "expects a count, 1 for one cycle at a time"))
     elif n > MAX_PARALLEL_CYCLES:
         out.append(("WARN", "run.parallelCycles", f"{n} capped at {MAX_PARALLEL_CYCLES}: past it the builds of one checkout queue"))
+    a = raw.get("archive", RUN_DEFAULTS["archive"])
+    if not isinstance(a, str) or os.path.isabs(a) or ".." in a.replace("\\", "/").split("/"):
+        out.append(("FAIL", "run.archive", "expects a folder inside the repo, \"\" to keep delivered plans in todo/"))
     return out
 
 
@@ -864,6 +876,12 @@ def _cli(argv):
             print(load().parallel_cycles)
         except KitConfigError:
             print(1)
+        return 0
+    if cmd == "archive-dir":
+        try:
+            print(load().archive_dir)
+        except KitConfigError:
+            print(RUN_DEFAULTS["archive"])
         return 0
     if cmd == "scope-cache":
         try:
