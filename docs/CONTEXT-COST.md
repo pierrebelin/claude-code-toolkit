@@ -135,7 +135,9 @@ regression.
 - `/fork` reduces nothing — it copies the conversation into a background session. A throughput
   tool, not a cost tool.
 - Never let `/compact` fire: it injects ~60k tokens carried to the end ($3.60 on average over 18
-  sessions, $12.15 at worst). `/clear` with a ten-line brief costs less.
+  sessions, $12.15 at worst). `/clear` with a short brief costs less: `/cctoolkit:handoff` writes
+  it for a free session. `templates/settings.json` sets `CLAUDE_CODE_AUTO_COMPACT_WINDOW` to
+  400000 (900000 before 2.27.0): the automatic compact stays a last resort, far past the cap.
 - The cache expires after an hour of inactivity. Resuming a large session after a long pause for
   a small question pays the full rewrite of the prefix — measured at $90 over 30 days.
 - `/effort medium` for grep/read/refactor; `high` for complex architecture/debug.

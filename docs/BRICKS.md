@@ -54,6 +54,7 @@ wall time, `dev/turn-batching-check.py` for calls, turns and what followed a den
 | Costly delegation | a subagent inheriting the caller's model, a report of 200 lines re-injected | `explore-guard.sh` | not measured | — |
 | Chained batch pays the previous one | a second batch in the same session | `implement-tdd-guard.sh` | `hooks/README.md` | — |
 | Orchestrator at too high an effort | 100 to 180 slow turns | `implement-tdd-guard.sh` | `hooks/README.md` | — |
+| Compact replayed to the end of a free session | `/compact` fires, its ~60k summary is resent on every turn, the session's decisions and dead ends blurred in it | `handoff` skill, `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 400000 (`templates/settings.json`) | `docs/CONTEXT-COST.md` § Session hygiene; usage not measured | 2027-02-12 |
 | `cat` waiting on stdin | a Bash call hanging to its timeout | `lib/guard-cat-stdin.sh` | `lib/README.md` | — |
 | Slow suite run unfiltered | the integration suite in every cycle | `lib/guard-integration-filter.sh` | not measured | — |
 | Instruction files bloating unseen | rules loaded on every turn, nobody knows their weight | `context-log.sh` | `docs/CONTEXT-COST.md` § Instruction loads | — |
