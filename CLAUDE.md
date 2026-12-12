@@ -4,7 +4,7 @@
 
 A **Claude Code plugin**, `cctoolkit`, for a DDD/TDD clean-architecture repo — this checkout is both the plugin and its marketplace (`.claude-plugin/`). No application code: **nothing to build, nothing to test**. The work here is editing `.md`, `.sh` and JSON files.
 
-Workflow and installation: **[README.md](README.md)** — the pitch, short and written for a newcomer — and **[INSTALL.md](INSTALL.md)** — everything installation requires. Nothing about the kit's internals goes in either. What each brick does and how: the README of its folder (`skills/` — agents included —, `hooks/`, `lib/`, `scripts/`, `tools/`, `presets/` — `rules/` and `kit.config.json` included —, `templates/`, `evals/`, `mods/`, `examples/`). Do not duplicate those explanations here. `agents/` and `rules/` never get a README: the plugin loads every `agents/*.md` as an agent, `/cctoolkit:kit-init` copies every `rules/*.md` into the repo.
+Workflow and installation: **[README.md](README.md)** — the pitch, short and written for a newcomer — and **[INSTALL.md](INSTALL.md)** — everything installation requires. Nothing about the kit's internals goes in either. What each brick does and how: the README of its folder (`skills/` — agents included —, `workflows/`, `hooks/`, `lib/`, `scripts/`, `tools/`, `presets/` — `rules/` and `kit.config.json` included —, `templates/`, `evals/`, `mods/`, `examples/`). Do not duplicate those explanations here. `agents/` and `rules/` never get a README: the plugin loads every `agents/*.md` as an agent, `/cctoolkit:kit-init` copies every `rules/*.md` into the repo.
 
 | Folder | What |
 |--------|------|

@@ -2,6 +2,28 @@
 
 Wired in `hooks.json`, every command written `bash "${CLAUDE_PLUGIN_ROOT}/hooks/x.sh"`. The modules these hooks call live in [`lib/`](../lib/README.md).
 
+```mermaid
+flowchart LR
+  subgraph BASH["PreToolUse:Bash — bash-dispatch.sh, the first module that answers wins"]
+    direction TB
+    B1["guard-git · deny or ask"] --> B2["guard-cat-stdin · deny"] --> B3["guard-tdd-scope · tdd-cycle only:<br/>deny a write, add the agent id to tdd-scope red"]
+    B3 --> B4["guard-cat-bounds · deny"] --> B5["guard-diff-bounds · deny"] --> B6["guard-integration-filter · deny"]
+    B6 --> B7["guard-auditor · ddd-tdd-auditor only: deny"] --> B8["rewrite-piped-filter · rewrite"] --> B9["rewrite-rtk · rewrite"]
+    BX["grafted on the answer: batching-nudge (main chain), run-notes (agents) — never on a deny or an ask"]
+  end
+  AG["PreToolUse:Agent — explore-guard<br/>deny: no description, no model · rewrite: report contract appended"]
+  SK["PreToolUse:Skill + UserPromptSubmit — implement-tdd-guard<br/>deny: effort high or above, a second batch in the session"]
+  RD["PreToolUse:Read — read-bounds<br/>deny: unbounded past the bar, a knowledge-base rules, decisions or HISTORY file"]
+  EW["PreToolUse:Edit|Write — tdd-scope-guard<br/>write logged · a run-lot-pane note grafted"]
+  SO["PreToolUse:StructuredOutput — tdd-scope-guard<br/>deny: RED and GREEN checks on the tree · failing run rerun"]
+  ST["SubagentStart — tdd-scope-guard · snapshot"]
+  PE["PostToolUse:Edit|Write — handler-claude-md-check · reminder injected"]
+  SS["SessionStart — session-cleanup · doctor --quick · windows-env"]
+  IL["InstructionsLoaded — context-log · observes"]
+```
+
+Where they fire inside a batch: [`workflows/README.md`](../workflows/README.md).
+
 | Hook | Event | Role | Blocking |
 |------|-------|------|----------|
 | `bash-dispatch.sh` | `PreToolUse:Bash` | single entry point: parses the payload once, then runs `lib/guard-git.sh`, `lib/guard-cat-stdin.sh`, `lib/guard-tdd-scope.sh`, `lib/guard-cat-bounds.sh`, `lib/guard-diff-bounds.sh`, `lib/guard-integration-filter.sh`, `lib/guard-auditor.sh`, `lib/rewrite-piped-filter.sh` and `lib/rewrite-rtk.sh` in that order. Each `MODULES` entry carries its filter — a regex on the command or on `agent_type` — tested before the module is forked: a module whose filter fails costs nothing (a fork is ~20 ms on Windows). First module that answers wins, so a rewrite is never rewrapped by the RTK rewrite; the two output filters sit before the RTK rewrite because `rtk hook claude` has no rewrite of its own for `git grep`. `lib/batching-nudge.sh` runs outside that chain, on the main chain with a transcript only: it decides nothing, and its advice is grafted onto whatever the chain answers. In an agent, a note the user left for its batch in the `run-lot-pane` mod (`run/.pane.jsonl`) is grafted the same way, once, never onto a `deny` or an `ask` (it waits for the next call): `lib/run-notes.sh`, its cached state read without a fork, `lib/run_notes.py` only while the pane file holds a note | depends on the module |

@@ -59,10 +59,10 @@ flowchart LR
     K --> G["GREEN + REFACTOR<br/>writes the production code"]
     G -->|"green + cost stated<br/>or BLOCKED"| I
     I -.->|"next behaviour"| A
-    I ==>|"whole batch green"| V["audit<br/>ddd-tdd-auditor"]
+    I ==>|"whole batch green"| V["audit<br/>ddd-tdd-auditor + security pass"]
 ```
 
-The orchestrator writes neither tests nor code: it splits the work, checks the reports and settles the design. One agent per behaviour writes the failing test, passes a checkpoint read off the disk, then makes it pass; a test it changes after that checkpoint is recorded with its assertions and judged by the audit. Another agent audits.
+The orchestrator writes neither tests nor code: it splits the work, checks the reports and settles the design. One agent per behaviour writes the failing test, passes a checkpoint read off the disk, then makes it pass; a test it changes after that checkpoint is recorded with its assertions and judged by the audit. Other agents audit the batch and look for the security defects it brings. Every step, the audit's included, is drawn in [`workflows/README.md`](workflows/README.md).
 
 A batch that stops short: fix the cause and run `/cctoolkit:run-lot` on the same sheet again, it resumes from the cycles already done. `/cctoolkit:implement-tdd` launches the chain from a plan path, `/cctoolkit:verify-ddd-tdd` audits a batch on demand — `diff` audits any change on its diff alone.
 
@@ -81,7 +81,7 @@ flowchart LR
     K[("knowledge base")] -->|read by levels| S["/business-spec<br/>writes a delta"]
     S --> P["plan, build"]
     P -->|"plan delivered:<br/>delta merged by the run"| K
-    F["/fix-bug"] -->|"rule corrected:<br/>merged by run-fix"| K
+    F["/fix-bug, /run-change"] -->|"rule corrected or changed:<br/>merged by the run"| K
     H["code changed<br/>outside the kit"] -->|"/knowledge-sync"| K
 ```
 
@@ -127,6 +127,7 @@ If your team works differently, half of it will feel like noise. Full list: [`sk
 | A feature from spec to report | [`examples/`](examples/README.md) |
 | The knowledge base's format | [`knowledge-format.md`](skills/knowledge-sync/references/knowledge-format.md) |
 | Every skill and agent | [`skills/README.md`](skills/README.md) |
+| What each workflow runs, step by step | [`workflows/README.md`](workflows/README.md) |
 | Layouts and configuration | [`presets/README.md`](presets/README.md) |
 
 ## Licence

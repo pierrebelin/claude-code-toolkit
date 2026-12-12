@@ -27,7 +27,7 @@ A plugin cannot load rules: `/cctoolkit:kit-init` copies them with `{{PRODUCT}}`
 
 ## Test skills
 
-`presets/<preset>/skills/<name>/` holds the skills that write tests (xUnit, Verify, Testcontainers, Aspire for `clean-architecture`): bound to a layout and a test stack, they cannot ship in the plugin, which every repo shares. `/cctoolkit:kit-init` copies each folder into `.claude/skills/<name>/`, `{{PRODUCT}}` substituted; a local copy that differs is shown file by file and kept unless the user picks replace or merge. Once copied they are the repo's own, invoked without prefix (`rules/cctoolkit.md`): the sheets' `skill` field and `tdd-test-author` name them bare. Their examples use neutral names (`ApiApplicationFixture`, `DatabaseContainerPool`); the runner goes through `commands.test`.
+`presets/<preset>/skills/<name>/` holds the skills that write tests (xUnit, Verify, Testcontainers, Aspire for `clean-architecture`): bound to a layout and a test stack, they cannot ship in the plugin, which every repo shares. `/cctoolkit:kit-init` copies each folder into `.claude/skills/<name>/`, `{{PRODUCT}}` substituted; a local copy that differs is shown file by file and kept unless the user picks replace or merge. Once copied they are the repo's own, invoked without prefix (`rules/cctoolkit.md`): the sheets' `skill` field and `tdd-cycle` name them bare. Their examples use neutral names (`ApiApplicationFixture`, `DatabaseContainerPool`); the runner goes through `commands.test`.
 
 ## `kit.config.json`
 

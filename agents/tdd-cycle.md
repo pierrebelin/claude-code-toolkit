@@ -1,6 +1,6 @@
 ---
 name: tdd-cycle
-description: Writes the RED tests then the GREEN code of one TDD cycle in a single agent when the run-lot workflow runs a light batch; a checkpoint checked on the tree separates the two phases.
+description: Writes the RED tests then the GREEN code of one TDD cycle in a single agent for every cycle of a run-lot batch; a checkpoint checked on the tree separates the two phases.
 tools:
   - Skill
   - Read
