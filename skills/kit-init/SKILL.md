@@ -1,13 +1,13 @@
 ---
 name: kit-init
 disable-model-invocation: true
-description: "Run once per repo after enabling cctoolkit, or to reconfigure it: stack, preset, language, kit.config.json, rules, preset skills, settings, statusline, doctor."
+description: "Run once per repo after enabling cctoolkit, or to reconfigure it: stack, preset, language, kit.config.json, rules, preset skills, settings, doctor."
 argument-hint: "[optional preset name]"
 ---
 
 # Set up cctoolkit in this repo
 
-A plugin ships skills, agents and hooks — never rules, settings or config, nor a skill bound to one layout. This skill writes the repo's side: `.claude/kit.config.json`, `.claude/rules/`, the preset's `.claude/skills/`, the merged `.claude/settings.json`, `.claude/statusline-command.sh`, `.claude/.gitignore`, `.claude/.gitattributes`, and on request `.caveman.json`. Nothing else.
+A plugin ships skills, agents and hooks — never rules, settings or config, nor a skill bound to one layout. This skill writes the repo's side: `.claude/kit.config.json`, `.claude/rules/`, the preset's `.claude/skills/`, the merged `.claude/settings.json`, `.claude/.gitignore`, `.claude/.gitattributes`, and on request `.caveman.json`. Nothing else.
 
 $ARGUMENTS
 
@@ -17,7 +17,7 @@ Run from the repo root, after `/clear`. Kit files: `$(cctoolkit root)` — read 
 
 ## 1. Detect
 
-One message: `cctoolkit detect-stack` and `cctoolkit doctor`. `detect-stack` prints JSON: `stacks` (manifest evidence, `testFramework`, `product` guess), `presets` ranked by `useCaseFolders` (use-case folders each preset's markers recognise in the real tree, with `sample`), `fits` (false = no preset recognises one), `layers` (top code folders), `existing` (config, rules, settings, statusline).
+One message: `cctoolkit detect-stack` and `cctoolkit doctor`. `detect-stack` prints JSON: `stacks` (manifest evidence, `testFramework`, `product` guess), `presets` ranked by `useCaseFolders` (use-case folders each preset's markers recognise in the real tree, with `sample`), `fits` (false = no preset recognises one), `layers` (top code folders), `existing` (config, rules, settings, and `statusline`: a `.claude/statusline-command.sh` left by a kit before 2.30.0).
 
 No stack detected → stop: the kit needs code to anchor on; say which manifests were looked for.
 
@@ -69,12 +69,12 @@ The test-authoring skills (`tests-*`) follow the layout and the test stack, so t
 
 A target folder that exists → compare file by file after substitution (`diff -ru <substituted copy> .claude/skills/<name>`); identical → kept, nothing asked. Different → the per-file question of **Never overwrite**, in the same call as the rules': the three lines show the differing lines' count and the first hunk; merge = bring the kit's hunks the user picks into the local file, never the reverse. A local file the preset lacks stays.
 
-## 5. Settings, statusline, ignore
+## 5. Settings, ignore
 
 Source: `$(cctoolkit root)/templates/`. Edit with the Edit tool, never a script: the auto-mode classifier refuses scripts on settings files.
 
-- `.claude/settings.json` — merge `templates/settings.json`: `permissions.allow` / `deny` as a union (drop `Bash(dotnet *)` off a .NET repo), `env` keys absent only, `statusLine` only when none is set. Never write `enabledPlugins` or `extraKnownMarketplaces` yourself — the classifier refuses an agent enabling plugins. Plugin enabled at user scope only (doctor `plugin enabled` line names `~/.claude/settings.json`) → tell the user to run `! claude plugin marketplace add pierrebelin/claude-code-toolkit --scope project` then `! claude plugin install cctoolkit@cctoolkit --scope project`, so clones and worktrees get it. Enabled at local scope → no such advice while the marketplace is a local path (it would commit an `enabledPlugins` key teammates cannot resolve): worktrees get it through `cctoolkit install-git-hooks`, project scope comes with a GitHub marketplace (`INSTALL.md`).
-- `.claude/statusline-command.sh` — copy of `templates/statusline-command.sh` when absent.
+- `.claude/settings.json` — merge `templates/settings.json`: `permissions.allow` / `deny` as a union (`Bash(dotnet *)` and the `obj` / `bin` denials on a .NET repo only; another stack gets its build tool — `Bash(cargo *)`, `Bash(npm *)`, `Bash(mvn *)`, `Bash(./gradlew *)` — and its build output denied — `Read(./target/**)`, `Read(./node_modules/**)`), `env` keys absent only. `Edit` is never granted bare: one `Edit(<dir>/**)` per folder that exists among `layout.sources.roots`, `layout.tests.roots`, `knowledge.root` (even absent: `/cctoolkit:knowledge-sync` creates it), `todo` and `run.archive` when set, plus the stack manifest at the root (`Edit(Cargo.toml)`, `Edit(package.json)`…). The settings file is committed and binds every clone: a bare `Edit`, `Bash(xargs *)` or `Bash(python3 *)` would let any file — `.claude/` included — change, or any command run, without a prompt. Never write `enabledPlugins` or `extraKnownMarketplaces` yourself — the classifier refuses an agent enabling plugins. Plugin enabled at user scope only (doctor `plugin enabled` line names `~/.claude/settings.json`) → tell the user to run `! claude plugin marketplace add pierrebelin/claude-code-toolkit --scope project` then `! claude plugin install cctoolkit@cctoolkit --scope project`, so clones and worktrees get it. Enabled at local scope → no such advice while the marketplace is a local path (it would commit an `enabledPlugins` key teammates cannot resolve): worktrees get it through `cctoolkit install-git-hooks`, project scope comes with a GitHub marketplace (`INSTALL.md`).
+- No statusline: the `context-band` mod draws the kit's line (`mods/README.md`). `existing.statusline` true → the script and the `statusLine` key it is wired by are kept, never removed; the report says `context-band` replaces them and that removing both is the user's call.
 - `.claude/.gitignore` — append the lines of `templates/claude.gitignore` it lacks.
 - `.claude/.gitattributes` — append the lines of `templates/claude.gitattributes` it lacks.
 - `templates/settings.local.json` — startup trim, opt-in: mention it in the summary, never apply it (`templates/README.md` § Startup trim).
@@ -91,7 +91,7 @@ Then `cctoolkit doctor`. Then one summary:
 | `.claude/kit.config.json` | written / kept / merged — keys set |
 | `.claude/rules/…` | copied / drafted / kept, one row each |
 | `.claude/skills/tests-*` | copied / kept / replaced / merged, one row each |
-| `.claude/settings.json`, statusline, `.gitignore`, `.gitattributes` | merged / created / kept |
+| `.claude/settings.json`, `.gitignore`, `.gitattributes` | merged / created / kept |
 | `.caveman.json` | written with its mode / not asked (caveman unused) / declined |
 
-Then each doctor `FAIL` / `WARN` line verbatim with its fix, drafted rules listed as "to review", and the next step: no knowledge base yet (no `knowledge.root` folder) → `/cctoolkit:knowledge-sync` first, which builds it from the rule sheets, the code and the tests, then `/cctoolkit:business-spec <feature>`. Last line, opt-in: `cctoolkit install-git-hooks --pre-commit` reminds at each commit that the base may lag behind the staged handlers — never blocking. `!` lines left to the user (§6 refusals) → the next step comes after them: `cctoolkit doctor` again. Nothing committed.
+Then each doctor `FAIL` / `WARN` line verbatim with its fix, drafted rules listed as "to review", and the next step: no knowledge base yet (no `knowledge.root` folder) → `/cctoolkit:knowledge-sync` first, which builds it from the rule sheets, the code and the tests, then `/cctoolkit:business-spec <feature>`. Opt-in, the kit's line under the prompt: `! claude plugin install context-band@cctoolkit --scope project`, then a restart. Last line, opt-in: `cctoolkit install-git-hooks --pre-commit` reminds at each commit that the base may lag behind the staged handlers — never blocking. `!` lines left to the user (§6 refusals) → the next step comes after them: `cctoolkit doctor` again. Nothing committed.

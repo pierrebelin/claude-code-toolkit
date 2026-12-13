@@ -4,13 +4,14 @@ What a plugin cannot set itself. `/cctoolkit:kit-init` merges these into the rep
 
 | File | Role |
 |------|------|
-| `settings.json` | permissions, env, statusline — merged into the repo's. Its `extraKnownMarketplaces` and `enabledPlugins` show what the project-scope install writes and are never merged: `claude plugin marketplace add … --scope project` and `claude plugin install … --scope project` write them (`INSTALL.md`) |
-| `statusline-command.sh` | one line: git branch, model, effort, caveman badge |
+| `settings.json` | permissions, env — merged into the repo's. Its `extraKnownMarketplaces` and `enabledPlugins` show what the project-scope install writes and are never merged: `claude plugin marketplace add … --scope project` and `claude plugin install … --scope project` write them (`INSTALL.md`) |
 | `claude.gitignore` | the runtime files the hooks write inside `.claude/`, and `.claude/worktrees/` (batch worktrees, `cctoolkit batch-worktree`) |
-| `claude.gitattributes` | LF for the `.claude/` shell scripts, whatever `core.autocrlf` says: a CRLF checkout on Windows breaks the statusline |
+| `claude.gitattributes` | LF for any shell script under `.claude/`, whatever `core.autocrlf` says: a CRLF checkout on Windows breaks it on its first line |
 | `settings.local.json` | startup trim, opt-in — see below |
 
-`settings.json` is a shareable template: no one-off session grant, no machine path. Its `allow` list covers the strict minimum (`Edit`, `WebSearch`, `cctoolkit`, `dotnet`, `rtk`, `gh pr`, `xargs`, `python3`, `git check-ignore`). Broad grants — `Bash(rm *)`, `Bash(cd *)` — are deliberately excluded. Tools specific to a repo go into that repo's `permissions.allow`.
+`settings.json` is a shareable template: no one-off session grant, no machine path. Its `allow` list covers the strict minimum (`WebSearch`, `cctoolkit`, `dotnet`, `rtk`, `gh pr`, `git check-ignore`). Broad grants are deliberately excluded: `Bash(rm *)`, `Bash(cd *)`, and any grant that runs an arbitrary command or edits any file — `Bash(xargs *)`, `Bash(python3 *)`, a bare `Edit` — since the file is committed and binds every clone. `/cctoolkit:kit-init` adds `Edit` scoped to the repo's code, tests, knowledge base and plans (`skills/kit-init/SKILL.md` § 5); `.claude/` stays behind a prompt. Tools specific to a repo go into that repo's `permissions.allow`.
+
+No statusline: a plugin cannot set `statusLine`, and the `context-band` mod (`mods/README.md`) draws the kit's line under the prompt.
 
 ## Startup trim
 

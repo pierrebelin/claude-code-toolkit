@@ -9,7 +9,7 @@ case "${BASH_SOURCE[0]}" in *\\*) exec "$BASH" "${BASH_SOURCE[0]//\\//}" "$@" ;;
 
 sid=$(cat 2>/dev/null | jq -r '.session_id // "unknown"' 2>/dev/null || echo unknown)
 
-# Every family a hook or the statusline writes under claude-<prefix>-<session>.
+# Every family a hook writes under claude-<prefix>-<session>.
 # tools/doctor reads this line: its /tmp check counts these families only.
 PREFIXES="readbounds-seen catbounds-seen diffbounds-seen knowledge-seen batching-nudge batching-tick runnotes"
 KEEP="batching-nudge"

@@ -3,7 +3,7 @@
 #
 #   MISSING  in the kit, not installed            ADDED   installed, not in the kit
 #   DRIFT    both, contents differ (+added −removed lines, repo side)
-#   MERGED   settings.json / .gitignore / statusline-command.sh differ from templates/
+#   MERGED   settings.json / .gitignore differ from templates/
 #   ANONYMISATION  the repo's product or vocabulary in a DRIFT/ADDED line (repo side)
 #
 # `{{PRODUCT}}` is replaced by the repo's `product` before comparing. Not compared:
@@ -46,8 +46,7 @@ CORE = ["agents", "hooks", "lib", "presets", "skills", "tools", "docs", "evals/r
 # Optional bricks: compared only when the repo installed them.
 OPTIONAL = ["mods"]
 # kit template -> repo file under .claude/
-MERGED = [("templates/settings.json", "settings.json"), ("templates/claude.gitignore", ".gitignore"),
-          ("templates/statusline-command.sh", "statusline-command.sh")]
+MERGED = [("templates/settings.json", "settings.json"), ("templates/claude.gitignore", ".gitignore")]
 IGNORE_DIRS = {"__pycache__", ".fixtures", "node_modules"}
 IGNORE_FILES = {"context-log.tsv", "context-log.raw.json", "settings.local.json", "learn-state.json",
                 "learn-state.json.tmp", ".DS_Store"}

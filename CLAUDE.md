@@ -14,7 +14,7 @@ Workflow and installation: **[README.md](README.md)** — the pitch, short and w
 | `scripts/`, `bin/` | repo-wide scanners and one-shots, run as `cctoolkit <name>` |
 | `tools/` | `doctor` |
 | `presets/`, `rules/` | layouts, `kit.config.json`, layer and universal rules, the preset's test skills |
-| `templates/` | settings, statusline, `.gitignore` merged into the repo |
+| `templates/` | settings, `.gitignore`, `.gitattributes` merged into the repo |
 | `evals/` | recorded hook cases |
 | `workflows/` | `run-lot` (one batch), `run-plan` (whole plan), `run-change` (a business change that fits one batch: sized, then its spec, plan and sheet drafted by one agent; or the one-batch plan `/fix-bug` wrote, no draft — then `run-lot` on its batch and `run-merge`), `run-merge` (the knowledge-base merge of a delivered spec, nested in `run-plan` and `run-change`), `run-sync` (the knowledge base aligned with the code, launched by `/knowledge-sync`) and `run-audit` (the quality report), as Workflow scripts |
 | `mods/` | optional in-terminal panes, each its own plugin in the marketplace |
@@ -47,7 +47,7 @@ A skill's template blocks (spec structure, plan structure, handler sheet) are pr
 | procedure (TDD cycle, audit steps) | the relevant `SKILL.md` |
 | how to write tests of one level (bound to a layout and a test stack) | `presets/<preset>/skills/tests-*/` — copied into the repo by `/cctoolkit:kit-init`, never under `skills/` |
 | wiring (event, matcher, hook order) | `hooks/hooks.json` — commands written `bash "${CLAUDE_PLUGIN_ROOT}/hooks/x.sh"` |
-| what the repo's own settings carry (permissions, env, statusline, plugin enablement) | `templates/` — merged into the repo by `/cctoolkit:kit-init`, never read from here |
+| what the repo's own settings carry (permissions, env, plugin enablement) | `templates/` — merged into the repo by `/cctoolkit:kit-init`, never read from here |
 | a script or tool the skills call | `scripts/` or `tools/`, reached through `bin/cctoolkit <name>` — never a path in a skill, an agent or a reference |
 | description of the kit's behaviour | `README.md` for the workflow, `INSTALL.md` for installation and update, the folder's `README.md` for a brick |
 | measurement, protocol or procedure too long for `CLAUDE.md` | `docs/CONTEXT-COST.md` — opened on demand, so the standing rule stays in `CLAUDE.md` and only points here |

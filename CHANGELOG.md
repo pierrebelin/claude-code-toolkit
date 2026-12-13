@@ -4,6 +4,11 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.30.0 — 2026-12-13
+
+- `cctoolkit` `/cctoolkit:kit-init`: no longer installs a statusline. `templates/statusline-command.sh` and the `statusLine` key of `templates/settings.json` are gone; the `context-band` mod draws the kit's line under the prompt, and the report proposes `claude plugin install context-band@cctoolkit --scope project`. A statusline installed by an earlier version is kept: remove `.claude/statusline-command.sh` and the `statusLine` key of `.claude/settings.json` yourself. The removed script also showed `[CAVEMAN:OFF]` when caveman was off, and blanked every field with a jq older than 1.7 on Git Bash.
+- `cctoolkit` `/cctoolkit:kit-init`: the committed `.claude/settings.json` no longer grants `Bash(xargs *)`, `Bash(python3 *)` nor a bare `Edit`. Each let any command run, or any file change — `.claude/settings.json` included —, without a prompt, for every clone. `Edit` is granted per folder: the layout's source and test roots, the knowledge base, `todo/`, `run.archive`, and the stack manifest; the stack's build tool replaces `Bash(dotnet *)` off .NET. The `python3 -c` and `xargs` calls of `/cctoolkit:quality-report` on .NET now ask. Already installed: remove these three grants from `.claude/settings.json` by hand.
+
 ## 2.29.0 — 2026-12-12
 
 - `cctoolkit` `/cctoolkit:fix-bug`: the diagnosis now names the fix's approach. When the fix could sit elsewhere (a check between endpoint, handler and domain, a dependency between two contexts, data stored rather than read from its owner, a new domain type), its one stop asks where it goes, before any code. The answer reaches each cycle it touches as a `user decision`, and the fix spec records it on an `Approach:` line.

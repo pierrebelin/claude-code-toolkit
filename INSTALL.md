@@ -4,7 +4,7 @@
 
 - Claude Code with plugin support
 - `jq` and Python 3.10+ (`python3`) — a `python3` older than 3.10 (macOS `/usr/bin/python3`): export `CCTOOLKIT_PYTHON` with the path of a 3.10+ interpreter, the kit uses it in place of `python3`
-- on Windows: Git for Windows — Claude Code runs the hooks and the statusline in its Git Bash — see [Windows](#windows)
+- on Windows: Git for Windows — Claude Code runs the hooks in its Git Bash — see [Windows](#windows)
 - the `Workflow` tool (`disableWorkflows` absent or `false`): `/cctoolkit:run-lot`, `/cctoolkit:run-plan`, `/cctoolkit:run-change` and the kit's other runs are Workflow scripts, there is no manual implementation path
 
 ## 1. Install the plugin
@@ -36,7 +36,7 @@ This step is the one that matters. The plugin brings skills, agents and hooks, b
 | Config | writes `.claude/kit.config.json` — only what differs from the preset — and validates it |
 | Rules | copies the universal rules and the preset's layer rules into `.claude/rules/`, `{{PRODUCT}}` substituted, dead `paths:` globs rewritten from your layout. **No preset fits?** It drafts one rule per layer from your most-changed files, each convention cited `file:line`, marked "review before trusting" |
 | Skills | copies the preset's test skills (`tests-*`) into `.claude/skills/`, `{{PRODUCT}}` substituted; a local copy that differs is shown and kept unless you choose otherwise |
-| Settings | merges permissions and env into `.claude/settings.json`, installs the statusline, completes `.claude/.gitignore` |
+| Settings | merges permissions and env into `.claude/settings.json` — `Edit` scoped to your code, tests, knowledge base and plans —, completes `.claude/.gitignore` |
 | Report | applies the doctor's mechanical fixes, re-runs `cctoolkit doctor`, prints one summary table and the next step — `/cctoolkit:knowledge-sync` first when the repo has no knowledge base yet |
 
 It **never overwrites** a file that differs: it shows the difference and asks keep / replace / merge. It **never commits**. Re-run it whenever you want to change the preset or the language, or pull a rule changed by a release. Configuration keys: [`presets/README.md`](presets/README.md).
@@ -57,11 +57,11 @@ It **never overwrites** a file that differs: it shows the difference and asks ke
 | `perl` | `evals/run.sh` timer; `cctoolkit doctor` reports it `FAIL` | no latency budget in the evals |
 | `rtk` | output compression of Bash commands | drop the `rtk ` prefix from `kit.config.json` `commands` |
 | `ast-grep` | `cctoolkit access-cost`: the COST axis read off the syntax tree (`brew install ast-grep`, or `npm install -g @ast-grep/cli`) | `cctoolkit access-cost` exits 3, the cost is stated by hand; `cctoolkit doctor` reports it `WARN` |
-| `caveman` plugin | terse output, per repo through `.caveman.json` when `/cctoolkit:kit-init` writes one; statusline badge | no effect |
+| `caveman` plugin | terse output, per repo through `.caveman.json` when `/cctoolkit:kit-init` writes one | no effect |
 
 ## Windows
 
-Native Windows works through Git Bash, which Claude Code uses for hooks, the statusline and the Bash tool once Git for Windows is installed. Without Git Bash, Claude Code falls back to PowerShell and no hook runs.
+Native Windows works through Git Bash, which Claude Code uses for hooks and the Bash tool once Git for Windows is installed. Without Git Bash, Claude Code falls back to PowerShell and no hook runs.
 
 - **Python**: the python.org installer (`python`, `py`) or the Store one. The kit takes the first of `python3`, `python`, `py` that really runs Python 3.10+, so the Store's `python3` stub, which only prints an install hint, is skipped.
 - **jq**: `winget install jqlang.jq`, or Scoop or Chocolatey. The kit passes `-b` to it, because a native jq otherwise writes CRLF.
@@ -77,8 +77,7 @@ After `/cctoolkit:kit-init` and a restart, in a session at the repo root:
 
 1. `cctoolkit doctor` → no `FAIL` line, `ok   binary python3` and `ok   binary jq` among the first.
 2. `type python3 jq` through the Bash tool → `python3 is a function`, `jq is a function`: the `SessionStart` hook handed `lib/platform.sh` to the Bash tool. A path instead → that hook did not run.
-3. The statusline shows under the prompt.
-4. No `hook error` line at session start or on the first edit. If one shows up, `claude --debug` names the hook and its error.
+3. No `hook error` line at session start or on the first edit. If one shows up, `claude --debug` names the hook and its error.
 
 Step 2 or 4 failing: the hooks do not run. Report it with the output of `cctoolkit doctor` and `claude --debug` before going further: without the hooks, the guards and the TDD scope are not enforced.
 
