@@ -159,6 +159,14 @@
     "stderr": "already exists",
     "exit": 1
    }
+  },
+  {
+   "name": "knowledge-scan, Rust crate: a snake_case context folder is the context, its name kept, its handlers under the declared prefix",
+   "cmd": "K={{KIT}}/scripts; B={{FIX}}/ks-rust-{{SID}}; rm -rf $B; mkdir -p $B/.claude && cd $B && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false\nmkdir -p src/application/catalog/archive_product src/application/catalog/get_product\nprintf 'pub struct ArchiveProduct;\\nimpl ArchiveProduct {\\n    pub fn execute(&self) {}\\n}\\n' > src/application/catalog/archive_product/archive_product.rs\nprintf '# archive_product\\n\\n## Business rules <!-- kit:rules -->\\n\\n| ID | Rule | Outcome |\\n|----|------|---------|\\n| RM-01 | Only a published product can be archived | `NotPublished` |\\n' > src/application/catalog/archive_product/CLAUDE.md\nprintf 'pub fn handle() {}\\n' > src/application/catalog/get_product/get_product.rs\nprintf '{\"preset\": \"hexagonal\", \"testTag\": {\"framework\": \"rust\"}, \"knowledge\": {\"contexts\": {\"catalog\": \"CAT\"}}}' > .claude/kit.config.json\ngit add -A && git commit -qm \"feat(catalog): archive a product\"\nexport CLAUDE_PROJECT_DIR=$B\npython3 {{KIT}}/lib/kit_config.py validate $B | grep -c '^FAIL'; python3 $K/knowledge-scan.py | sed 1d\n",
+   "expect": {
+    "stdout": "0\n\ncatalog — CAT — bootstrap\n  handlers 2 (commands 0, queries 0), rule sheets 1 (1 rules), without sheet 1",
+    "exit": 0
+   }
   }
  ]
 }

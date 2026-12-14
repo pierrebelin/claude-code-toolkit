@@ -67,7 +67,11 @@ PACKAGES_DEFAULTS = {"feed": "", "versionProperty": ""}
 GIT_DEFAULT_BRANCHES = ["main", "master", "develop"]
 MAX_PARALLEL_BATCHES = 2
 MAX_PARALLEL_CYCLES = 3
-CONTEXT_RE = re.compile(r"[A-Z][A-Za-z0-9]*")
+# A context of `knowledge.contexts` is a folder name, kept as is: the stack's folder convention, read from
+# `testTag.framework` (the config's one stack carrier). One form per stack, not both: a key in the other
+# casing matches no folder, and the scan would then find nothing without a word.
+CONTEXT_NAMES = {"rust": (re.compile(r"[a-z][a-z0-9_]*"), "snake_case (catalog)")}
+CONTEXT_DEFAULT = (re.compile(r"[A-Z][A-Za-z0-9]*"), "PascalCase (Catalog)")
 
 
 class KitConfigError(Exception):
@@ -752,9 +756,11 @@ def validate_knowledge(c, raw):
     contexts = c.contexts
     if not isinstance(contexts, dict):
         return out + [("FAIL", "knowledge.contexts", "expects {\"<Context>\": \"<PREFIX>\"}")]
+    framework = c.test_tag.get("framework") if isinstance(c.test_tag, dict) else None
+    name_re, name_form = CONTEXT_NAMES.get(framework, CONTEXT_DEFAULT)
     for name, prefix in contexts.items():
-        if not CONTEXT_RE.fullmatch(name):
-            out.append(("FAIL", "knowledge.contexts", f"context '{name}': a folder name, PascalCase (Catalog)"))
+        if not name_re.fullmatch(name):
+            out.append(("FAIL", "knowledge.contexts", f"context '{name}': a folder name, {name_form}"))
         if not isinstance(prefix, str) or not PREFIX_RE.fullmatch(prefix) or prefix == "ADR":
             out.append(("FAIL", "knowledge.contexts", f"{name}: prefix {prefix!r} — 2 to 6 capitals or digits, not ADR"))
     taken = [p for p in contexts.values() if isinstance(p, str)]

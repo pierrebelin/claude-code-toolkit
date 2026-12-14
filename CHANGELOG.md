@@ -4,6 +4,10 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.30.1 — 2026-12-14
+
+- `cctoolkit` `knowledge.contexts`: a Rust crate can now name its contexts. A context is a folder name, kept as is, and `cctoolkit config validate` now checks it against the stack's folder convention, read from `testTag.framework`. It expects snake_case under `rust` (`{"catalog": "CAT"}` for `src/application/catalog/`) and PascalCase otherwise, as before. Until now only PascalCase passed, so a Rust repo was stuck: `catalog` failed validation, which stops `/cctoolkit:knowledge-sync`, and `Catalog` passed but matched no folder, so the scan found no handler. The FAIL line now gives the example in the stack's form.
+
 ## 2.30.0 — 2026-12-13
 
 - `cctoolkit` `/cctoolkit:kit-init`: no longer installs a statusline. `templates/statusline-command.sh` and the `statusLine` key of `templates/settings.json` are gone; the `context-band` mod draws the kit's line under the prompt, and the report proposes `claude plugin install context-band@cctoolkit --scope project`. A statusline installed by an earlier version is kept: remove `.claude/statusline-command.sh` and the `statusLine` key of `.claude/settings.json` yourself. The removed script also showed `[CAVEMAN:OFF]` when caveman was off, and blanked every field with a jq older than 1.7 on Git Bash.

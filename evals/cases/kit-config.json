@@ -374,6 +374,14 @@
         "exit": 0,
         "stdout": "rtk dotnet pack Shop.sln -c Release -o \"FEED\" -p:Version=1.4.1-kit.1.1|cctoolkit batch-package nuget --property AcmeSharedVersion --version 1.4.1-kit.1.1 --feed \"other\" && rtk dotnet restore Shop.sln|FEED|0|FAIL packages,FAIL commands.pack,WARN packages.versionProperty,FAIL git.defaultBranches,|WARN packages.feed,WARN packages.versionProperty,|0"
       }
+    },
+    {
+      "name": "validate: a context name follows the stack's folder convention — snake_case under testTag.framework rust, PascalCase otherwise",
+      "cmd": "R={{FIX}}/kcx-{{SID}}; rm -rf $R; mkdir -p $R/.claude\nfor f in rust xunit; do for n in catalog Catalog Catalog-Bad 1catalog ''; do\nprintf '{\"testTag\": {\"framework\": \"%s\"}, \"knowledge\": {\"contexts\": {\"%s\": \"CAT\"}}}' \"$f\" \"$n\" > $R/.claude/kit.config.json\nprintf '%s [%s]: ' \"$f\" \"$n\"; python3 {{KIT}}/lib/kit_config.py validate $R | grep -c '^FAIL'\ndone; done; python3 {{KIT}}/lib/kit_config.py validate $R | grep 'context '\nprintf '%s' '{\"testTag\": {\"framework\": \"rust\"}, \"knowledge\": {\"contexts\": {\"Catalog\": \"CAT\"}}}' > $R/.claude/kit.config.json\npython3 {{KIT}}/lib/kit_config.py validate $R | grep 'context '\n",
+      "expect": {
+        "stdout": "rust [catalog]: 0\nrust [Catalog]: 1\nrust [Catalog-Bad]: 1\nrust [1catalog]: 1\nrust []: 1\nxunit [catalog]: 1\nxunit [Catalog]: 0\nxunit [Catalog-Bad]: 1\nxunit [1catalog]: 1\nxunit []: 1\nFAIL\tknowledge.contexts\tcontext '': a folder name, PascalCase (Catalog)\nFAIL\tknowledge.contexts\tcontext 'Catalog': a folder name, snake_case (catalog)",
+        "exit": 0
+      }
     }
   ]
 }
