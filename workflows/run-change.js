@@ -126,7 +126,8 @@ log(`knowledge base: ${knowledge.state}${knowledge.next ? ` — ${knowledge.next
 if (!['written', 'nothing'].includes(knowledge.state)) toReview.push({ step: 'Doc', text: `knowledge base not written: ${knowledge.lines.join(' ; ')} — ${knowledge.next}` })
 
 // --- Close: the plan folder archived (`run.archive`), then one commit of the batch files — the knowledge-base
-// update and the archive among them, the run folder left out —, then what is left of the folder removed.
+// update and the archive among them, the run folder left out —, then the rest of the folder removed, its run
+// folder (reports, work file, patches) included: never archived.
 phase('Close')
 const work = `${plan.replace(/\/[^/]*$/, '')}/run/.work.jsonl`
 const sheetName = sheet.replace(/^.*\//, '')
@@ -153,7 +154,7 @@ return {
   irreversible: lot.irreversible || [],
   plan: moved(plan),
   delta,
-  report: moved(lot.report) || null,
+  report: archivedTo && closed && closed.ok ? null : lot.report || null, // closed: the run folder is gone with its report
   commit: (closed && closed.commit) || null,
   ...(closed && closed.archived ? { archived: closed.archived } : {}),
   audit: lot.audit || null,

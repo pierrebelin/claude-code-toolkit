@@ -798,7 +798,8 @@ const rep = await agent(
 )
 
 // --- Close: a plan delivered whole leaves todo/ — its folder archived under `run.archive`, then one commit of the
-// archive and of the knowledge-base update the merge wrote, then what is left of the folder removed (the
+// archive and of the knowledge-base update the merge wrote, then the rest of the folder removed, run reports
+// included: never archived (the
 // batches were committed at their gate). Archive off: the knowledge-base update alone is committed.
 let closed = null
 if (!reason && !scope && ran.some(r => r.status === DONE)) {
@@ -816,7 +817,6 @@ if (!reason && !scope && ran.some(r => r.status === DONE)) {
 }
 const archivedTo = ((closed && closed.archived) || '').match(/^archived: (\S+)/)
 const planDir = slashed(pre.plan).replace(/\/[^/]*$/, '')
-const movedReport = p => (p && archivedTo ? slashed(p).replace(/^.*?(?=run\/)/, `${archivedTo[1]}/`) : p)
 
 const RESTART = `A blocked batch never ends the plan: its partial work is kept under \`refs/cctoolkit/aside/<plan folder>/FX\` (and \`run/<stamp>-aside-FX.patch\` to read), the tree goes back to the last batch commit (files the user modified before the batch left as they are), its saved cycles stay and the plan goes on with every batch that does not depend on it; \`${BLOCKED}\` here means batches were set aside (listed in \`setAside\` with their dependents) or the run met a technical stop (\`reason\`). The arbiter settles what it can, a question waits 10 min then takes its recommendation, so a batch is set aside for a technical stop, a production Blocking the audit fixes did not lift, a \`STOP\` answer, a question without answer nor recommendation, a step still stopped after its last attempt, or a gate still red after its repair. From the second batch set aside, an arbiter compares the reasons: a cause shared with an earlier one stops the plan, named under \`## Plan stopped — common cause\` of the run report with what to fix in the spec or the plan first. Fix the cause: write the decision into \`decisions\` of the cycles it touches in the \`## Cycles\` block of the batch sheet (and as \`Hn\` marked \`${USER}\`), or answer in the run-lot-pane mod, then launch a new run-plan: batches ✅ DONE are skipped, a batch set aside gets its work back and resumes from its saved cycles (a file that no longer merges: it starts over, listed to validate). Never \`resumeFromRunId\`: replay re-runs finished work.`
 
@@ -824,7 +824,8 @@ return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
   irreversible,
-  report: rep ? movedReport(rep.path) : null,
+  // Archived, the run folder is gone with its report: the result carries what it said.
+  report: rep && !archivedTo ? rep.path : null,
   ...(closed ? { close: { ok: !!closed.ok, archived: closed.archived, commit: closed.commit, ...(closed.ok ? {} : { next: `the plan's archive or the knowledge-base update is not committed (${closed.commit || 'no output'}): \`cctoolkit plan-archive ${planDir}/<CODE>-PLAN.md --commit --knowledge\` once the cause is fixed` }) } } : {}),
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
   batches: ran.map(r => ({ batch: r.batch, status: r.status, hypotheses: r.hypotheses.length, minors: r.minors.length, ...(r.with ? { with: r.with } : {}) })),

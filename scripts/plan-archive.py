@@ -2,15 +2,17 @@
 """A delivered plan folder moved out of `todo/`, so the repo keeps its trace and `todo/` only what is in flight.
 
     cctoolkit plan-archive <todo/<code>/<CODE>-PLAN.md>
-        moves every `.md` of the plan folder, its run reports included, to `<run.archive>/<code>/`, same
-        relative paths, and prints `archived: <dir> (<n> file(s))`. The first archive writes `<run.archive>/.ignore`
-        (`*`): Grep and Glob, ripgrep underneath, never return an archived plan into an agent's context. The rest of the folder (the run's work
-        file, patches, temporary files) stays until --purge: a batch commit still reads the work file.
+        moves every `.md` of the plan folder (spec, plans, sheets) to `<run.archive>/<code>/`, same relative
+        paths, and prints `archived: <dir> (<n> file(s))`. The run folder `run/` is never archived: its reports,
+        work file and patches only served the run. The first archive writes `<run.archive>/.ignore` (`*`): Grep
+        and Glob, ripgrep underneath, never return an archived plan into an agent's context. The rest of the
+        folder (`run/`, temporary files) stays until --purge: a batch commit still reads the work file.
         `run.archive` empty: prints `archive off: <folder> kept`, nothing moves.
     cctoolkit plan-archive <plan> --where
         prints the folder the plan's files live in once archived (the plan folder itself when the archive is off).
     cctoolkit plan-archive <plan> --purge
-        removes what is left of the plan folder once its `.md` are archived; prints `purged: <folder>`.
+        removes what is left of the plan folder, its run folder included, once its `.md` are archived;
+        prints `purged: <folder>`.
     cctoolkit plan-archive <plan> --commit [--knowledge]
         archives, then commits in one commit the archive, the plan folder's tracked files now gone and,
         with --knowledge, every file changed under `knowledge.root` (its `.merge/` and `.sync/` staging
@@ -54,8 +56,14 @@ def target_of(folder: Path, archive: str) -> Path:
     return ROOT / archive / folder.name if archive else folder
 
 
+def to_archive(folder: Path) -> list[Path]:
+    """The plan's documents: every `.md` of the folder, save those of its run folder (removed at --purge)."""
+    run = folder / "run"
+    return sorted(p for p in folder.rglob("*.md") if p.is_file() and run not in p.parents)
+
+
 def archive(folder: Path, target: Path) -> int:
-    files = sorted(p for p in folder.rglob("*.md") if p.is_file())
+    files = to_archive(folder)
     if target.exists() and files:
         print(f"archive exists: {rel(target)} — {len(files)} file(s) of {rel(folder)} not moved", file=sys.stderr)
         return 1
@@ -145,7 +153,7 @@ def main(argv: list[str]) -> int:
         print(f"archive off: {folder.relative_to(ROOT).as_posix()} kept")
         return 1 if "--commit" in flags and commit(folder, None, "--knowledge" in flags, cfg) else 0
     if "--purge" in flags:
-        if any(folder.rglob("*.md")):
+        if to_archive(folder):
             print(f"not archived yet: {rel(folder)} — nothing purged", file=sys.stderr)
             return 1
         purge(folder)
@@ -153,6 +161,8 @@ def main(argv: list[str]) -> int:
     if folder.is_dir() and archive(folder, target):
         return 1
     if "--commit" in flags:
+        # The run folder goes before the commit: a run file someone committed leaves with it, not after it.
+        shutil.rmtree(folder / "run", ignore_errors=True)
         if commit(folder, target, "--knowledge" in flags, cfg):
             return 1
         purge(folder)

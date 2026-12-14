@@ -4,6 +4,10 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.31.0 — 2026-12-14
+
+- `cctoolkit` `cctoolkit plan-archive`: a delivered plan no longer carries its run folder into the archive. Only the spec, the plans and the batch sheets move to `<run.archive>/<code>/`; `run/` (batch reports, the run-plan report, the work file, patches) only served the run and is deleted with the rest of the folder. Before, every run report was archived and committed, taking room for nothing. A run file someone had committed leaves in the same commit. The `run-plan` and `run-change` results therefore no longer give a report path once the plan is archived; `run-change` still gives it when git refused its commit, the folder then kept in `todo/`.
+
 ## 2.30.1 — 2026-12-14
 
 - `cctoolkit` `knowledge.contexts`: a Rust crate can now name its contexts. A context is a folder name, kept as is, and `cctoolkit config validate` now checks it against the stack's folder convention, read from `testTag.framework`. It expects snake_case under `rust` (`{"catalog": "CAT"}` for `src/application/catalog/`) and PascalCase otherwise, as before. Until now only PascalCase passed, so a Rust repo was stuck: `catalog` failed validation, which stops `/cctoolkit:knowledge-sync`, and `Catalog` passed but matched no folder, so the scan found no handler. The FAIL line now gives the example in the stack's form.

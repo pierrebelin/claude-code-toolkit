@@ -294,11 +294,11 @@
       }
     },
     {
-      "name": "run-plan flow: a plan delivered whole closes after its report — one haiku agent archives the plan folder and commits the archive with the knowledge-base update the merge wrote (--knowledge only then), the result pointing at the archived report",
+      "name": "run-plan flow: a plan delivered whole closes after its report — one haiku agent archives the plan folder and commits the archive with the knowledge-base update the merge wrote (--knowledge only then), no report path in the result: the run folder, never archived, is gone",
       "cmd": "for v in merge nomerge; do node {{KIT}}/evals/workflows/run-plan-flow.js {{KIT}}/workflows/run-plan.js $v | grep -E '^(CLOSE|WARN|ERR|UNHANDLED)'; done | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "CLOSE archived: docs/archives/x (9 file(s)) | committed abc1234: 12 file(s) | docs/archives/x/run/2026-10-15-1000.md;CLOSE archived: docs/archives/x (9 file(s)) | committed abc1234: 12 file(s) | docs/archives/x/run/2026-10-15-1000.md;"
+        "stdout": "CLOSE archived: docs/archives/x (9 file(s)) | committed abc1234: 12 file(s) | null;CLOSE archived: docs/archives/x (9 file(s)) | committed abc1234: 12 file(s) | null;"
       }
     },
     {
@@ -456,11 +456,11 @@
     {"name":"run-change flow: a READY draft without a plan path — BLOCKED before run-lot","cmd":"node {{KIT}}/evals/workflows/run-change-flow.js {{KIT}}/workflows/run-change.js nopath | grep -E 'STATUS|AGENTS|DELTA|MERGE|REVIEW|NEXT|ERR|WARN|UNHANDLED' | tr '\n' ';'","expect":{"exit":0,"stdout":"STATUS BLOCKED | draft returned no plan path: ``;AGENTS draft;DELTA CAT-RM-003 modified,CAT-RM-014 new;MERGE none;REVIEW none;NEXT Nothing written to the code; the drafted files, if any, stay under todo/.;"}},
     {"name":"run-change flow: run-lot BLOCKED — the run stops with its reason and the resume command, no merge attempted","cmd":"node {{KIT}}/evals/workflows/run-change-flow.js {{KIT}}/workflows/run-change.js blocked | grep -E 'STATUS|AGENTS|DELTA|MERGE|REVIEW|NEXT|ERR|WARN|UNHANDLED' | tr '\n' ';'","expect":{"exit":0,"stdout":"STATUS BLOCKED | C1 RED rejected twice;AGENTS draft | run-lot todo/chg-archive/CHG-ARCHIVE-PLAN-F1.md;DELTA CAT-RM-003 modified,CAT-RM-014 new;MERGE none;REVIEW Draft;NEXT write the decision into C1; then /cctoolkit:run-change todo/chg-archive/CHG-ARCHIVE-PLAN.md — the plan stays under todo/, the saved cycles are not redone.;"}},
     {
-      "name": "run-change flow: run-lot runs with commit:false, then Close archives the plan and commits the batch, the knowledge base and the archive in one commit; git refusing it lists the batch as not committed and reports the plan where it was archived",
+      "name": "run-change flow: run-lot runs with commit:false, then Close archives the plan and commits the batch, the knowledge base and the archive in one commit; git refusing it lists the batch as not committed and reports the plan where it was archived and the batch report still in todo/; committed, no report path: the run folder is gone",
       "cmd": "for v in written closefail; do node {{KIT}}/evals/workflows/run-change-flow.js {{KIT}}/workflows/run-change.js $v | grep -E '^(CLOSE|REVIEW|WARN|ERR|UNHANDLED)'; done | tr '\\n' ';'",
       "expect": {
         "exit": 0,
-        "stdout": "REVIEW Draft,Audit;CLOSE docs/archives/chg-archive/CHG-ARCHIVE-PLAN.md | docs/archives/chg-archive/run/batches/F1.md | committed abc1234: 6 file(s);REVIEW Audit,Close;CLOSE docs/archives/fix-1/FIX-1-PLAN.md | docs/archives/fix-1/run/batches/F1.md | git refused the commit;"
+        "stdout": "REVIEW Draft,Audit;CLOSE docs/archives/chg-archive/CHG-ARCHIVE-PLAN.md | null | committed abc1234: 6 file(s);REVIEW Audit,Close;CLOSE docs/archives/fix-1/FIX-1-PLAN.md | todo/fix-1/run/batches/F1.md | git refused the commit;"
       }
     },
     {"name":"run-change flow: a plan path as argument (backslashes) — no draft, run-lot on its sheet, the merge written","cmd":"node {{KIT}}/evals/workflows/run-change-flow.js {{KIT}}/workflows/run-change.js resume | grep -E 'STATUS|AGENTS|DELTA|MERGE|REVIEW|NEXT|ERR|WARN|UNHANDLED' | tr '\n' ';'","expect":{"exit":0,"stdout":"STATUS DONE | —;AGENTS run-lot todo/chg-archive/CHG-ARCHIVE-PLAN-F1.md | run-merge todo/chg-archive/CHG-ARCHIVE-PLAN.md | close;DELTA none;MERGE written | —;REVIEW Audit;NEXT Show `built` to the user, one bullet each, as what was built and why. Committed in one commit: the batch, the knowledge base update and the plan, archived to docs/archives/chg-archive.;"}},
