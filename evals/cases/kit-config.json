@@ -382,6 +382,14 @@
         "stdout": "rust [catalog]: 0\nrust [Catalog]: 1\nrust [Catalog-Bad]: 1\nrust [1catalog]: 1\nrust []: 1\nxunit [catalog]: 1\nxunit [Catalog]: 0\nxunit [Catalog-Bad]: 1\nxunit [1catalog]: 1\nxunit []: 1\nFAIL\tknowledge.contexts\tcontext '': a folder name, PascalCase (Catalog)\nFAIL\tknowledge.contexts\tcontext 'Catalog': a folder name, snake_case (catalog)",
         "exit": 0
       }
+    },
+    {
+      "name": "validate: commands.finalCheck.suites checked (a name per job, requires among docker and postgres, {postgresUrl} only under requires postgres), expectedFailures a list of names; no final suite at all → WARN naming the stack's example (Rust: cargo test); clean-architecture, its commands.suites set, says nothing",
+      "cmd": "R={{FIX}}/kcf-{{SID}}; rm -rf $R && mkdir -p $R/.claude && cd $R && git init -q && printf '{\"preset\": \"hexagonal\", \"testTag\": {\"framework\": \"rust\"}}\\n' > .claude/kit.config.json && python3 {{KIT}}/lib/kit_config.py validate $R | grep finalCheck; printf '{\"preset\": \"hexagonal\", \"commands\": {\"finalCheck\": {\"suites\": [{\"name\": \"it\", \"run\": \"cargo test\", \"env\": \"DATABASE_URL={postgresUrl}\"}, {\"name\": \"x\", \"run\": \"y\", \"requires\": [\"redis\"]}, {\"name\": \"x\", \"run\": \"z\"}], \"expectedFailures\": [\"\"]}}}\\n' > .claude/kit.config.json && python3 {{KIT}}/lib/kit_config.py validate $R | grep finalCheck; printf '{\"preset\": \"clean-architecture\", \"product\": \"Shop\"}\\n' > .claude/kit.config.json && python3 {{KIT}}/lib/kit_config.py validate $R | grep -c finalCheck || true",
+      "expect": {
+        "exit": 0,
+        "stdout": "WARN\tcommands.finalCheck\tno suite: run-plan's final check runs nothing — set commands.finalCheck.suites, e.g. [{\"name\": \"all\", \"run\": \"cargo test --locked --no-fail-fast\"}]\nFAIL\tcommands.finalCheck.suites.x\tnamed twice: one job per name\nFAIL\tcommands.finalCheck.suites.it\t{postgresUrl} without \"requires\": [\"postgres\"]: nothing replaces it\nFAIL\tcommands.finalCheck.suites.x.requires\texpects a list among docker, postgres\nFAIL\tcommands.finalCheck.expectedFailures\texpects [\"<test name as the log prints it, or its tail>\"]\n0"
+      }
     }
   ]
 }

@@ -1,0 +1,30 @@
+{
+  "fixtures": [],
+  "cases": [
+    {
+      "name": "with-postgres: a throwaway container on a free port, pg_isready over TCP, {postgresUrl} replaced in the environment, the command's exit kept, the container labelled with the bg job and removed after a red run",
+      "cmd": "F={{FIX}}/wpg-{{SID}}; rm -rf $F; mkdir -p $F && cat > $F/docker <<'SH'\n#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/calls\"\ncase \"$1\" in\n  run) echo c0ffee ;;\n  port) echo 127.0.0.1:54321 ;;\n  ps) echo c0ffee ;;\nesac\nexit 0\nSH\nchmod +x $F/docker\nDOCKER_BIN=$F/docker CCTOOLKIT_BG_JOB=final-t1-integration DATABASE_URL={postgresUrl} python3 {{KIT}}/scripts/with-postgres.py -- 'echo \"url=$DATABASE_URL\"; exit 3'; echo \"exit=$?\"\ngrep -c '^rm -f cctoolkit-pg-final-t1-integration$' $F/calls; grep -c 'label cctoolkit.bg=final-t1-integration -p 127.0.0.1::5432 .*postgres:16$' $F/calls; grep -c '^exec cctoolkit-pg-final-t1-integration pg_isready -h 127.0.0.1' $F/calls",
+      "expect": {
+        "exit": 0,
+        "stdout": "postgres=ready postgres://postgres:postgres@127.0.0.1:54321/postgres\nurl=postgres://postgres:postgres@127.0.0.1:54321/postgres\nexit=3\n2\n1\n1"
+      }
+    },
+    {
+      "name": "with-postgres: no docker CLI → exit 2, nothing run",
+      "cmd": "DOCKER_BIN={{FIX}}/no-docker-{{SID}} python3 {{KIT}}/scripts/with-postgres.py -- echo ran; echo \"exit=$?\" ",
+      "expect": {
+        "exit": 0,
+        "stdout": "exit=2",
+        "stderr": "no docker CLI"
+      }
+    },
+    {
+      "name": "bg stop removes the containers labelled with the job (cctoolkit.bg=<job>): taskkill /F leaves with-postgres no time to",
+      "cmd": "F={{FIX}}/bgs-{{SID}}; rm -rf $F; mkdir -p $F && cat > $F/docker <<'SH'\n#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/calls\"\ncase \"$1\" in\n  run) echo c0ffee ;;\n  port) echo 127.0.0.1:54321 ;;\n  ps) echo c0ffee ;;\nesac\nexit 0\nSH\nchmod +x $F/docker\nJ=pgstop-{{SID}}; python3 {{KIT}}/scripts/bg.py start $J -- 'sleep 30' >/dev/null && DOCKER_BIN=$F/docker python3 {{KIT}}/scripts/bg.py stop $J; grep -c \"^ps -aq --filter label=cctoolkit.bg=$J$\" $F/calls; grep -c '^rm -f c0ffee$' $F/calls",
+      "expect": {
+        "exit": 0,
+        "stdout": ": stopped\n1\n1"
+      }
+    }
+  ]
+}

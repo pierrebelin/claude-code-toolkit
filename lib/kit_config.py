@@ -55,6 +55,10 @@ CLOSING_DEFAULTS = {"maxProductionFiles": 0, "full": []}
 CLOSING_CHANGES = re.compile(r"[AMD]+")
 # What a suite of `commands.suites` may require before it starts (scripts/suites-plan.py): `cctoolkit docker-up`.
 SUITE_REQUIRES = {"docker"}
+# A suite of `commands.finalCheck.suites` may also require a throwaway database: `cctoolkit with-postgres`.
+FINAL_REQUIRES = {"docker", "postgres"}
+# The final check of a stack the preset gives no `commands.suites`: doctor's example, per `testTag.framework`.
+FINAL_EXAMPLES = {"rust": "{\"name\": \"all\", \"run\": \"cargo test --locked --no-fail-fast\"}"}
 # `run` is stack-neutral: its defaults live here. One batch at a time; two at most share a checkout, the
 # second in a worktree of its own (`cctoolkit batch-worktree`), their long builds one at a time (`build-lock`).
 # Inside a batch, cycles whose files do not meet run side by side, `parallelCycles` at most: past 3 the
@@ -602,9 +606,7 @@ def validate(root):
                 out.append(("FAIL", f"commands.suites.{s['name']}.requires", f"expects a list among {', '.join(sorted(SUITE_REQUIRES))}"))
             if "{namespace}" in (s.get("filter") or "") and not s.get("project"):
                 out.append(("FAIL", f"commands.suites.{s['name']}", "a filter by `{namespace}` needs `project`, the test project its namespaces are read from"))
-    fc = c.commands.get("finalCheck", {})
-    if not isinstance(fc, dict) or any(not isinstance(fc.get(k, ""), str) for k in ("env", "args")):
-        out.append(("FAIL", "commands.finalCheck", "expects {\"env\": \"VAR=value\", \"args\": \"<runner arguments>\"}"))
+    out += validate_final_check(c, suites)
     out += validate_test_fast(c)
     out += validate_closing(c.data.get("closing"))
     out += validate_run(c.data.get("run"))
@@ -643,6 +645,41 @@ def validate(root):
     if not c.product:
         out.append(("ok", "product", "unset — {product} expands to * (one match expected)"))
     return out + validate_security(c, cfg.get("security")) + validate_knowledge(c, cfg.get("knowledge"))
+
+
+def validate_final_check(c, suites):
+    fc = c.commands.get("finalCheck", {})
+    shape = ("expects {\"env\": \"VAR=value\", \"args\": \"<runner arguments>\", \"suites\": [{\"name\", \"run\", \"env\", "
+             "\"requires\": [\"docker\", \"postgres\"]}], \"expectedFailures\": [\"<test>\"]}")
+    if not isinstance(fc, dict) or any(not isinstance(fc.get(k, ""), str) for k in ("env", "args")):
+        return [("FAIL", "commands.finalCheck", shape)]
+    out = []
+    own = fc.get("suites", [])
+    if not isinstance(own, list) or not all(isinstance(s, dict) and isinstance(s.get("name"), str) and s["name"]
+                                            and isinstance(s.get("run"), str) and s["run"].strip()
+                                            and isinstance(s.get("env", ""), str) for s in own):
+        out.append(("FAIL", "commands.finalCheck.suites", "expects [{\"name\": \"<suite>\", \"run\": \"<whole command>\", \"env\": \"VAR=value\", \"requires\": [\"docker\", \"postgres\"]}]"))
+        own = []
+    else:
+        names = [s["name"] for s in own]
+        for n in sorted({n for n in names if names.count(n) > 1}):
+            out.append(("FAIL", f"commands.finalCheck.suites.{n}", "named twice: one job per name"))
+        for s in own:
+            if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", s["name"]):
+                out.append(("FAIL", f"commands.finalCheck.suites.{s['name']}", "a name of letters, digits, '.', '_' or '-' (it names a bg job)"))
+            req = s.get("requires", [])
+            if not isinstance(req, list) or any(r not in FINAL_REQUIRES for r in req):
+                out.append(("FAIL", f"commands.finalCheck.suites.{s['name']}.requires", f"expects a list among {', '.join(sorted(FINAL_REQUIRES))}"))
+            elif "{postgresUrl}" in s["run"] + s.get("env", "") and "postgres" not in req:
+                out.append(("FAIL", f"commands.finalCheck.suites.{s['name']}", "{postgresUrl} without \"requires\": [\"postgres\"]: nothing replaces it"))
+    exp = fc.get("expectedFailures", [])
+    if not isinstance(exp, list) or not all(isinstance(e, str) and e.strip() for e in exp):
+        out.append(("FAIL", "commands.finalCheck.expectedFailures", "expects [\"<test name as the log prints it, or its tail>\"]"))
+    if not own and not (isinstance(suites, list) and suites):
+        framework = c.test_tag.get("framework") if isinstance(c.test_tag, dict) else None
+        example = FINAL_EXAMPLES.get(framework, "{\"name\": \"all\", \"run\": \"<the whole test command>\"}")
+        out.append(("WARN", "commands.finalCheck", f"no suite: run-plan's final check runs nothing — set commands.finalCheck.suites, e.g. [{example}]"))
+    return out
 
 
 def validate_test_fast(c):

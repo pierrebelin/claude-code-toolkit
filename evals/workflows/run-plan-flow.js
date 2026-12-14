@@ -7,7 +7,9 @@
 // A batch set aside keeps its saved cycles: F1's work kept under its ref resumes, F2 without a ref starts over.
 // distinct also gives F1 (set aside) and F3 (kept) an irreversible choice: only F3's heads the report, `## Irreversible choices`.
 // finalred: the final check finds a suite red — one count everywhere, the tests that did not run told apart.
-// Usage: node run-plan-flow.js <run-plan.js> common|distinct|merge|nomerge|finalred
+// finalempty: no suite configured — the final check ran nothing, said in To validate, its section and the last line.
+// finalexpected: a suite whose only failures are declared expected — not red, the tests listed apart.
+// Usage: node run-plan-flow.js <run-plan.js> common|distinct|merge|nomerge|finalred|finalempty|finalexpected
 const fs = require('fs')
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/^export const meta/m, 'const meta')
 const variant = process.argv[3] || 'common'
@@ -44,6 +46,7 @@ const agent = async (prompt, o) => {
   if (l === 'final check' && (!prompt.includes('`cctoolkit suites-plan --final 2026-10-15-1000`') || !prompt.includes('`cctoolkit bg wait <job> --seconds 540 --silent 600`') || !prompt.includes('`STALLED` → `cctoolkit bg stop <job>`') || !prompt.includes('1500 s or more → `cctoolkit bg stop <job>`') || prompt.includes('sleep 10'))) console.log('WARN final check without the resolved suites, the bounded bg wait or its stop')
   if (l === 'final check' && !prompt.includes('`cctoolkit suites-plan --failures <log>`')) console.log('WARN final check without the failures read off the log')
   if (l === 'final check' && variant === 'finalred') return { suites: [{ name: 'IntegrationTests', exit: 2, report: FINAL_RED }] }
+  if (l === 'final check' && variant === 'finalexpected') return { suites: [{ name: 'all', exit: 101, report: { failed: 0, total: 40, listed: 0, fromRunner: true, setup: [], assertion: [], expected: ['dossier::a', 'dossier::b'] } }] }
   if (l === 'final check') return { suites: [] }
   if (l === 'report') {
     if (variant === 'distinct' && !(prompt.includes('partial work kept under `refs/cctoolkit/aside/x/F1`') && prompt.includes('aside-F2.patch` (`git apply` to take it back), the next run starts the batch over'))) console.log('WARN report without where the work set aside waits')
@@ -58,6 +61,15 @@ const agent = async (prompt, o) => {
       for (const name of [...THEORY, 'B.Same']) if (!prompt.includes(`- \`${name}\``)) console.log('WARN test name lost:', name)
       if (!/"text": "IntegrationTests exit=2: 4 failed of 492[\s\S]{0,120}3 did not run[\s\S]{0,200}not validated/.test(prompt) || !prompt.includes('X.LiveFixture')) console.log('WARN To validate without the count, the tests not run or their message')
       if (!prompt.includes('final check red: IntegrationTests (4 failed, 3 did not run)')) console.log('WARN last line without the tests not run')
+    }
+    if (variant === 'finalempty') {
+      if (!/"step": "Final check",\s*"text": "no suite configured: nothing ran — set commands.finalCheck.suites/.test(prompt)) console.log('WARN To validate without the empty final check')
+      if (!prompt.includes('No suite ran: no suite configured: nothing ran')) console.log('WARN final check section without the empty check')
+      if (!prompt.includes('` — final check: nothing ran, no suite configured`')) console.log('WARN last line without the empty check')
+    }
+    if (variant === 'finalexpected') {
+      if (prompt.includes('final check red') || prompt.includes('"step": "Final check"')) console.log('WARN expected failures made the suite red')
+      if (!prompt.includes('**Expected failures**') || !prompt.includes('- `dossier::a`') || !prompt.includes('- `dossier::b`')) console.log('WARN expected failures not listed apart')
     }
     return { path: '/r/todo/x/run/2026-10-15-1000.md', lastLine: 'x' } }
   if (l === 'cleanup') return { ok: true }
@@ -79,11 +91,11 @@ const workflow = async (name, a) => {
 }
 const lotResult = async b => {
   const security = variant === 'merge' && b === 'F2' ? [{ step: 'Security', text: 'Major — archive reachable from another organisation', why: 'src/A.cs:12 ; proposed fix: check the organisation link' }] : []
-  return b === 'F3' || variant === 'merge' || variant === 'nomerge' || variant === 'finalred'
+  return b === 'F3' || ['merge', 'nomerge', 'finalred', 'finalempty', 'finalexpected'].includes(variant)
     ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: [], minors: [], built: ['Archive (CAT-RM-003) — `Product.cs`'] }
     : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [], ...(b === 'F1' ? { next: 'state the archive date source in C1; then /cctoolkit:run-plan todo/x/X-PLAN.md' } : {}) }
 }
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', src)
 fn('todo/x/X-PLAN.md', agent, m => console.log('log:', m), () => {}, async ts => Promise.all(ts.map(t => t())), workflow)
-  .then(r => { console.log('STATUS', r.status, '|', r.reason); if (r.close) console.log('CLOSE', r.close.archived, '|', r.close.commit, '|', r.report); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed`) })
+  .then(r => { console.log('STATUS', r.status, '|', r.reason); if (r.close) console.log('CLOSE', r.close.archived, '|', r.close.commit, '|', r.report); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed${x.expected ? ` | expected ${x.expected.join(' ')}` : ''}`) })
   .catch(e => { console.log('ERR', e.stack); process.exitCode = 1 })

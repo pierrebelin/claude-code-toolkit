@@ -4,14 +4,15 @@
     cctoolkit bg start <name> -- <command>     # detached; refused while <name> runs
     cctoolkit bg wait <name> [--seconds 540] [--silent N]   # 0 done, 1 failed, 3 still running, 4 log silent N s
     cctoolkit bg status <name>                 # same exit codes, no wait
-    cctoolkit bg stop <name>...                # SIGTERM to the job's process group
+    cctoolkit bg stop <name>...                # SIGTERM to the job's process group, its containers removed
     cctoolkit bg log <name> [--lines 20]       # last lines of the log
 
 `<command>` is one shell string run by `bash -c` (several words are joined). The job's
 folder is `<temp>/cctoolkit-bg/<name>/`: `pid`, `exit`, `log`. `wait` prints one line,
 `DONE exit=0`, `FAILED exit=<n>`, `RUNNING <seconds>s` or, under `--silent N`, `STALLED <seconds>s`
 as soon as a running job's log has not grown for N seconds — a hung suite told apart from a slow
-one — then the last log lines.
+one — then the last log lines. The job runs with `CCTOOLKIT_BG_JOB=<name>`: a container it starts labelled
+`cctoolkit.bg=<name>` (`cctoolkit with-postgres`) is removed by `stop`, even when the kill leaves it no time.
 Exit 2: unknown job or bad arguments.
 """
 import os
@@ -132,7 +133,8 @@ def start(name, words):
     with open(os.path.join(d, "log"), "w") as log:
         # bash from PATH: on Windows CreateProcess would find WSL's bash.exe in System32 first
         proc = subprocess.Popen([shutil.which("bash") or "bash", "-c", wrapped], stdout=log, stderr=subprocess.STDOUT,
-                                stdin=subprocess.DEVNULL, cwd=os.getcwd(), **detach)
+                                stdin=subprocess.DEVNULL, cwd=os.getcwd(), env={**os.environ, "CCTOOLKIT_BG_JOB": name},
+                                **detach)
     with open(os.path.join(d, "pid"), "w") as f:
         f.write(str(proc.pid))
     print(f"STARTED {name} pid={proc.pid} log={os.path.join(d, 'log')}")
@@ -148,6 +150,21 @@ def wait(name, seconds, silent=None):
         time.sleep(min(POLL, max(0.2, deadline - time.time())))
 
 
+def remove_containers(name):
+    """The containers the job labelled as its own: `taskkill /F` gives their wrapper no time to remove them."""
+    cli = shutil.which(os.environ.get("DOCKER_BIN", "docker")) or os.environ.get("DOCKER_BIN", "")
+    if not cli or not os.path.isfile(cli):
+        return
+    cli = [shutil.which("bash") or "bash", cli] if os.name == "nt" and not cli.lower().endswith(".exe") else [cli]
+    try:
+        ids = subprocess.run([*cli, "ps", "-aq", "--filter", f"label=cctoolkit.bg={name}"], capture_output=True,
+                             text=True, timeout=15).stdout.split()
+        if ids:
+            subprocess.run([*cli, "rm", "-f", *ids], capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def stop(names):
     for name in names:
         pid = read(os.path.join(folder(name), "pid"))
@@ -161,6 +178,7 @@ def stop(names):
                 os.killpg(int(pid), signal.SIGTERM)
         except (ProcessLookupError, PermissionError):
             pass
+        remove_containers(name)
         print(f"{name}: stopped")
     return 0
 

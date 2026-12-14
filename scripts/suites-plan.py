@@ -28,7 +28,10 @@ Prints one JSON object: {"tmp", "build": {"run", "output"}, "suites": [{"name", 
 `KIT_FINAL_CHECK=1` (the integration guard's marker), `commands.finalCheck.env` and its env prefix
 ahead of `commands.test` without `rtk`, `commands.finalCheck.args` after it: the log fills test by
 test, a job stopped at its ceiling shows how far it went; `log` = the job's output. A suite named
-twice (two `when` for one suite) runs once.
+twice (two `when` for one suite) runs once. `commands.finalCheck.suites` set: those suites instead,
+`[{"name", "run", "env", "requires": ["docker", "postgres"]}]`, each `run` whole after `KIT_FINAL_CHECK=1`
+and its `env`, without `rtk`; `postgres` runs it under `cctoolkit with-postgres` (a throwaway database,
+`{postgresUrl}` its URL), after `cctoolkit docker-up`. No suite at all: `suites` empty.
 `--tests-changed`: {"changed": [{"path", "shared"}]}, the files under the test roots written
 since the plan, `shared` = under `layout.tests.shared`.
 `--failed`: the failed test names `tdd.failedTest` reads in a suite output, one per line, whole (a theory
@@ -36,7 +39,9 @@ case with its arguments, no duration), one line per failure even under one name.
 `--failures`: one JSON object for run-plan's final check — `failed` (the runner's number, `tdd.summaryFailed`,
 else what the log lists), `total` (`tdd.summaryTotal`, absent unread), `listed`, `fromRunner`, `setup` and
 `assertion`: [{"message", "tests"}], the failures grouped by message, `setup` = the message matches
-`tdd.setupFailure` (fixture or environment: the test never ran).
+`tdd.setupFailure` (fixture or environment: the test never ran); `expected` = the failed tests
+`commands.finalCheck.expectedFailures` names (whole, or the tail after `::` or `.`), counted in none of
+the others, `failed` the runner's number less them.
 Exit 0; 2 on usage error, missing snapshot or unreadable kit.config.json.
 """
 import hashlib
@@ -91,6 +96,8 @@ ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 
 
 DOCKER_UP = "cctoolkit docker-up"
+# A final suite requiring postgres: a throwaway database for the job's life (scripts/with-postgres.py).
+WITH_POSTGRES = "cctoolkit with-postgres"
 
 
 def needs_docker(entry):
@@ -111,11 +118,34 @@ def line(cmd, out, lock=False, docker=False):
 RTK = re.compile(r"(^|&&\s*|\|\|\s*|;\s*)rtk\s+(?:(?:proxy|bypass)\s+)?")
 
 
+def final_job(tag, name, run):
+    job = f"final-{tag}-{name}"
+    log = os.path.join(tempfile.gettempdir(), "cctoolkit-bg", job, "log").replace(os.sep, "/")
+    return {"name": name, "job": job, "start": f"cctoolkit bg start {job} -- {shlex.quote(run)}", "log": log}
+
+
+def final_own(suites, tag):
+    """`commands.finalCheck.suites`: each its whole command, run as written."""
+    result = {"suites": [], "notRun": []}
+    for e in suites:
+        name, run = e.get("name", ""), RTK.sub(r"\1", (e.get("run") or "").strip())
+        req = e.get("requires") or []
+        if "postgres" in req:
+            run = f"{WITH_POSTGRES} -- {shlex.quote(run)}"
+        run = " ".join(x for x in ("KIT_FINAL_CHECK=1", (e.get("env") or "").strip(), run) if x)
+        if "docker" in req or "postgres" in req:
+            run = f"{DOCKER_UP} && {run}"
+        result["suites"].append(final_job(tag, name, run))
+    return result
+
+
 def final(c, tag):
     """Every suite whole, each a detached `cctoolkit bg` job (scripts/bg.py names its folder)."""
+    fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
+    if isinstance(fc.get("suites"), list) and fc["suites"]:
+        return final_own(fc["suites"], tag)
     result = {"suites": [], "notRun": []}
     entries = c.commands.get("suites")
-    fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
     seen = set()
     for e in entries if isinstance(entries, list) else []:
         name = e.get("name", "")
@@ -130,9 +160,7 @@ def final(c, tag):
                                    cmd, (fc.get("args") or "").strip()) if x)
         if needs_docker(e):
             run = f"{DOCKER_UP} && {run}"
-        job = f"final-{tag}-{name}"
-        log = os.path.join(tempfile.gettempdir(), "cctoolkit-bg", job, "log").replace(os.sep, "/")
-        result["suites"].append({"name": name, "job": job, "start": f"cctoolkit bg start {job} -- {shlex.quote(run)}", "log": log})
+        result["suites"].append(final_job(tag, name, run))
     return result
 
 
@@ -247,8 +275,15 @@ def last_count(rx, text):
     return int(last.group(last.lastindex)) if last and last.lastindex else None
 
 
-def failures(text, tdd):
+def expected_match(name, expected):
+    """A failed test declared expected: its name as the log prints it, or its tail after `::` or `.`."""
+    return any(name == e or name.endswith(f"::{e}") or name.endswith(f".{e}") for e in expected)
+
+
+def failures(text, tdd, expected=()):
     tests = failed_tests(text, tdd["failedTest"]) if tdd.get("failedTest") else []
+    hit = sorted({name for name, _ in tests if expected_match(name, expected)})
+    tests = [(name, message) for name, message in tests if name not in hit]
     setup_rx = re.compile(tdd["setupFailure"]) if tdd.get("setupFailure") else None
     groups = {"setup": {}, "assertion": {}}
     for name, message in tests:
@@ -256,9 +291,13 @@ def failures(text, tdd):
         groups[kind].setdefault(message, []).append(name)
     runner = last_count(tdd.get("summaryFailed"), text)
     total = last_count(tdd.get("summaryTotal"), text)
-    out = {"failed": len(tests) if runner is None else runner, "listed": len(tests), "fromRunner": runner is not None}
+    # The runner counts the expected failures too: taken off, never below what the log lists besides them.
+    failed = len(tests) if runner is None else max(runner - len(hit), len(tests))
+    out = {"failed": failed, "listed": len(tests), "fromRunner": runner is not None}
     if total is not None:
         out["total"] = total
+    if hit:
+        out["expected"] = hit
     for kind, by_message in groups.items():
         out[kind] = [{"message": message, "tests": names} for message, names in by_message.items()]
     return out
@@ -275,7 +314,9 @@ def main(argv):
             return 2
         tdd = c.data.get("tdd") or {}
         if args[0] == "--failures":
-            print(json.dumps(failures(text, tdd), ensure_ascii=False))
+            fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
+            expected = [e for e in fc.get("expectedFailures") or [] if isinstance(e, str) and e]
+            print(json.dumps(failures(text, tdd, expected), ensure_ascii=False))
             return 0
         names = sorted(name for name, _ in failed_tests(text, tdd["failedTest"])) if tdd.get("failedTest") else []
         print("\n".join(names))

@@ -68,7 +68,7 @@ const SEALED = obj({ ok: bool, commit: str })
 const FIX = obj({ fixed: arr(str), files: arr(str), validations: arr(str) })
 const REPORT = obj({ path: str, lastLine: str })
 const FAILURE_GROUP = obj({ message: str, tests: arr(str) })
-const FINAL = obj({ suites: arr(obj({ name: str, exit: int, report: obj({ failed: int, total: int, listed: int, fromRunner: bool, setup: arr(FAILURE_GROUP), assertion: arr(FAILURE_GROUP) }, ['total']), last: arr(str), stalled: bool }, ['report', 'last', 'stalled'])) })
+const FINAL = obj({ suites: arr(obj({ name: str, exit: int, report: obj({ failed: int, total: int, listed: int, fromRunner: bool, setup: arr(FAILURE_GROUP), assertion: arr(FAILURE_GROUP), expected: arr(str) }, ['total', 'expected']), last: arr(str), stalled: bool }, ['report', 'last', 'stalled'])) })
 const BREAKER = obj({ commonCause: bool, cause: str, batches: arr(str), fixBeforeRelaunch: str })
 const PAIR = obj({ batches: arr(obj({ batch: str, repo: str, sheet: str })), apart: arr(obj({ batch: str, reason: str })) })
 const WORKTREE = obj({ ok: bool, path: str, detail: str })
@@ -96,6 +96,12 @@ const finalCounts = x => ({
 const ofTotal = n => (n.total === null ? `${n.failed}` : `${n.failed} of ${n.total}`)
 const shortList = n => (n.listed !== n.failed ? `the log names ${n.listed} of them, the other ${n.failed - n.listed} unread` : '')
 const NOT_VALIDATED = 'these tests did not run, so the code of the batches is not validated on them, whatever status a batch shows'
+// The tests `commands.finalCheck.expectedFailures` declares (a real database filled, a key): listed apart, never red.
+const expectedOf = x => (x.report && x.report.expected) || []
+// Red: a non-zero exit, unless every failure read off the log was declared expected (a stopped or dead job stays red).
+const isRed = x => x.exit !== 0 && !(x.report && x.report.failed === 0 && expectedOf(x).length && x.exit !== 124 && x.exit !== 125)
+// No suite configured, or none could be built: the final check ran nothing, which the report says as loud as a red suite.
+const NOTHING_RAN = 'no suite configured: nothing ran — set commands.finalCheck.suites (or commands.suites) in kit.config.json, cctoolkit doctor names the gap'
 
 function finalText(x, job) {
   const n = finalCounts(x)
@@ -107,11 +113,13 @@ function finalText(x, job) {
     `${x.name} exit=${x.exit}${stop}: ${n.failed} failed${n.total === null ? '' : ` of ${n.total}`}${shortList(n) ? `, ${shortList(n)}` : ''}, listed under \`## Final check\``,
     n.didNotRun ? `${n.didNotRun} did not run, their fixture or environment setup failed: ${causes} — ${NOT_VALIDATED}` : '',
     n.onTest ? `${n.onTest} failed on an assertion — not attributed: a batch of this run or a failure already on the starting tree` : '',
+    expectedOf(x).length ? `${expectedOf(x).length} expected failure(s) not counted` : '',
     logLine,
   ].filter(Boolean).join(' ; ')
 }
 
 function finalSection(suites) {
+  if (!suites.length) return `No suite ran: ${NOTHING_RAN}.`
   const rows = suites.map(x => {
     const n = finalCounts(x)
     return x.exit !== 0 && !x.report ? `| ${x.name} | ${x.exit} | — | — | — |` : `| ${x.name} | ${x.exit} | ${ofTotal(n)} | ${n.didNotRun} | ${n.onTest} |`
@@ -124,6 +132,7 @@ function finalSection(suites) {
       ...(n.didNotRun ? [`${x.name}: ${n.didNotRun} did not run — ${NOT_VALIDATED}.`, ''] : []),
       ...groups('Did not run, setup failed', x.report.setup),
       ...groups('Failed on an assertion', x.report.assertion),
+      ...(expectedOf(x).length ? [`**Expected failures** (\`commands.finalCheck.expectedFailures\`, not counted)`, ...expectedOf(x).map(t => `- \`${t}\``), ''] : []),
     ]
     return lines.length ? [`### ${x.name}`, '', ...lines] : []
   })
@@ -711,7 +720,7 @@ const finalIn = (at, label) => agent(
     FRAME + treeLine(at),
     '',
     `Final check of the plan, after its last batch: every suite runs whole once, \`IntegrationTests\` included. The result is reported, never a stop: fix nothing.`,
-    `1. One call: \`cctoolkit suites-plan --final ${pre.stamp}\`. It prints \`suites\` (each with \`name\`, \`job\`, \`start\`, \`log\`) and \`notRun\`: copy each line literally, never rebuild nor \`eval\` one — the suite's env prefix, the integration guard's \`KIT_FINAL_CHECK=1\` marker and the Docker start are in it. \`suites\` empty → \`suites\` empty, stop.`,
+    `1. One call: \`cctoolkit suites-plan --final ${pre.stamp}\`. It prints \`suites\` (each with \`name\`, \`job\`, \`start\`, \`log\`) and \`notRun\`: copy each line literally, never rebuild nor \`eval\` one — the suite's env prefix, the integration guard's \`KIT_FINAL_CHECK=1\` marker, the Docker start and the throwaway database (\`cctoolkit with-postgres\`) are in it. \`suites\` empty → \`suites\` empty, stop.`,
     '2. Every `start` line in a single message, one Bash call each: each suite runs detached, a `cctoolkit bg` job.',
     `3. Then each job in turn, Bash timeout 600000: \`cctoolkit bg wait <job> --seconds 540 --silent ${FINAL_SILENT_MIN * 60}\`. It prints \`DONE exit=<n>\`, \`FAILED exit=<n>\` (\`exit=none\`: the process died without an exit code), \`RUNNING <seconds>s\` or \`STALLED <seconds>s\` (its log silent ${FINAL_SILENT_MIN} min: the suite hangs). \`RUNNING\` under ${FINAL_TIMEOUT_MIN * 60} s → the same call again; ${FINAL_TIMEOUT_MIN * 60} s or more → \`cctoolkit bg stop <job>\`, that suite's \`exit\` = 124. \`STALLED\` → \`cctoolkit bg stop <job>\`, \`exit\` = 124, \`stalled\` = true. No other wait loop, no \`sleep\`.`,
     '4. One entry per suite: `name`, `exit` = the code `bg wait` printed (`exit=none` → 125), `report` = for an exit other than 0, the JSON `cctoolkit suites-plan --failures <log>` prints, verbatim, those calls in one message; none for a green suite. A suite at 124 also gets `last` = the lines `cctoolkit bg log <job> --lines 8` prints (the log fills test by test: they name the test the suite stopped on). Never open a log beyond that.',
@@ -723,16 +732,19 @@ if (finalWanted) {
   phase('Final check')
   finalCheck = await finalIn(null, 'final check')
   if (!finalCheck) toReview.push({ batch: '—', step: 'Final check', text: 'final check agent without result: suites not run whole' })
+  else if (!finalCheck.suites.length) toReview.push({ batch: '—', step: 'Final check', text: NOTHING_RAN })
   for (const repo of [...new Set(ran.filter(r => r.status === DONE && r.repo).map(r => r.repo))]) {
     const name = repo.replace(/^.*\//, '')
     const f = await finalIn(repo, `final check ${name}`)
     if (!f) toReview.push({ batch: '—', step: 'Final check', text: `final check agent without result in ${repo}: its suites not run whole` })
-    else finalCheck = { suites: [...(finalCheck ? finalCheck.suites : []), ...f.suites.map(x => ({ ...x, name: `${name}/${x.name}`, suite: x.name, repo }))] }
+    else if (!f.suites.length) toReview.push({ batch: '—', step: 'Final check', text: `${repo}: ${NOTHING_RAN}` })
+    if (f) finalCheck = { suites: [...(finalCheck ? finalCheck.suites : []), ...f.suites.map(x => ({ ...x, name: `${name}/${x.name}`, suite: x.name, repo }))] }
   }
 }
-const finalRed = finalCheck ? finalCheck.suites.filter(x => x.exit !== 0) : []
+const finalRed = finalCheck ? finalCheck.suites.filter(isRed) : []
 for (const x of finalRed) toReview.push({ batch: '—', step: 'Final check', text: finalText(x, `final-${pre.stamp}-${x.suite || x.name}`), why: (x.last || []).join(' / ') })
 if (finalRed.length) log(`final check red: ${finalRedNames(finalRed)}`)
+const finalEmpty = !!finalCheck && !finalCheck.suites.length
 
 // The base changes once per feature, when its plan is delivered whole: the merge is drafted from the
 // spec's delta and written here, autonomously — the spec was validated before the plan, nothing is left
@@ -783,7 +795,7 @@ const rep = await agent(
     `- \`## Final check\` — this block, its numbers, table and test names verbatim, never recounted, its sentences in the docs language:\n${finalCheck ? finalSection(finalCheck.suites) : 'Not run.'}\n(end of the block)`,
     '- `## Knowledge base` — from `merge` of the second JSON: `state` written → its `lines` verbatim one bullet each, then its `warnings`, then the line `Written to the base: committed at the end of the run, with the plan archived — the run result says so if git refused it.`; refused, blocked or failed → its `lines` verbatim, then `Not staged: <next>.`; nothing → its line verbatim; `merge` null → `Not run.`',
     '- `## Journal` — the journal lines verbatim, in order',
-    `\`lastLine\` = ${irreversible.length ? `\`${irreversible.length} irreversible choice(s) to review — \` followed by ` : ''}\`Plan stopped — <stop>\` when stop is not null, else \`Plan done — review of ${reportFile} required.\`${finalRed.length ? `, followed by \` — final check red: ${finalRedNames(finalRed)}\`` : ''}${merge && merge.state === 'written' ? ', followed by ` — knowledge base updated`' : ''}.`,
+    `\`lastLine\` = ${irreversible.length ? `\`${irreversible.length} irreversible choice(s) to review — \` followed by ` : ''}\`Plan stopped — <stop>\` when stop is not null, else \`Plan done — review of ${reportFile} required.\`${finalRed.length ? `, followed by \` — final check red: ${finalRedNames(finalRed)}\`` : ''}${finalEmpty ? ', followed by ` — final check: nothing ran, no suite configured`' : ''}${merge && merge.state === 'written' ? ', followed by ` — knowledge base updated`' : ''}.`,
     `Then one call: \`cctoolkit run-work drop ${work} --run ${pre.stamp}; ${rmTmp('final')}; ${paired ? 'cctoolkit batch-worktree prune; ' : ''}command -v osascript >/dev/null && osascript -e 'display notification "<lastLine, double quotes removed>" with title "run-plan"' || true\` (the journal of the run, now copied into the report).`,
     '',
     '```json',
@@ -829,6 +841,6 @@ return {
   ...(closed ? { close: { ok: !!closed.ok, archived: closed.archived, commit: closed.commit, ...(closed.ok ? {} : { next: `the plan's archive or the knowledge-base update is not committed (${closed.commit || 'no output'}): \`cctoolkit plan-archive ${planDir}/<CODE>-PLAN.md --commit --knowledge\` once the cause is fixed` }) } } : {}),
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
   batches: ran.map(r => ({ batch: r.batch, status: r.status, hypotheses: r.hypotheses.length, minors: r.minors.length, ...(r.with ? { with: r.with } : {}) })),
-  finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest } }) : null,
+  finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest, ...(expectedOf(x).length ? { expected: expectedOf(x) } : {}) } }) : null,
   ...(merge && merge.state !== 'nothing' ? { merge: { state: merge.state, lines: merge.lines, warnings: merge.warnings || [], ...(merge.next ? { next: `${merge.next} — the merge is staged, not written: it shows the diff and writes it` } : {}) } } : {}),
 }
