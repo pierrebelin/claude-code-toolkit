@@ -1124,7 +1124,7 @@ function cycleFiles() {
 // run-plan end-of-plan pass uses too) reads the batch diff beside the auditors, so it adds no wall time. Its
 // findings go to the user's review like run-plan's, never to the fix agent: the fix runs without a second
 // review of a security change, and a finding of a pass that reads the diff only is a lead to validate.
-const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, finding: str, evidence: str, fix: str })) })
+const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, rule: str, finding: str, evidence: str, fix: str })) })
 const securityDiff = `<tmp>/security-${batch}.diff`
 
 const securityPass = () => agent(
@@ -1142,7 +1142,7 @@ let securityRun = null
 const securitySettled = async () => {
   const r = await securityRun
   if (!r) toReview('Security', 'security pass without result: `/verify-ddd-tdd diff --axes Security` on the batch diff')
-  for (const f of r ? r.findings : []) toReview('Security', `${f.severity} — ${f.finding}`, `${f.evidence} ; proposed fix: ${f.fix}`)
+  for (const f of r ? r.findings : []) toReview('Security', `${f.severity} — ${f.rule} — ${f.finding}`, `${f.evidence} ; proposed fix: ${f.fix}`)
   securityRun = Promise.resolve({ findings: [] })
 }
 

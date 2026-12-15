@@ -4,6 +4,17 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.33.0 — 2026-12-15
+
+- `cctoolkit` `security-reviewer`: the security pass of every `run-lot` closing, and of `/verify-ddd-tdd --axes Security`, now looks for what an authenticated caller can do. That covers:
+  - exhausting resources: recursion without a depth guard, expansion without a cap, a quadratic algorithm over a client-sized input;
+  - a rights, tenant or status filter applied after the pagination;
+  - a handler skipping a guard its neighbours of the same context apply;
+  - a child entity not checked against the parent of its route;
+  - a shared resource (lock, cache, quota) taken before the authorisation filters.
+- `cctoolkit` `security-reviewer`: fewer false positives. Before flagging a rights or filter finding on a handler, the pass checks with `cctoolkit ask --handler` whether a business rule prescribes that behaviour. Information a sibling route already serves to the same caller is not a finding.
+- `cctoolkit` `security-reviewer`: each finding names its `rule`. That is the id the repo's rules file (`security.guidance`) gives it, or else a fixed slug of its class (`idor`, `tenant-isolation`, `filter-after-pagination`…). The `run-lot` report shows it in `## To validate` (`Major — idor — …`), and the `/verify-ddd-tdd` `## Security` table gains a `rule` column.
+
 ## 2.32.0 — 2026-12-14
 
 - `cctoolkit` `run-plan`: the final check can run what `commands.test` cannot say. New `commands.finalCheck.suites`, `[{"name", "run", "env", "requires"}]`, replaces `commands.suites` in the final check, each `run` a whole command (`cargo test --locked --no-fail-fast`), still one `cctoolkit bg` job per suite with `KIT_FINAL_CHECK=1` ahead and `rtk` removed. A repo using only `commands.suites` and `finalCheck {env, args}` runs exactly as before.
