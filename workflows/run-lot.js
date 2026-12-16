@@ -1131,7 +1131,7 @@ const securityPass = () => agent(
   [
     FRAME,
     '',
-    `Security pass of batch ${batch}, run beside the audit. The diff: one call, \`mkdir -p "$(${tmpCommand})" && cctoolkit batch-baseline diff ${workFile} ${batch} --code > "$(${tmpCommand})/security-${batch}.diff"\`, then read \`${securityDiff}\` (${TMP}). That diff is all you review; the suites are green, never build nor run one.`,
+    `Security pass of batch ${batch}, run beside the audit. The diff: one call, \`mkdir -p "$(${tmpCommand})" && cctoolkit batch-baseline diff ${workFile} ${batch} --code > "$(${tmpCommand})/security-${batch}.diff"\`, then read \`${securityDiff}\` (${TMP}). That diff is what you review, with the whole of each function it modifies; the suites are green, never build nor run one.`,
     'Return the findings through the structured output.',
   ].join('\n'),
   { agentType: 'cctoolkit:security-reviewer', schema: SECURITY, phase: 'Audit', label: 'security', model: 'sonnet', effort: 'medium' },

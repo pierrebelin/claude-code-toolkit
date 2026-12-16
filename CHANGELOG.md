@@ -4,6 +4,15 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.34.0 — 2026-12-16
+
+- `cctoolkit` `security-reviewer`: a defect in a function the change modifies is now a finding, even when its defective line is untouched. Before, a pass saw only the lines the diff brings, and a defect already in a handler the batch edits went through every closing unseen. The rest of the existing code stays out of the pass: a periodic full audit of the repo remains its necessary complement.
+- `cctoolkit` `security-reviewer`: an exposure is no longer excused because a sibling route already serves the same information (rule of 2.33.0 withdrawn): two routes that leak would excuse each other. Both are findings.
+- `cctoolkit` `security-reviewer`: the trust given to privileged content authors (templates, scripts, configuration) is read from the repo's rules file (`security.guidance`). Unset, a finding that depends on it is Major and says it assumed the authors untrusted, so two passes no longer judge the same author two ways.
+- `cctoolkit` `security-reviewer`: no finding for a command run on constant paths in a build script, nor for a missing SRI in documentation the application does not serve.
+- `cctoolkit` `security-reviewer`: the classes read closer to the defects met — recursive cycle detection under resource exhaustion; the guard compared with the handlers of the same folder or route family; the child's membership checked before the parent's state; rate limiters and permits among the shared resources taken before authorisation.
+- `cctoolkit` `/verify-ddd-tdd --axes Security` applies the same pass, its exclusions included.
+
 ## 2.33.0 — 2026-12-15
 
 - `cctoolkit` `security-reviewer`: the security pass of every `run-lot` closing, and of `/verify-ddd-tdd --axes Security`, now looks for what an authenticated caller can do. That covers:
