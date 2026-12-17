@@ -1,0 +1,65 @@
+{
+  "opencode": "2.5.1",
+  "tools": {
+    "read": {
+      "claude": "Read",
+      "input": { "file_path": "path", "offset": "offset", "limit": "limit" },
+      "notes": "path relative to the session directory or absolute: the bridge gives Claude an absolute file_path. offset is 1-based, limit capped at 2000; path may name a directory."
+    },
+    "shell": {
+      "claude": "Bash",
+      "input": { "command": "command", "timeout": "timeout", "run_in_background": "background" },
+      "extra": ["workdir"],
+      "notes": "workdir has no Claude field: the bridge prefixes the command with cd <workdir> && when it is set, so a guard sees where it runs."
+    },
+    "edit": {
+      "claude": "Edit",
+      "input": { "file_path": "path", "old_string": "oldString", "new_string": "newString", "replace_all": "replaceAll" }
+    },
+    "write": {
+      "claude": "Write",
+      "input": { "file_path": "path", "content": "content" }
+    },
+    "patch": {
+      "claude": "Edit|Write",
+      "input": { "patchText": "patchText" },
+      "notes": "Offered to some models in place of edit/write. One call may add, update and delete several files: the bridge splits patchText per file (*** Add File: → Write, *** Update File: / *** Delete File: → Edit) and runs the Edit|Write hooks once per file, a deny of any one blocking the whole call."
+    },
+    "subagent": {
+      "claude": "Agent",
+      "input": { "subagent_type": "agent", "description": "description", "prompt": "prompt", "model": "model" },
+      "extra": ["sessionID"],
+      "notes": "Always returns at once; no run_in_background. model is providerID/modelID, not sonnet|haiku|opus."
+    },
+    "glob": {
+      "claude": "Glob",
+      "input": { "pattern": "pattern", "path": "path" },
+      "extra": ["hidden", "limit"]
+    },
+    "grep": {
+      "claude": "Grep",
+      "input": { "pattern": "pattern", "path": "path", "glob": "include" },
+      "extra": ["literal", "caseSensitive", "limit"],
+      "notes": "Claude's -i is caseSensitive: false; no output_mode, no context lines."
+    },
+    "question": {
+      "claude": "AskUserQuestion",
+      "input": { "questions": "questions" },
+      "notes": "Each question: question, header (max 30 chars), options[{label, description}], multiple in place of multiSelect."
+    },
+    "skill": {
+      "claude": "Skill",
+      "input": { "skill": "id" }
+    },
+    "webfetch": {
+      "claude": "WebFetch",
+      "input": { "url": "url" },
+      "extra": ["format", "timeout"],
+      "notes": "No prompt field: the page comes back whole."
+    },
+    "websearch": {
+      "claude": "WebSearch",
+      "input": { "query": "query" }
+    }
+  }
+}

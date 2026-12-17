@@ -24,3 +24,6 @@ Code: `spike/plugin.ts` (server plugin, bridge to `hooks/read-bounds.sh`, `workf
 - `subagent` always returns at once; the parent is woken by a notice when the child goes idle.
 - `session.wait`, `idle` and `step` are `experimental`.
 - The model tried to evade a string-matching guard (obfuscated path, read the plugin source and its log): guards must check resolved paths, and the kit's agents need `permissions` keeping them out of `.opencode/` and the bridge's logs.
+- (S1) Besides `edit`/`write`, OpenCode registers a `patch` tool (`patchText`, add/update/delete of several files in one call): a guard on edit/write alone is bypassed through it.
+- (S1) `ctx.tool.list()` gives every tool's input as an Effect schema: `Schema.toJsonSchemaDocument` (effect 4.1) turns it into JSON Schema. Tool paths are relative to the session directory.
+- (S1) The `define` of `@opencode/plugin`'s types has no runtime export: type the plugin `Plugin.Plugin` instead.
