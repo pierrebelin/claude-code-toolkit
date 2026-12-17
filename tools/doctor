@@ -98,7 +98,7 @@ for f in "$OC" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"; do
   while IFS= read -r s; do
     case "$s" in
       *cctoolkit*) enabled_in="$enabled_in $name"; break ;;
-      file://*) d=${s#file://}; [ -d "$d/opencode" ] && d=$d/opencode  # the npm package's root
+      file://*) d=${s#file://}; [ -d "$d/opencode" ] && d=$d/opencode  # an installed package's root
         [ -f "$d/harness.json" ] && [ -f "$d/../hooks/hooks.json" ] && { enabled_in="$enabled_in $name"; break; } ;;
     esac
   done <<EOF

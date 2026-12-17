@@ -2,12 +2,12 @@
 name: kit-init
 disable-model-invocation: true
 description: "Run once per repo after enabling cctoolkit, or to reconfigure it: stack, preset, language, kit.config.json, rules, preset skills, settings, doctor."
-argument-hint: "[optional preset name] [claude|opencode]"
+argument-hint: "[optional preset name]"
 ---
 
 # Set up cctoolkit in this repo
 
-A plugin ships skills, agents and hooks — never rules, settings or config, nor a skill bound to one layout. This skill writes the repo's side: `.claude/kit.config.json`, `.claude/rules/`, the preset's `.claude/skills/`, the merged `.claude/settings.json` — under OpenCode the merged `opencode.json` instead —, `.claude/.gitignore`, `.claude/.gitattributes`, and on request `.caveman.json`. Nothing else.
+A plugin ships skills, agents and hooks — never rules, settings or config, nor a skill bound to one layout. This skill writes the repo's side: `.claude/kit.config.json`, `.claude/rules/`, the preset's `.claude/skills/`, the merged `.claude/settings.json` for Claude Code and/or the merged `opencode.json` for OpenCode — the harness asked in §2 —, `.claude/.gitignore`, `.claude/.gitattributes`, and on request `.caveman.json`. Nothing else.
 
 $ARGUMENTS
 
@@ -17,14 +17,15 @@ Run from the repo root, after `/clear`. Kit files: `$(cctoolkit root)` — read 
 
 ## 1. Detect
 
-One message: `cctoolkit detect-stack` and `cctoolkit doctor`. `detect-stack` prints JSON: `stacks` (manifest evidence, `testFramework`, `product` guess), `presets` ranked by `useCaseFolders` (use-case folders each preset's markers recognise in the real tree, with `sample`), `fits` (false = no preset recognises one), `layers` (top code folders), `existing` (config, rules, settings, `opencodeConfig`, and `statusline`: a `.claude/statusline-command.sh` left by a kit before 2.30.0), `harness` (`claude`, or `opencode` when the OpenCode adapter runs the kit; an argument `claude` / `opencode` overrides it).
+One message: `cctoolkit detect-stack` and `cctoolkit doctor`. `detect-stack` prints JSON: `stacks` (manifest evidence, `testFramework`, `product` guess), `presets` ranked by `useCaseFolders` (use-case folders each preset's markers recognise in the real tree, with `sample`), `fits` (false = no preset recognises one), `layers` (top code folders), `existing` (config, rules, settings, `opencodeConfig`, and `statusline`: a `.claude/statusline-command.sh` left by a kit before 2.30.0), `harness` (`claude`, or `opencode` when the OpenCode adapter runs the kit).
 
 No stack detected → stop: the kit needs code to anchor on; say which manifests were looked for.
 
 ## 2. Choose
 
-One AskUserQuestion call, up to four questions:
+One AskUserQuestion call, up to four questions — five with **Product**: then **Harness** goes alone in a second call:
 
+- **Harness** — which tool this repo is set up for: `Claude Code`, `OpenCode`, several may be picked (a team using both). Preselected: the running one (`harness`), plus the other when its file is already there (`existing.settings` for Claude Code, `existing.opencodeConfig` for OpenCode); each option's description names what §5 writes for it (`.claude/settings.json` / `opencode.json`). Never taken from the arguments.
 - **Preset** — `presets` in their order, the first marked `(Recommended)` when `useCaseFolders > 0`; each option's description: `useCaseFolders` + two `sample` paths + `rulePack: true` → "ships layer rules", `skillPack: true` → "ships test skills". Argument naming a preset → preselect it. `fits: false` → first option `None fits — draft rules from the code (Recommended)`, then the presets.
 - **Documents' language** (`language.docs`) — specs, plans, batch sheets, handler sheets, reports. Options: `fr`, `en`; Other for any code.
 - **Code language** (`language.code`) — test names, comments: `en` (Recommended), `fr`.
@@ -74,7 +75,7 @@ A target folder that exists → compare file by file after substitution (`diff -
 
 Source: `$(cctoolkit root)/templates/`. Edit with the Edit tool, never a script: the auto-mode classifier refuses scripts on settings files.
 
-**Harness `opencode`.** The first bullet's rules, written Claude Code's way, go to `cctoolkit opencode-config` instead of `.claude/settings.json`: one `--allow` / `--deny` per rule the stack adds (`--allow 'Bash(cargo *)'`, `--deny 'Read(./target/**)'`, each `--allow 'Edit(<dir>/**)'`), one `--except` per template rule the stack drops (`--except 'Bash(dotnet *)' --except 'Read(./obj/**)' --except 'Read(./bin/**)'` off .NET). Run it with `--write`, no question asked: it only adds — never removes or changes a key, a rule of the repo's own stays as it is (`= kept` line, into the report) — and also names the rules in `instructions` and pins the plugin. The settings bullet's plugin advice, the statusline and `settings.local.json` bullets are Claude Code's: skipped. `.gitignore`, `.gitattributes` and `.caveman.json` as below — the hooks write under `.claude/` either way.
+**Harness.** Claude Code picked → the bullets below. OpenCode picked → the first bullet's rules, written Claude Code's way, also go to `cctoolkit opencode-config`: one `--allow` / `--deny` per rule the stack adds (`--allow 'Bash(cargo *)'`, `--deny 'Read(./target/**)'`, each `--allow 'Edit(<dir>/**)'`), one `--except` per template rule the stack drops (`--except 'Bash(dotnet *)' --except 'Read(./obj/**)' --except 'Read(./bin/**)'` off .NET). Run it with `--write`, no question asked: it only adds — never removes or changes a key, a rule of the repo's own stays as it is (`= kept` line, into the report) — and also names the rules in `instructions` and pins the plugin. OpenCode alone → the settings bullet itself, its plugin advice, the statusline and `settings.local.json` bullets are Claude Code's: skipped. `.gitignore`, `.gitattributes` and `.caveman.json` as below whatever the harness — the hooks write under `.claude/` either way.
 
 - `.claude/settings.json` — merge `templates/settings.json`: `permissions.allow` / `deny` as a union (`Bash(dotnet *)` and the `obj` / `bin` denials on a .NET repo only; another stack gets its build tool — `Bash(cargo *)`, `Bash(npm *)`, `Bash(mvn *)`, `Bash(./gradlew *)` — and its build output denied — `Read(./target/**)`, `Read(./node_modules/**)`), `env` keys absent only. `Edit` is never granted bare: one `Edit(<dir>/**)` per folder that exists among `layout.sources.roots`, `layout.tests.roots`, `knowledge.root` (even absent: `/cctoolkit:knowledge-sync` creates it), `todo` and `run.archive` when set, plus the stack manifest at the root (`Edit(Cargo.toml)`, `Edit(package.json)`…). The settings file is committed and binds every clone: a bare `Edit`, `Bash(xargs *)` or `Bash(python3 *)` would let any file — `.claude/` included — change, or any command run, without a prompt. Never write `enabledPlugins` or `extraKnownMarketplaces` yourself — the classifier refuses an agent enabling plugins. Plugin enabled at user scope only (doctor `plugin enabled` line names `~/.claude/settings.json`) → tell the user to run `! claude plugin marketplace add pierrebelin/claude-code-toolkit --scope project` then `! claude plugin install cctoolkit@cctoolkit --scope project`, so clones and worktrees get it. Enabled at local scope → no such advice while the marketplace is a local path (it would commit an `enabledPlugins` key teammates cannot resolve): worktrees get it through `cctoolkit install-git-hooks`, project scope comes with a GitHub marketplace (`INSTALL.md`).
 - No statusline: the `context-band` mod draws the kit's line (`mods/README.md`). `existing.statusline` true → the script and the `statusLine` key it is wired by are kept, never removed; the report says `context-band` replaces them and that removing both is the user's call.
@@ -87,14 +88,14 @@ Source: `$(cctoolkit root)/templates/`. Edit with the Edit tool, never a script:
 
 First, the mechanical fixes doctor asked for in §1, one message: `FAIL git post-checkout hook` → `cctoolkit install-git-hooks`. A call refused → its `!` line in the report, no retry.
 
-Then `cctoolkit doctor`. Then one summary:
+Then `cctoolkit doctor`, once per harness picked: `CCTOOLKIT_HARNESS=opencode cctoolkit doctor` checks the OpenCode side from Claude Code, `CCTOOLKIT_HARNESS=claude cctoolkit doctor` the Claude Code side from OpenCode. Then one summary:
 
 | File | Action |
 |---|---|
 | `.claude/kit.config.json` | written / kept / merged — keys set |
 | `.claude/rules/…` | copied / drafted / kept, one row each |
 | `.claude/skills/tests-*` | copied / kept / replaced / merged, one row each |
-| `.claude/settings.json` (`opencode.json` under OpenCode), `.gitignore`, `.gitattributes` | merged / created / kept |
+| `.claude/settings.json` and/or `opencode.json` (the harness picked), `.gitignore`, `.gitattributes` | merged / created / kept |
 | `.caveman.json` | written with its mode / not asked (caveman unused) / declined |
 
 Then each doctor `FAIL` / `WARN` line verbatim with its fix, drafted rules listed as "to review", and the next step: no knowledge base yet (no `knowledge.root` folder) → `/cctoolkit:knowledge-sync` first, which builds it from the rule sheets, the code and the tests, then `/cctoolkit:business-spec <feature>`. Opt-in, the kit's line under the prompt (Claude Code only): `! claude plugin install context-band@cctoolkit --scope project`, then a restart. Last line, opt-in: `cctoolkit install-git-hooks --pre-commit` reminds at each commit that the base may lag behind the staged handlers — never blocking. `!` lines left to the user (§6 refusals) → the next step comes after them: `cctoolkit doctor` again. Nothing committed.

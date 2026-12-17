@@ -45,14 +45,25 @@
       }
     },
     {
-      "name": "from the npm package the plugin is the package itself, name@version, and a file:// entry naming the package's root is the kit's, replaced",
+      "name": "installed (no .git at the kit's root) the plugin is the kit's Git repository at its release tag, from the root package.json, and a file:// entry naming an installed package's root is the kit's, replaced",
       "env": {
         "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
       },
-      "cmd": "R={{FIX}}/occ-{{SID}}\nP={{FIX}}/ocp-{{SID}}\nmkdir -p $R $P/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks $P/\ncp {{KIT}}/opencode/harness.json $P/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\"}' > $P/package.json\nprintf '{\"plugins\":[\"file://%s\"]}' $P > $R/opencode.json\npython3 $P/scripts/opencode-config.py --write | grep '^~ plugin'\njq -c .plugins $R/opencode.json",
+      "cmd": "R={{FIX}}/occ-{{SID}}\nP={{FIX}}/ocp-{{SID}}\nmkdir -p $R $P/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks $P/\ncp {{KIT}}/opencode/harness.json $P/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\",\"repository\":{\"url\":\"git+https://example.invalid/k.git\"}}' > $P/package.json\nprintf '{\"plugins\":[\"file://%s\"]}' $P > $R/opencode.json\npython3 $P/scripts/opencode-config.py --write | grep '^~ plugin'\njq -c .plugins $R/opencode.json",
       "expect": {
         "exit": 0,
-        "stdout": "~ plugin cctoolkit-opencode@9.9.9\n[\"cctoolkit-opencode@9.9.9\"]"
+        "stdout": "~ plugin git+https://example.invalid/k.git#cctoolkit--v9.9.9\n[\"git+https://example.invalid/k.git#cctoolkit--v9.9.9\"]"
+      }
+    },
+    {
+      "name": "from a checkout (a .git at the kit's root) the plugin is the checkout's own adapter, file://, the root package.json notwithstanding",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nP={{FIX}}/ocp-{{SID}}\nmkdir -p $R $P/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks $P/\ncp {{KIT}}/opencode/harness.json $P/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\",\"repository\":{\"url\":\"git+https://example.invalid/k.git\"}}' > $P/package.json\nmkdir $P/.git\npython3 $P/scripts/opencode-config.py --write | grep -c '^+ plugin file://'\njq -r '.plugins[]' $R/opencode.json | sed \"s#^file://$P/#<kit>/#\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "1\n<kit>/opencode"
       }
     }
   ]

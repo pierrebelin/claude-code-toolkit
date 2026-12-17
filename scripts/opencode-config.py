@@ -4,10 +4,11 @@
     cctoolkit opencode-config [--write] [--allow|--deny|--ask RULE]... [--except RULE]... [--plugin SPEC]
 
 Merges into `<repo>/opencode.json`, never removing a key, entry or rule it holds:
-- `plugins`: the kit's adapter unless `--plugin` names another spec — `cctoolkit-opencode@<version>` when the
-  kit is that npm package (its `package.json` at the kit's root), `file://<kit>/opencode` from a checkout; an entry
-  already naming the kit (`cctoolkit` in it, or a directory holding `harness.json` beside the kit's `hooks/`)
-  is replaced, the others kept;
+- `plugins`: the kit's adapter unless `--plugin` names another spec — the kit's Git repository at the release tag
+  of its version (`git+https://…/claude-code-toolkit.git#cctoolkit--v<version>`, from the kit's root `package.json`:
+  OpenCode installs it from there, no npm registry), `file://<kit>/opencode` from a checkout (a `.git` at the kit's
+  root); an entry already naming the kit (`cctoolkit` in it, or a directory holding `harness.json` beside the kit's
+  `hooks/`) is replaced, the others kept;
 - `permissions`: the rules of `templates/settings.json` (`permissions.allow`, `deny`, `ask`) plus the
   `--allow` / `--deny` / `--ask` rules, less the template's rules named by `--except` (`Bash(dotnet *)` off a
   .NET repo), all written Claude Code's way (`Bash(cargo *)`, `Read(./target/**)`,
@@ -116,12 +117,15 @@ def translate(h, rule, effect):
 
 
 def default_spec():
-    """The npm package's own name and version when the kit is the published package, else the checkout's adapter."""
+    """A checkout's own adapter; else the kit's repository at its release tag, as OpenCode installs a Git package."""
+    if (KIT / ".git").exists():
+        return Path(KIT / "opencode").as_uri()
     try:
         pkg = json.loads((KIT / "package.json").read_text(encoding="utf-8"))
-        if pkg.get("name") and pkg.get("version"):
-            return f"{pkg['name']}@{pkg['version']}"
-    except (OSError, ValueError):
+        url, ver = (pkg.get("repository") or {}).get("url"), pkg.get("version")
+        if url and ver:
+            return f"{url}#cctoolkit--v{ver}"
+    except (OSError, ValueError, AttributeError):
         pass
     return Path(KIT / "opencode").as_uri()
 
@@ -134,7 +138,7 @@ def is_kit_plugin(entry):
         return True
     if spec.startswith("file://"):
         p = Path(re.sub(r"^file://", "", spec))
-        # The checkout's adapter directory, or the npm package's root (the adapter under opencode/).
+        # The checkout's adapter directory, or an installed package's root (the adapter under opencode/).
         return any((d / "harness.json").is_file() and (d.parent / "hooks" / "hooks.json").is_file() for d in (p, p / "opencode"))
     return False
 

@@ -1,6 +1,6 @@
 {
   "name": "cctoolkit-opencode",
-  "version": "2.33.0",
+  "version": "3.0.0",
   "private": true,
   "description": "cctoolkit adapter for OpenCode V2: the kit's hooks, skills, agents and workflows, unchanged, under OpenCode.",
   "license": "MIT",

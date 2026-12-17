@@ -198,12 +198,23 @@
       }
     },
     {
-      "name": "under OpenCode a file:// plugin naming the npm package's root (the adapter under opencode/) is the kit",
+      "name": "under OpenCode a file:// plugin naming an installed package's root (the adapter under opencode/) is the kit",
       "env": {
         "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
         "CCTOOLKIT_HARNESS": "opencode"
       },
       "cmd": "R={{FIX}}/doc-{{SID}}\nP={{FIX}}/dop-{{SID}}\nmkdir -p $R/.claude $P/opencode $P/hooks\ncp {{KIT}}/opencode/harness.json $P/opencode/\ncp {{KIT}}/hooks/hooks.json $P/hooks/\nprintf '{\"plugins\":[\"file://%s\"]}' $P > $R/opencode.json\nbash {{KIT}}/tools/doctor --quick | grep -E '^(ok|FAIL) +plugin enabled' | awk '{print $1, $2, $3}'",
+      "expect": {
+        "stdout": "ok plugin enabled"
+      }
+    },
+    {
+      "name": "under OpenCode the kit's Git repository at a release tag is the kit",
+      "env": {
+        "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/doc-{{SID}}\nmkdir -p $R/.claude\nprintf '%s' '{\"plugins\":[\"git+https://example.invalid/k.git#cctoolkit--v1.0.0\"]}' > $R/opencode.json\nbash {{KIT}}/tools/doctor --quick | grep -E '^(ok|FAIL) +plugin enabled' | awk '{print $1, $2, $3}'",
       "expect": {
         "stdout": "ok plugin enabled"
       }

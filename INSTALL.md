@@ -50,17 +50,19 @@ It **never overwrites** a file that differs: it shows the difference and asks ke
 
 ## OpenCode
 
-The kit also runs under OpenCode V2 (tested version: `opencode` in [`opencode/harness.json`](opencode/harness.json)), through the adapter in [`opencode/`](opencode/README.md): the same hooks, skills, agents, commands and workflows, `/cctoolkit:<name>` included. It is the npm package `cctoolkit-opencode`, the whole kit inside, with the kit's version.
+The kit also runs under OpenCode V2 (tested version: `opencode` in [`opencode/harness.json`](opencode/harness.json)), through the adapter in [`opencode/`](opencode/README.md): the same hooks, skills, agents, commands and workflows, `/cctoolkit:<name>` included. OpenCode installs it from this Git repository at a release tag (the root `package.json`, the whole kit inside) — no npm registry.
 
-1. In the repo's `opencode.json`, add the package to `plugins` (create the file if there is none):
-   ```json
-   { "$schema": "https://opencode.ai/v2/cli.json", "plugins": ["cctoolkit-opencode@<version>"] }
-   ```
-   `<version>`: the latest of the [releases](https://github.com/pierrebelin/claude-code-toolkit/releases). OpenCode installs the package itself.
-2. Start OpenCode at the repo root, then run **`/cctoolkit:kit-init`**, as in [step 2](#2-run-cctoolkitkit-init): the adapter tells it the harness, so it writes through `cctoolkit opencode-config` instead of `.claude/settings.json` — merged into `opencode.json`, never removing anything: the plugin pinned to the package's version, the template's permissions translated (`templates/settings.json`) plus the stack's, `.claude/rules/*.md` in `instructions`, the bridge's state (`.opencode/cctoolkit/`) denied to every agent and git-ignored.
+1. Put the kit in the repo's `opencode.json`, either way:
+   - **from Claude Code**, the kit installed ([step 1](#1-install-the-plugin)): **`/cctoolkit:kit-init`** at the repo root, and pick OpenCode when it asks which harness — Claude Code too for a team using both. It writes `opencode.json` through `cctoolkit opencode-config` (step 2 below), the plugin pinned to the tag of the installed kit's version;
+   - **by hand**, OpenCode alone: in `opencode.json` (create it if there is none)
+     ```json
+     { "$schema": "https://opencode.ai/v2/cli.json", "plugins": ["git+https://github.com/pierrebelin/claude-code-toolkit.git#cctoolkit--v<version>"] }
+     ```
+     `<version>`: the latest of the [releases](https://github.com/pierrebelin/claude-code-toolkit/releases).
+2. Start OpenCode at the repo root — it installs the plugin itself — then run **`/cctoolkit:kit-init`**, as in [step 2](#2-run-cctoolkitkit-init) (after `/cctoolkit:kit-init` from Claude Code, only to review: it changes nothing more): it asks which harness, OpenCode preselected, and writes through `cctoolkit opencode-config` — merged into `opencode.json`, never removing anything: the plugin pinned to the kit's tag, the template's permissions translated (`templates/settings.json`) plus the stack's, `.claude/rules/*.md` in `instructions`, the bridge's state (`.opencode/cctoolkit/`) denied to every agent and git-ignored.
 3. `cctoolkit doctor` → no `FAIL` line: it checks `opencode.json` (`plugin enabled`, `rules loaded`) and the `opencode` version. Commit `opencode.json`: every clone and worktree gets the kit.
 
-**Updating**: change the version in `plugins`, restart OpenCode, then re-run `/cctoolkit:kit-init` when the [CHANGELOG](CHANGELOG.md) lists **Rules changed** or **Skills changed**.
+**Updating**: change the tag in `plugins` (or re-run `/cctoolkit:kit-init` from an updated Claude Code install, OpenCode picked), restart OpenCode, then re-run `/cctoolkit:kit-init` when the [CHANGELOG](CHANGELOG.md) lists **Rules changed** or **Skills changed**.
 
 **From a checkout** (to work on the kit): `<checkout>/bin/cctoolkit opencode-config --write` from the repo's root puts `file://<checkout>/opencode` in `plugins`, then steps 2 and 3. Nothing to install: the adapter imports only Node's own modules.
 
