@@ -1,6 +1,6 @@
 # opencode/ — the kit under OpenCode V2
 
-An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hooks/hooks.json`, the skills, the agents and the Workflow scripts, unchanged, translated on load. Nothing under the kit's other folders depends on it. Published to npm as `cctoolkit-opencode`, the kit inside, with the kit's version (`dev/opencode-pack.sh`); its history is `dev/opencode-port/PLAN.md`.
+An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hooks/hooks.json`, the skills, the agents and the Workflow scripts, unchanged, translated on load. Nothing under the kit's other folders depends on it. With the root `package.json`, the package `cctoolkit-opencode` that OpenCode installs from this repository at a release tag (`git+https://…#cctoolkit--v<version>`), the kit inside, with the kit's version — never published to npm; its history is `dev/opencode-port/PLAN.md`.
 
 | File | What |
 |------|------|
