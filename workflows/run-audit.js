@@ -86,7 +86,7 @@ const pre = await agent(
     '   A doctor line starting `FAIL` → `ok: false`, `failure` = that line verbatim, every other field empty or 0, stop.',
     `2. \`cctoolkit audit-worktree create${ref ? ` --ref ${ref}` : ''}\` → its JSON line: \`worktree\` = \`path\`, \`commit\`, \`branch\`, \`copied\`. Exit ≠ 0 → \`ok: false\`, \`failure\` = its stderr, stop.`,
     '3. In one message, `C` = the commit\'s first 12 characters:',
-    '   - stack: `cd <worktree> && if ls *.sln *.slnx >/dev/null 2>&1 || ls */*.csproj >/dev/null 2>&1; then echo dotnet; else echo none; fi` — `none` → `ok: false`, `failure` = `no .NET solution found`, stop;',
+    '   - stack: `cd <worktree> && if ls *.sln >/dev/null 2>&1 || ls *.slnx >/dev/null 2>&1 || ls */*.csproj >/dev/null 2>&1; then echo dotnet; else echo none; fi` — `none` → `ok: false`, `failure` = `no .NET solution found`, stop;',
     '   - `project`: the `.sln` name without extension;',
     `   - \`tmp\` = \`cctoolkit run-work tmp audit-<C>\`, \`cache\` = \`cctoolkit run-work tmp stryker-<C>\`, both run from \`${checkout}\` (absolute paths, created: \`mkdir -p\`);`,
     `   - \`sinceTarget\`: \`metadata.commit\` of the newest \`${checkout}/docs/metrics/quality-report-*.json\` (else its \`stryker.since_target\`), else \`git -C <worktree> rev-list -1 HEAD~50\`, else empty;`,

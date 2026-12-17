@@ -3,13 +3,14 @@
 // the fake; the OpenCode host's agent, model and text mapping. Run: npm test.
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtempSync, writeFileSync } from "node:fs"
+import { appendFileSync, mkdtempSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { KIT_DIR, loadHarness } from "../src/bridge/harness.ts"
 import { toClaude, fromClaude } from "../src/bridge/payload.ts"
-import { agentOf, host, lastAssistantText, modelOf, refuseNested } from "../src/workflow/opencode.ts"
+import { agentOf, host, lastAssistantText, modelOf, parentFromInfo, refuseNested } from "../src/workflow/opencode.ts"
 import { agentText, NUDGE, Results, Run, type AgentSpec, type Host } from "../src/workflow/runner.ts"
+import { callKey, journalPath, newRunId, notification, readCache, RUN_ID } from "../src/workflow/jobs.ts"
 import { kitWorkflows, parseScript, compile } from "../src/workflow/script.ts"
 import { schemaError, violation } from "../src/workflow/schema.ts"
 
@@ -233,16 +234,91 @@ test("host: agent, model and variant of an agent(); its child session; the last 
   const sid = await hst.create(spec({ model: "haiku", effort: "low", label: "apply", workflow: "run-merge" }))
   await hst.send(sid, "go")
   assert.deepEqual(calls, [
-    ["create", { parentID: "ses_p", title: "run-merge · apply", agent: "general", model: { providerID: "p", id: "small", variant: "low" }, location: { directory: "/repo" } }],
+    ["create", { title: "run-merge · apply", agent: "general", model: { providerID: "p", id: "small", variant: "low" }, location: { directory: "/repo" }, metadata: { cctoolkit: { parentID: "ses_p", workflow: "run-merge", label: "apply" } } }],
     ["prompt", { sessionID: "ses_c", text: "go" }],
     ["wait", { sessionID: "ses_c" }],
   ])
   assert.equal(await hst.finalText(sid), "the answer")
   assert.equal(lastAssistantText([{ type: "assistant", text: "t" }]), "t")
+  // Done: archived, out of the session lists.
+  const updated: object[] = []
+  await host({ session: { ...session, update: async (i: object) => { updated.push(i) } }, harness: h, models: {}, agentModels: {}, variants: async () => [], projectDir: "/repo", parentID: "ses_p" }).release?.("ses_c")
+  assert.deepEqual(updated, [{ sessionID: "ses_c", archived: true }])
+  // The bridge's parent: OpenCode's parentID, else the caller in a workflow agent's metadata.
+  assert.equal(parentFromInfo({ parentID: "ses_a" }), "ses_a")
+  assert.equal(parentFromInfo({ data: { metadata: { cctoolkit: { parentID: "ses_p" } } } }), "ses_p")
+  assert.equal(parentFromInfo({ id: "ses_root" }), null)
 })
 
-test("a workflow agent's own `workflow` call is refused (Code Mode still offers it)", () => {
+test("a workflow agent's own `workflow` or `workflow_stop` call is refused (Code Mode still offers them)", () => {
   assert.match(refuseNested("workflow", true) ?? "", /^workflow: refused — you are an agent of a running workflow/)
+  assert.ok(refuseNested("workflow_stop", true))
   assert.equal(refuseNested("workflow", false), null)
   assert.equal(refuseNested("shell", true), null)
+})
+
+test("resume: agent() calls replay from the journal up to the first failed or changed one, every later call runs again", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "cct-jr-"))
+  const body = (third: string) => scriptFile(`
+    const a = await agent('one', { label: 'a' })
+    const [b, c] = await parallel([() => agent('two', { label: 'b' }), () => agent('${third}', { label: 'c' })])
+    const d = await agent('four', { label: 'd' })
+    return [a, b, c, d]`)
+  const first = newRunId()
+  assert.match(first, RUN_ID)
+  const file = journalPath(dir, first)
+  const r1 = runWith((spec) => (spec.label === "c" ? undefined : `${spec.label}1`), { journal: (o) => appendFileSync(file, JSON.stringify(o) + "\n") })
+  // c returns "" (no text): kept; a run where b failed would stop the reuse at b.
+  assert.deepEqual(await r1.run.workflow({ scriptPath: body("three") }, undefined), ["a1", "b1", "", "d1"])
+  const cache = readCache(dir, first)
+  assert.deepEqual([...cache.keys()].sort(), [0, 1, 2, 3])
+  assert.equal(cache.get(0)?.key, callKey("one", { label: "a", phase: "" }))
+
+  // Same script: everything reused, no agent created.
+  const r2 = runWith(() => "new", { cache })
+  assert.deepEqual(await r2.run.workflow({ scriptPath: body("three") }, undefined), ["a1", "b1", "", "d1"])
+  assert.equal(r2.specs.length, 0)
+  assert.equal(r2.run.reused, 4)
+
+  // Third call edited: a and b reused, c and every call after it (d) run again.
+  const r3 = runWith((spec) => `${spec.label}3`, { cache })
+  assert.deepEqual(await r3.run.workflow({ scriptPath: body("THREE") }, undefined), ["a1", "b1", "c3", "d3"])
+  assert.deepEqual(r3.specs.map((x) => x.label), ["c", "d"])
+  assert.ok(r3.journal.some((j) => (j as { cached?: boolean; label: string }).cached && (j as { label: string }).label === "b"))
+
+  // A failed call (null) is never reused.
+  const failed = newRunId()
+  writeFileSync(journalPath(dir, failed), [JSON.stringify({ kind: "done", index: 0, key: callKey("one", { label: "a", phase: "" }), result: null }), "not json", ""].join("\n"))
+  assert.equal(readCache(dir, failed).size, 0)
+  assert.throws(() => readCache(dir, "wf_nothere1"), /no journal/)
+  assert.throws(() => readCache(dir, "../x"), /not a run id/)
+})
+
+test("stop: an aborted run interrupts its live agents, skips the nudge, and its next agent() throws", async () => {
+  const results = new Results()
+  const controller = new AbortController()
+  const interrupted: string[] = []
+  let n = 0
+  const hst: Host = {
+    async create() { return `s${++n}` },
+    async send(sid) { if (sid === "s1") { controller.abort(); await new Promise((r) => setTimeout(r, 1)) } },
+    async finalText() { return "" },
+    async interrupt(sid) { interrupted.push(sid) },
+  }
+  const p = scriptFile(`
+    const a = await agent('x', { schema: { type: 'object' }, label: 'a' })
+    let e = ''; try { await agent('y') } catch (x) { e = x.message }
+    return { a, e }`)
+  const out = await new Run({ host: hst, results, kitDir: KIT_DIR, projectDir: "/repo", signal: controller.signal }).workflow({ scriptPath: p }, undefined)
+  assert.deepEqual(out, { a: null, e: "workflow aborted" })
+  assert.deepEqual(interrupted, ["s1"])
+  assert.equal(n, 1)
+})
+
+test("notification: Claude Code's task-notification shape, the result as JSON or the error", () => {
+  const ok = notification({ runId: "wf_abc123", workflow: "cctoolkit:run-merge", status: "completed", result: { state: "written" }, journal: "/j.jsonl", cached: 2 })
+  assert.match(ok, /^<task-notification>\n<task-id>wf_abc123<\/task-id>\n<status>completed<\/status>/)
+  assert.match(ok, /2 agent results reused/)
+  assert.match(ok, /<result>\n\{\n {2}"state": "written"\n\}\n<\/result>/)
+  assert.match(notification({ runId: "wf_abc123", workflow: "w", status: "failed", error: "boom", journal: "/j" }), /<error>boom<\/error>/)
 })

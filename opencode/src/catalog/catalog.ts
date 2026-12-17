@@ -95,7 +95,7 @@ export const workflowSkillText = (id: string, meta: Meta): string =>
     "",
     ...(meta.whenToUse ? [meta.whenToUse, ""] : []),
     ...(meta.phases?.length ? ["Phases:", ...meta.phases.map((p) => `- ${p.title}${p.detail ? ` — ${p.detail}` : ""}`), ""] : []),
-    `Run it with one \`workflow\` tool call: \`name\` \`${id}\`, \`args\` the argument text exactly as the user or the launching skill gave it (a string; omit it when there is none). The call returns when the workflow ends, with what its script returns, as JSON: report from it. Never do the workflow's work yourself beside it, never launch it twice.`,
+    `Run it with one \`workflow\` tool call: \`name\` \`${id}\`, \`args\` the argument text exactly as the user or the launching skill gave it (a string; omit it when there is none). The call returns a run id at once and the workflow runs in the background: end your turn there. Its end comes back as a \`<task-notification>\` message carrying what its script returns, as JSON: report from it then. Never wait on it, never poll its journal, never do the workflow's work yourself beside it, never launch it twice. To stop it: \`workflow_stop\` with the run id.`,
   ].join("\n")
 
 export const loadAgents = (kitDir: string, lx: Lexicon, models: Models): KitAgent[] =>

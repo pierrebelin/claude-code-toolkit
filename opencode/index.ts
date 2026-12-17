@@ -12,8 +12,10 @@ import { HookTable } from "./src/bridge/hooks.ts"
 import { Transcripts } from "./src/bridge/transcript.ts"
 import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, loadWorkflowSkills, permissions, type Permission } from "./src/catalog/catalog.ts"
 import { configModels, resolveModels } from "./src/catalog/models.ts"
-import { host, refuseNested, RESULT_DESCRIPTION, RESULT_TOOL, WORKFLOW_DESCRIPTION, type SessionApi } from "./src/workflow/opencode.ts"
+import { Jobs, journalPath, newRunId, notification, readCache, STARTED, type RunStatus } from "./src/workflow/jobs.ts"
+import { host, parentFromInfo, refuseNested, RESULT_DESCRIPTION, RESULT_TOOL, STOP_DESCRIPTION, STOP_TOOL, WORKFLOW_DESCRIPTION, type SessionApi } from "./src/workflow/opencode.ts"
 import { Results, Run, type AgentSpec } from "./src/workflow/runner.ts"
+import { resolveScript } from "./src/workflow/script.ts"
 
 export { KIT_DIR }
 
@@ -126,7 +128,7 @@ const plugin: Plugin.Plugin = {
       const info = (await modelList).find((x) => { const i = x as { providerID?: string; id?: string }; return i.providerID === m.providerID && i.id === m.id }) as { variants?: Array<{ id: string }> } | undefined
       return (info?.variants ?? []).map((v) => v.id)
     }
-    let runs = 0
+    const jobs = new Jobs()
     await ctx.tool.transform((ed) => {
       ed.add({
         name: "workflow",
@@ -137,15 +139,20 @@ const plugin: Plugin.Plugin = {
             name: { type: "string", description: "The workflow: cctoolkit:<name> (run-lot, run-plan, run-change, run-merge, run-sync, run-audit)." },
             args: { description: "The value the script reads as `args`, verbatim: the argument text as given, or a JSON value." },
             scriptPath: { type: "string", description: "A script file to run instead of a named workflow, relative to the repo." },
+            resumeFromRunId: { type: "string", description: "A run id (wf_…) of this repo to resume: its agent results are reused up to the first call that failed or changed." },
           },
         },
         execute: async (input: unknown, tc: ToolCall) => {
-          const i = input as { name?: string; args?: unknown; scriptPath?: string }
+          const i = input as { name?: string; args?: unknown; scriptPath?: string; resumeFromRunId?: string }
           const ref = i.scriptPath ? { scriptPath: i.scriptPath } : String(i.name ?? "")
-          const n = ++runs
+          // An unknown name, an unreadable script or a missing journal fail the call itself, before anything runs.
+          const script = resolveScript(ref, KIT_DIR, root)
           const dir = join(state, "workflows")
           mkdirSync(dir, { recursive: true })
-          const file = join(dir, `${tc.sessionID}-${n}.jsonl`)
+          const cache = i.resumeFromRunId ? readCache(dir, i.resumeFromRunId) : undefined
+          const runId = newRunId()
+          const file = journalPath(dir, runId)
+          const controller = new AbortController()
           const run = new Run({
             host: host({
               session: ctx.session as unknown as SessionApi,
@@ -161,12 +168,36 @@ const plugin: Plugin.Plugin = {
             results,
             kitDir: KIT_DIR,
             projectDir: root,
-            journal: (o) => appendFileSync(file, JSON.stringify({ t: Date.now(), ...o }) + "\n"),
-            progress: (line) => void tc.progress({ title: line }).catch(() => {}),
-            signal: tc.signal,
+            journal: (o) => appendFileSync(file, JSON.stringify({ t: Date.now(), run: runId, ...o }) + "\n"),
+            signal: controller.signal,
+            ...(cache ? { cache } : {}),
           })
-          const out = await run.workflow(ref, i.args)
-          return { content: JSON.stringify(out ?? null, null, 2) }
+          const name = `cctoolkit:${script.meta.name}`
+          // Runs on after the call returns, as Claude Code's Workflow; its end wakes the calling session.
+          const done = run.script(script, i.args).then(
+            (result) => ({ status: (controller.signal.aborted ? "stopped" : "completed") as RunStatus, result }),
+            (e: Error) => ({ status: (controller.signal.aborted ? "stopped" : "failed") as RunStatus, error: e.message }),
+          ).then(async (end) => {
+            const text = notification({ runId, workflow: name, journal: file, cached: run.reused, ...end })
+            log?.({ kind: "workflow-end", runId, status: end.status })
+            await ctx.session.synthetic({ sessionID: tc.sessionID, text, description: `${name} ${end.status}`, delivery: "queue", resume: true } as never)
+          }).catch((e: Error) => log?.({ kind: "workflow-notify-failed", runId, message: e.message }))
+          jobs.add({ runId, workflow: name, sessionID: tc.sessionID, controller, done })
+          return { content: STARTED(runId, name, file, cache?.size ?? 0) }
+        },
+      } as never)
+      ed.add({
+        name: STOP_TOOL,
+        description: STOP_DESCRIPTION,
+        input: {
+          type: "object",
+          properties: { runId: { type: "string", description: "The run id the workflow tool returned (wf_…)." } },
+          required: ["runId"],
+        },
+        execute: async (input: unknown) => {
+          const id = String((input as { runId?: string }).runId ?? "")
+          if (!jobs.stop(id)) throw new Error(`No workflow run in progress with id ${id}.`)
+          return { content: `Run ${id} stopping: its agents are interrupted; its notification follows, status stopped.` }
         },
       } as never)
       ed.add({
@@ -192,8 +223,7 @@ const plugin: Plugin.Plugin = {
       parentOf: async (sessionID) => {
         if (!parents.has(sessionID)) {
           try {
-            const info = (await ctx.session.get({ sessionID } as never)) as { parentID?: string } | undefined
-            parents.set(sessionID, info?.parentID ?? null)
+            parents.set(sessionID, parentFromInfo(await ctx.session.get({ sessionID } as never)))
           } catch {
             return null
           }
@@ -241,7 +271,7 @@ const plugin: Plugin.Plugin = {
       const schema = results.schemaOf(e.sessionID)
       if (schema && e.tools[RESULT_TOOL]) e.tools[RESULT_TOOL] = { ...e.tools[RESULT_TOOL], input: schema as never }
       else delete e.tools[RESULT_TOOL]
-      if (workflowAgents.has(e.sessionID)) delete e.tools.workflow
+      if (workflowAgents.has(e.sessionID)) { delete e.tools.workflow; delete e.tools[STOP_TOOL] }
     })
   },
 }

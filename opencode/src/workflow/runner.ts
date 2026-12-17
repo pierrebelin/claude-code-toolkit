@@ -1,6 +1,7 @@
 // The Workflow API of Claude Code's Workflow tool, for the kit's scripts (workflows/*.js) run unchanged:
 // agent, parallel, pipeline, phase, log, workflow (one level), args, budget. Each agent() is one child session
 // of the calling session (Host), its structured output through the `workflow_result` tool (Results).
+import { callKey, type CachedCall } from "./jobs.ts"
 import { compile, resolveScript, type Script } from "./script.ts"
 import { schemaError, violation, type JsonSchema } from "./schema.ts"
 
@@ -39,6 +40,8 @@ export interface Host {
   finalText(sessionID: string): Promise<string>
   /** Stops a session's work (the run aborted). */
   interrupt?(sessionID: string): Promise<void>
+  /** The agent is done with its session (archived under OpenCode). */
+  release?(sessionID: string): Promise<void>
 }
 
 /**
@@ -112,12 +115,20 @@ export interface RunDeps {
   progress?: (line: string) => void
   limit?: number
   signal?: AbortSignal
+  /** A resumed run's reusable calls, by call index (jobs.ts readCache). */
+  cache?: Map<number, CachedCall>
 }
 
 /** One Workflow tool call: the top script and the workflows it nests, sharing the agent cap and counter. */
 export class Run {
   private readonly sem: Semaphore
   private agents = 0
+  /** agent() calls so far, in call order: a call's place for the positional cache. */
+  private calls = 0
+  /** False from the first call the cache cannot serve: it and every later call run again. */
+  private reuse = true
+  /** Calls served from the cache. */
+  reused = 0
   private readonly live = new Set<string>()
   private readonly d: RunDeps
 
@@ -185,6 +196,15 @@ export class Run {
     }
   }
 
+  /** The resumed run's value for this call, while every call before it was served the same way. */
+  private cached(index: number, key: string): CachedCall | undefined {
+    if (!this.reuse || !this.d.cache) return undefined
+    const c = this.d.cache.get(index)
+    if (c && c.key === key) return c
+    this.reuse = false
+    return undefined
+  }
+
   /** One agent(): null when its session fails or owes a structured result it never gave, as Claude Code's. */
   private async agent(prompt: string, opts: AgentOpts, phase: string, workflow: string): Promise<unknown> {
     if (this.d.signal?.aborted) throw new Error("workflow aborted")
@@ -192,10 +212,18 @@ export class Run {
       const err = schemaError(opts.schema)
       if (err) throw new Error(`agent(): ${err}`)
     }
-    if (opts.isolation) throw new Error(`agent(): isolation '${opts.isolation}' is not supported under OpenCode yet`)
+    if (opts.isolation) throw new Error(`agent(): isolation '${opts.isolation}' is not supported under OpenCode`)
+    const index = this.calls++
+    const key = callKey(String(prompt), { ...opts, phase })
+    const hit = this.cached(index, key)
+    if (hit) {
+      this.reused++
+      this.d.journal?.({ workflow, kind: "done", label: opts.label ?? `agent ${index + 1}`, index, key, cached: true, ms: 0, result: hit.result })
+      return structuredClone(hit.result)
+    }
     if (++this.agents > MAX_AGENTS) throw new Error(`agent(): more than ${MAX_AGENTS} agents in one run`)
     const spec: AgentSpec = {
-      label: opts.label ?? `agent ${this.agents}`,
+      label: opts.label ?? `agent ${index + 1}`,
       phase,
       prompt: String(prompt),
       workflow,
@@ -211,7 +239,7 @@ export class Run {
       sid = await this.d.host.create(spec)
       this.live.add(sid)
       if (spec.schema) this.d.results.expect(sid, spec.schema)
-      this.d.journal?.({ workflow, kind: "agent", label: spec.label, phase, sessionID: sid, agentType: spec.agentType, model: spec.model, effort: spec.effort })
+      this.d.journal?.({ workflow, kind: "agent", label: spec.label, phase, index, key, sessionID: sid, agentType: spec.agentType, model: spec.model, effort: spec.effort })
       await this.d.host.send(sid, agentText(spec.prompt, spec.schema))
       let out: unknown
       if (spec.schema) {
@@ -224,13 +252,13 @@ export class Run {
       } else {
         out = await this.d.host.finalText(sid)
       }
-      this.d.journal?.({ workflow, kind: "done", label: spec.label, sessionID: sid, ms: Date.now() - t0, result: out })
+      this.d.journal?.({ workflow, kind: "done", label: spec.label, index, key, sessionID: sid, ms: Date.now() - t0, result: out })
       return out
     } catch (e) {
-      this.d.journal?.({ workflow, kind: "failed", label: spec.label, sessionID: sid, ms: Date.now() - t0, message: (e as Error).message })
+      this.d.journal?.({ workflow, kind: "failed", label: spec.label, index, key, sessionID: sid, ms: Date.now() - t0, message: (e as Error).message })
       return null
     } finally {
-      if (sid) { this.live.delete(sid); this.d.results.forget(sid) }
+      if (sid) { this.live.delete(sid); this.d.results.forget(sid); void this.d.host.release?.(sid).catch(() => {}) }
       this.sem.release()
     }
   }

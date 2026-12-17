@@ -230,14 +230,24 @@ export class Bridge {
 const globRe = (g: string) =>
   new RegExp("^" + g.split("**").map((p) => p.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")).join(".*") + "$")
 
+/** The literal head of a § private glob, up to its first wildcard: `.opencode/cctoolkit`. */
+const globHead = (g: string) => g.split("*")[0].replace(/\/+$/, "")
+
 /**
  * The first path a call touches under a § private glob (a file_path, or a Glob/Grep path at or inside it), repo-relative;
- * null when none. Shell commands are not parsed: OpenCode's own deny rules and the agent permissions cover them.
+ * null when none. A shell command is not parsed: one that names a glob's literal head (`.opencode/cctoolkit`) is a hit
+ * — a model was seen reading the bridge's transcripts with `cat` (FINDINGS § S7); a command that builds the path
+ * otherwise passes.
  */
 export const privateHit = (h: Harness, calls: ClaudeCall[], projectDir: string): string | null => {
   const res = (h.private ?? []).map(globRe)
   if (!res.length) return null
   for (const c of calls) {
+    const cmd = c.tool_input.command
+    if (c.tool_name === "Bash" && typeof cmd === "string") {
+      const head = (h.private ?? []).map(globHead).find((x) => x && cmd.includes(x))
+      if (head) return head
+    }
     for (const k of ["file_path", "path"]) {
       const v = c.tool_input[k]
       if (typeof v !== "string" || !v) continue

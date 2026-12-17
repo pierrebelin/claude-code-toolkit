@@ -1,0 +1,11 @@
+{
+  "preset": "clean-architecture",
+  "product": "Acme",
+  "language": { "docs": "en", "code": "en" },
+  "commands": {
+    "test": "dotnet test --project tests/{product}.{suite}/{product}.{suite}.csproj --no-build --no-restore",
+    "architectureTest": { "run": "", "when": "" },
+    "suites": [{ "name": "UnitTests" }]
+  },
+  "knowledge": { "contexts": { "Catalog": "CAT", "Studio": "STU" } }
+}

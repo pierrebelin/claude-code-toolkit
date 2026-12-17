@@ -1,6 +1,6 @@
-// The runner on OpenCode: each agent() a child session of the session that called `workflow` (so the bridge
-// sees a subagent: SubagentStart, agent_id, agent_type), its model and effort resolved here, its structured
-// output through the `workflow_result` tool. The tools themselves are registered in index.ts.
+// The runner on OpenCode: each agent() a session whose metadata names the session that called `workflow` (so the
+// bridge sees a subagent: SubagentStart, agent_id, agent_type), its model and effort resolved here, its structured
+// output through the `workflow_result` tool, archived once done. The tools themselves are registered in index.ts.
 import type { Harness } from "../bridge/harness.ts"
 import { modelRef, type Models } from "../catalog/models.ts"
 import { RESULT_TOOL, type AgentSpec, type Host } from "./runner.ts"
@@ -15,6 +15,21 @@ export interface SessionApi {
   get(input: object): Promise<unknown>
   context(input: object): Promise<unknown>
   interrupt?(input: object): Promise<unknown>
+  update?(input: object): Promise<unknown>
+}
+
+/** The session metadata key under which a workflow agent's session names its caller. */
+export const META_KEY = "cctoolkit"
+
+/**
+ * The parent of a session for the bridge: OpenCode's parentID, else the caller a workflow agent's metadata names.
+ */
+export const parentFromInfo = (info: unknown): string | null => {
+  const o = (info as { data?: unknown })?.data ?? info
+  const i = o as { parentID?: string; metadata?: Record<string, { parentID?: unknown } | undefined> } | undefined
+  if (i?.parentID) return i.parentID
+  const p = i?.metadata?.[META_KEY]?.parentID
+  return typeof p === "string" && p ? p : null
 }
 
 export interface HostDeps {
@@ -26,7 +41,7 @@ export interface HostDeps {
   /** The variants (effort levels) a model offers; [] when unknown. */
   variants: (m: { providerID: string; id: string }) => Promise<string[]>
   projectDir: string
-  /** The session whose `workflow` call runs the script: every agent is its child. */
+  /** The session whose `workflow` call runs the script: every agent is its child, through metadata. */
   parentID: string
   /** Each session the host creates, so the context hook knows its own. */
   created?: (sessionID: string, spec: AgentSpec) => void
@@ -103,12 +118,14 @@ export const host = (d: HostDeps): Host => {
         if (vs.includes(spec.effort)) model.variant = spec.effort
       }
       const agent = agentOf(d.harness, spec.agentType)
+      // No parentID: OpenCode would post each child's last reply to the caller and wake it, once per agent
+      // (FINDINGS § S7). The caller rides in metadata, where the bridge's parentOf reads it.
       const input = {
-        parentID: d.parentID,
         title: `${spec.workflow} · ${spec.label}`,
         agent,
         ...(model ? { model } : {}),
         location: { directory: d.projectDir },
+        metadata: { [META_KEY]: { parentID: d.parentID, workflow: spec.workflow, label: spec.label } },
       }
       const sid = idOf(await d.session.create(input))
       d.log?.({ kind: "workflow-agent", sessionID: sid, agent, model, label: spec.label })
@@ -125,6 +142,10 @@ export const host = (d: HostDeps): Host => {
     async interrupt(sessionID) {
       await d.session.interrupt?.({ sessionID })
     },
+    async release(sessionID) {
+      // Out of the session lists once done; its messages stay (`opencode session export`), the journal names it.
+      await d.session.update?.({ sessionID, archived: true })
+    },
   }
 }
 
@@ -133,12 +154,16 @@ export const host = (d: HostDeps): Host => {
  * never through an agent. Null for any other call.
  */
 export const refuseNested = (tool: string, inWorkflowAgent: boolean): string | null =>
-  tool === "workflow" && inWorkflowAgent
+  (tool === "workflow" || tool === STOP_TOOL) && inWorkflowAgent
     ? `workflow: refused — you are an agent of a running workflow, which never launches another. Do your task and return its result through \`${RESULT_TOOL}\`.`
     : null
 
 export const RESULT_DESCRIPTION = "Submit your final result as a workflow agent: the input is the result object itself, matching this tool's input schema. Call it exactly once, when your work is done; a rejected call says what to fix."
 
-export const WORKFLOW_DESCRIPTION = "Run one of the kit's Workflow scripts (workflows/*.js), by name (`cctoolkit:run-merge`), with its `args` verbatim. Returns when the workflow ends, with the value its script returns, as JSON."
+export const WORKFLOW_DESCRIPTION = "Run one of the kit's Workflow scripts (workflows/*.js), by name (`cctoolkit:run-merge`), with its `args` verbatim, in the background. Returns a run id at once; when the workflow ends, a <task-notification> message brings the value its script returns, as JSON. Never wait on it, never poll."
+
+export const STOP_TOOL = "workflow_stop"
+
+export const STOP_DESCRIPTION = "Stop a workflow run in progress, by the run id the workflow tool returned. Its agents are interrupted; its notification follows, status stopped."
 
 export { RESULT_TOOL }

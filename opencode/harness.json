@@ -66,8 +66,13 @@
     },
     "workflow": {
       "claude": "Workflow",
-      "input": { "name": "name", "args": "args", "scriptPath": "scriptPath" },
-      "notes": "The adapter's own tool (src/workflow/): runs a kit workflow by name, cctoolkit:<name>, or a script file, and returns what its script returns once it ends. No inline script. Hidden from workflow agents: they nest through the script's workflow(), not through this tool."
+      "input": { "name": "name", "args": "args", "scriptPath": "scriptPath", "resumeFromRunId": "resumeFromRunId" },
+      "notes": "The adapter's own tool (src/workflow/): runs a kit workflow by name, cctoolkit:<name>, or a script file, in the background as Claude's: returns a run id (wf_…) at once; the script's value comes back as a <task-notification> synthetic message to the calling session. resumeFromRunId replays a run's journal. No inline script. Hidden from workflow agents: they nest through the script's workflow(), not through this tool."
+    },
+    "workflow_stop": {
+      "claude": "TaskStop",
+      "input": { "task_id": "runId" },
+      "notes": "The adapter's own tool (src/workflow/): stops a workflow run by its run id. TaskStop for workflow runs only: a background shell or subagent is OpenCode's own. Hidden from workflow agents."
     },
     "workflow_result": {
       "claude": "StructuredOutput",
