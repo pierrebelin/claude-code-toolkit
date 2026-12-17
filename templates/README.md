@@ -2,6 +2,8 @@
 
 What a plugin cannot set itself. `/cctoolkit:kit-init` merges these into the repo's `.claude/`; from then on they are the repo's own, never read from here.
 
+Under OpenCode, `settings.json`'s `permissions` are the source `cctoolkit opencode-config` translates into the repo's `opencode.json` (`scripts/README.md`); its `env` and the startup trim are Claude Code's only.
+
 | File | Role |
 |------|------|
 | `settings.json` | permissions, env — merged into the repo's. Its `extraKnownMarketplaces` and `enabledPlugins` show what the project-scope install writes and are never merged: `claude plugin marketplace add … --scope project` and `claude plugin install … --scope project` write them (`INSTALL.md`) |

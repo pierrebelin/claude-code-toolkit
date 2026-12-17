@@ -18,11 +18,14 @@
     },
     "write": {
       "claude": "Write",
-      "input": { "file_path": "path", "content": "content" }
+      "input": { "file_path": "path", "content": "content" },
+      "permission": "edit",
+      "notes": "Its permission action is edit, as patch's: a rule on edit governs all three."
     },
     "patch": {
       "claude": "Edit|Write",
       "input": { "patchText": "patchText" },
+      "permission": "edit",
       "notes": "Offered to some models in place of edit/write. One call may add, update and delete several files: the bridge splits patchText per file (*** Add File: → Write, *** Update File: / *** Delete File: → Edit) and runs the Edit|Write hooks once per file, a deny of any one blocking the whole call."
     },
     "subagent": {
@@ -67,6 +70,7 @@
     "explore": "Explore"
   },
   "models": { "haiku": "", "sonnet": "", "opus": "" },
+  "private": [".opencode/cctoolkit/**"],
   "events": {
     "PreToolUse": "tool.hook execute.before: one Claude call per OpenCode call, one per file for patch",
     "PostToolUse": "tool.hook execute.after, completed calls only",

@@ -47,6 +47,17 @@
         "exit": 0,
         "stdout": "desk|jest|node,rust"
       }
+    },
+    {
+      "name": "the harness the kit runs under, and an opencode.json already there, are reported for kit-init",
+      "env": {
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/ds-{{SID}}\nmkdir -p $R/src\nprintf x > $R/Cargo.toml\nprintf '{}' > $R/opencode.json\npython3 {{KIT}}/scripts/detect-stack.py $R | jq -r '[.harness, (.existing.opencodeConfig|tostring)] | join(\"|\")'",
+      "expect": {
+        "exit": 0,
+        "stdout": "opencode|true"
+      }
     }
   ]
 }

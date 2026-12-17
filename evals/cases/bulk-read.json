@@ -18,6 +18,16 @@
       "path": "claude-stub-slow",
       "kind": "text",
       "content": "#!/bin/bash\ncat >/dev/null\nsleep 5\nprintf '%s\\n' '{\"type\":\"result\",\"is_error\":false,\"result\":\"- too late\",\"usage\":{},\"total_cost_usd\":0}'\n"
+    },
+    {
+      "path": "opencode-stub",
+      "kind": "text",
+      "content": "#!/bin/bash\n[ \"$1\" = run ] || exit 9\nprintf '%s\\n' \"$*\" > \"${STUB_ARGS:-/dev/null}\"\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"step_start\",\"part\":{}}' '{\"type\":\"text\",\"part\":{\"text\":\"- stubbed answer\"}}' '{\"type\":\"step_finish\",\"part\":{\"tokens\":{\"input\":10,\"output\":5,\"cache\":{\"read\":3}},\"cost\":0.002}}'\n"
+    },
+    {
+      "path": "opencode-stub-error",
+      "kind": "text",
+      "content": "#!/bin/bash\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"error\",\"error\":{\"message\":\"Agent not found: cctoolkit:bulk-read\"}}'\nexit 1\n"
     }
   ],
   "cases": [
@@ -146,6 +156,32 @@
       "expect": {
         "exit": 0,
         "stdout": "free"
+      }
+    },
+    {
+      "name": "under OpenCode the worker is opencode run with the adapter's tool-less agent, its JSON lines read into one answer",
+      "cmd": "bash {{KIT}}/tools/bulk-read --question 'what?' --paths {{FIX}}/small.cs --model p/m; cat {{FIX}}/oc-args-{{SID}}",
+      "env": {
+        "CCTOOLKIT_HARNESS": "opencode",
+        "CLAUDE_BULK_READ_BIN": "{{FIX}}/opencode-stub",
+        "STUB_ARGS": "{{FIX}}/oc-args-{{SID}}"
+      },
+      "expect": {
+        "exit": 0,
+        "stdout": "- stubbed answer\nrun --format json --archived --agent cctoolkit:bulk-read -m p/m",
+        "stderr": "13 tokens in, 5 out, $0.002, p/m]"
+      }
+    },
+    {
+      "name": "under OpenCode a failed run says the error event's message, written on stdout",
+      "cmd": "bash {{KIT}}/tools/bulk-read --question 'what?' --paths {{FIX}}/small.cs",
+      "env": {
+        "CCTOOLKIT_HARNESS": "opencode",
+        "CLAUDE_BULK_READ_BIN": "{{FIX}}/opencode-stub-error"
+      },
+      "expect": {
+        "exit": 1,
+        "stderr": "Agent not found"
       }
     }
   ]

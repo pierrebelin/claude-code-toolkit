@@ -162,6 +162,40 @@
       "expect": {
         "stdout": "not needed"
       }
+    },
+    {
+      "name": "under OpenCode the plugin is an opencode.json plugins entry, not a Claude Code setting",
+      "env": {
+        "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/doc-{{SID}}\nmkdir -p $R/.claude\nprintf '%s' '{\"plugins\":[\"file://{{KIT}}/opencode\"],\"instructions\":[\".claude/rules/*.md\"]}' > $R/opencode.json\nbash {{KIT}}/tools/doctor --quick | grep -E '^(ok|FAIL) +(plugin enabled|rules loaded)' | awk '{print $1, $2, $3}' | paste -sd'|' -",
+      "expect": {
+        "stdout": "ok plugin enabled|ok rules loaded"
+      }
+    },
+    {
+      "name": "under OpenCode a repo without the kit in opencode.json is told to run opencode-config, and rules not named in instructions FAIL",
+      "env": {
+        "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/doc-{{SID}}\nmkdir -p $R/.claude\nprintf '%s' '{\"plugins\":[\"other-plugin\"]}' > $R/opencode.json\nbash {{KIT}}/tools/doctor --quick | grep -cE '^FAIL (plugin enabled|rules loaded) .*cctoolkit opencode-config --write'",
+      "expect": {
+        "exit": 0,
+        "stdout": "2"
+      }
+    },
+    {
+      "name": "under OpenCode an uncommitted opencode.json warns that worktrees miss the kit, no git hook asked",
+      "env": {
+        "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/doc-{{SID}}\nmkdir -p $R/.claude && git -C $R init -q\nprintf '%s' '{\"plugins\":[\"cctoolkit-opencode@1.0.0\"]}' > $R/opencode.json\nout=$(bash {{KIT}}/tools/doctor)\nprintf 'wt=%s hook=%s' \"$(printf '%s\\n' \"$out\" | grep -c '^WARN worktree plugin .*opencode.json not committed')\" \"$(printf '%s\\n' \"$out\" | grep -c 'post-checkout')\"",
+      "expect": {
+        "stdout": "wt=1 hook=0"
+      }
     }
   ]
 }

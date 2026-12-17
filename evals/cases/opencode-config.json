@@ -1,0 +1,48 @@
+{
+  "cases": [
+    {
+      "name": "dry run by default: the template's rules translated, the private paths denied, the rules named, nothing written",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nmkdir -p $R\nout=$(python3 {{KIT}}/scripts/opencode-config.py)\nfor l in '+ permission shell \"cctoolkit *\" allow' '+ permission read \"node_modules/**\" deny' '+ permission read \".opencode/cctoolkit/**\" deny' '+ permission edit \".opencode/cctoolkit/**\" deny' '+ instructions .claude/rules/*.md' 'opencode.json: dry run'; do printf '%s\\n' \"$out\" | grep -qF \"$l\" || echo \"missing: $l\"; done\n[ -e $R/opencode.json ] && echo written || echo nothing",
+      "expect": {
+        "exit": 0,
+        "stdout": "nothing"
+      }
+    },
+    {
+      "name": "Claude rules translate: Write and Edit to edit, ./ dropped, :* to a space, --except drops a template rule, an MCP tool is skipped",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nmkdir -p $R\npython3 {{KIT}}/scripts/opencode-config.py --write --allow 'Write(./src/**)' --allow 'Bash(cargo:*)' --deny 'Read(./target/**)' --allow mcp__x__y --except 'Bash(dotnet *)' | grep -c '^skipped mcp__x__y'\njq -r '.permissions[] | select(.resource == \"src/**\" or .resource == \"cargo *\" or .resource == \"target/**\" or .resource == \"dotnet *\") | \"\\(.action) \\(.resource) \\(.effect)\"' $R/opencode.json",
+      "expect": {
+        "exit": 0,
+        "stdout": "1\nedit src/** allow\nshell cargo * allow\nread target/** deny"
+      }
+    },
+    {
+      "name": "a merge never removes: the repo's own rule kept with its effect and said, other plugins kept, the kit's entry replaced, a second run up to date",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nmkdir -p $R\nprintf '%s' '{\"model\":\"a/b\",\"plugins\":[\"other\",\"cctoolkit-opencode@0.1.0\"],\"permissions\":[{\"action\":\"shell\",\"resource\":\"rtk *\",\"effect\":\"ask\"}]}' > $R/opencode.json\npython3 {{KIT}}/scripts/opencode-config.py --write --plugin cctoolkit-opencode@9.9.9 | grep -E '^(= kept|~ plugin)'\njq -c '[.model, .plugins, (.permissions[0].effect)]' $R/opencode.json\ncat $R/.opencode/.gitignore\npython3 {{KIT}}/scripts/opencode-config.py --write --plugin cctoolkit-opencode@9.9.9 | tail -1",
+      "expect": {
+        "exit": 0,
+        "stdout": "~ plugin cctoolkit-opencode@9.9.9\n= kept shell \"rtk *\" ask (kit: allow)\n[\"a/b\",[\"other\",\"cctoolkit-opencode@9.9.9\"],\"ask\"]\ncctoolkit/\nopencode.json: up to date"
+      }
+    },
+    {
+      "name": "an invalid opencode.json is refused, never overwritten",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nmkdir -p $R\nprintf '{' > $R/opencode.json\npython3 {{KIT}}/scripts/opencode-config.py --write; echo rc=$?; cat $R/opencode.json",
+      "expect": {
+        "stdout": "rc=3\n{",
+        "stderr": "unreadable"
+      }
+    }
+  ]
+}

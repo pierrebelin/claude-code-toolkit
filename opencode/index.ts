@@ -13,6 +13,8 @@ import { configModels, resolveModels } from "./src/catalog/models.ts"
 
 export { KIT_DIR }
 
+const BULK_READ = "cctoolkit:bulk-read"
+
 // Debug log, on only when CCTOOLKIT_OPENCODE_DEBUG is set: <repo>/.opencode/cctoolkit/debug.jsonl.
 // It sits under .opencode/, which the kit's agents are kept out of (FINDINGS § Gotchas).
 const debugLog = (root: string) => {
@@ -50,6 +52,8 @@ const plugin: Plugin.Plugin = {
     // `cctoolkit <name>`, as a Claude Code plugin's bin/ is on the PATH of its Bash calls.
     const bin = join(KIT_DIR, "bin")
     if (!(process.env.PATH ?? "").split(delimiter).includes(bin)) process.env.PATH = bin + delimiter + (process.env.PATH ?? "")
+    // The harness the kit's scripts run under (doctor, bulk-read, detect-stack): set for the hooks and shell commands.
+    process.env.CCTOOLKIT_HARNESS = "opencode"
 
     const lx = lexicon(harness)
     const skills = loadSkills(KIT_DIR, lx)
@@ -77,6 +81,15 @@ const plugin: Plugin.Plugin = {
           info.permissions = permissions(harness, a.tools, info.permissions as Permission[]) as never
         })
       }
+      // The worker of `cctoolkit bulk-read` (`opencode run --agent cctoolkit:bulk-read`): no tool, the files in its message.
+      ed.update(BULK_READ, (info) => {
+        info.name = BULK_READ as never
+        info.description = "cctoolkit bulk-read worker: answers one question on the files in its message, no tool."
+        info.mode = "primary"
+        info.hidden = true
+        info.system = "Answer only from the files given in the message. You have no tool."
+        info.permissions = permissions(harness, [], info.permissions as Permission[]).filter((p) => p.action !== "read" || p.effect === "deny") as never
+      })
     })
 
     await ctx.command.transform((ed) => {

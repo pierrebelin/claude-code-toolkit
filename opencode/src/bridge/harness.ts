@@ -9,6 +9,8 @@ export interface ToolMap {
   /** Claude field → OpenCode field. */
   input: Record<string, string>
   extra?: string[]
+  /** The permission action the tool is checked under, when it is not the tool's own name (write and patch: edit). */
+  permission?: string
 }
 
 export interface Harness {
@@ -18,6 +20,8 @@ export interface Harness {
   agents: Record<string, string>
   /** Claude model alias → `<provider>/<model>`; empty = the session's model. kit.config.json `opencode.models` overrides it. */
   models?: Record<string, string>
+  /** Paths (globs relative to the repo) no agent reads or edits: the bridge's own state. Denied in every kit agent and, through `cctoolkit opencode-config`, in the repo's opencode.json. */
+  private?: string[]
 }
 
 export const ADAPTER_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..")

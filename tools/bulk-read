@@ -4,6 +4,9 @@
 #
 # Worker: `claude -p` with no tools, no settings, no CLAUDE.md, no session.
 # `--bare` is NOT used: it skips the keychain and fails with "Not logged in".
+# Under OpenCode (CCTOOLKIT_HARNESS=opencode): `opencode run --agent cctoolkit:bulk-read`, the
+# adapter's tool-less agent; --model an alias mapped by kit.config.json opencode.models, or
+# <provider>/<model>, else the default model; no budget cap.
 #
 # Usage:
 #   bulk-read --question "..." --paths f1 [f2 ...] [--model haiku|sonnet] [--budget USD]
@@ -17,7 +20,7 @@ set -u
 . "${BASH_SOURCE[0]%/*}/../lib/platform.sh"
 
 usage() {
-  sed -n '2,15p' "$0" | sed -e 's/^# \{0,1\}//'
+  sed -n '2,18p' "$0" | sed -e 's/^# \{0,1\}//'
 }
 
 question=""
@@ -25,7 +28,8 @@ model="${CLAUDE_BULK_READ_MODEL:-haiku}"
 budget="${CLAUDE_BULK_READ_BUDGET:-0.10}"
 max_bytes="${CLAUDE_BULK_READ_MAX_BYTES:-400000}"
 timeout_s="${CLAUDE_BULK_READ_TIMEOUT:-180}"
-bin="${CLAUDE_BULK_READ_BIN:-claude}"
+harness="${CCTOOLKIT_HARNESS:-claude}"
+if [ "$harness" = opencode ]; then bin="${CLAUDE_BULK_READ_BIN:-opencode}"; else bin="${CLAUDE_BULK_READ_BIN:-claude}"; fi
 paths=()
 
 # No `timeout` on macOS: gtimeout, else perl's alarm (survives exec; exit 142).
@@ -79,7 +83,7 @@ lock_dir="${CLAUDE_BULK_READ_LOCK:-${TMPDIR:-/tmp}/claude-bulk-read.lock}"
 lock_wait="${CLAUDE_BULK_READ_LOCK_WAIT:-300}"
 lock_held=""
 release_lock() { [ -n "$lock_held" ] && rmdir "$lock_dir" 2>/dev/null; lock_held=""; }
-trap 'release_lock; rm -f "$msg" "$out" "$err"' EXIT
+trap 'release_lock; rm -f "$msg" "$msg.oc" "$out" "$out.env" "$err"' EXIT
 
 # XML boundaries so the worker never confuses two files; streamed, never held
 # in a shell variable, so the content survives byte for byte.
@@ -107,10 +111,37 @@ while ! mkdir "$lock_dir" 2>/dev/null; do
 done
 lock_held=1
 
+if [ "$harness" = opencode ]; then
+  # No system prompt flag: it opens the message. An alias maps through kit.config.json, unmapped = default model.
+  case "$model" in
+    */*) oc_model="$model" ;;
+    *) oc_model=$("${CCTOOLKIT_PYTHON:-python3}" "${BASH_SOURCE[0]%/*}/../lib/kit_config.py" opencode-models 2>/dev/null | jq -r --arg a "$model" '.[$a] // empty' 2>/dev/null) ;;
+  esac
+  { printf '%s\n\n' "$SYSTEM"; cat "$msg"; } > "$msg.oc"
+  run_with_timeout "$bin" run --format json --archived --agent cctoolkit:bulk-read ${oc_model:+-m "$oc_model"} \
+    < "$msg.oc" > "$out" 2> "$err"
+  rc=$?
+  rm -f "$msg.oc"
+  # opencode run exits 1 on an error event, written to stdout: its message is the reason.
+  [ "$rc" -ne 0 ] && jq -r 'select(.type == "error") | .error.message // .error | tostring' "$out" 2>/dev/null >> "$err"
+  # JSON lines → the one envelope the rest reads: text parts joined, tokens and cost summed, an error event kept.
+  if [ "$rc" -eq 0 ]; then
+    jq -s '. as $all | {is_error: (any(.[]; .type == "error")),
+            result: ([.[] | select(.type == "text") | .part.text] | join("\n")),
+            usage: {input_tokens: ([.[] | select(.type == "step_finish") | .part.tokens.input // 0] | add // 0),
+                    cache_read_input_tokens: ([.[] | select(.type == "step_finish") | .part.tokens.cache.read // 0] | add // 0),
+                    output_tokens: ([.[] | select(.type == "step_finish") | .part.tokens.output // 0] | add // 0)},
+            total_cost_usd: ([.[] | select(.type == "step_finish") | .part.cost // 0] | add // 0)}
+           | if .is_error then .result = ([$all[] | select(.type == "error") | (.error.message? // .error // .) | tostring] | join("; ")) else . end' "$out" > "$out.env" 2>/dev/null \
+      && mv "$out.env" "$out" || rm -f "$out.env"
+  fi
+  model="${oc_model:-default model}"
+else
 run_with_timeout "$bin" -p --model "$model" --tools "" --setting-sources "" --no-session-persistence \
   --max-budget-usd "$budget" --system-prompt "$SYSTEM" --output-format json \
   < "$msg" > "$out" 2> "$err"
 rc=$?
+fi
 if [ "$rc" -ne 0 ]; then
   case "$rc" in
     124|137|142)

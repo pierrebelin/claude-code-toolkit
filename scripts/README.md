@@ -10,7 +10,8 @@ On the Bash tool's `PATH` while the plugin is enabled. `cctoolkit <script>` runs
 
 | Command | Role |
 |---------|------|
-| `detect-stack` | stack, test framework, product, and how many use-case folders each preset recognises — the model-free half of `/cctoolkit:kit-init` |
+| `detect-stack` | stack, test framework, product, and how many use-case folders each preset recognises, the harness running the kit (`CCTOOLKIT_HARNESS`, `claude` by default) — the model-free half of `/cctoolkit:kit-init` |
+| `opencode-config` | the repo's `opencode.json` for the kit under OpenCode: the adapter in `plugins`, `templates/settings.json`'s permissions plus `--allow` / `--deny` / `--ask` rules (Claude Code's syntax, less the `--except` ones) translated through `opencode/harness.json`, `harness.json` § private denied, `.claude/rules/*.md` in `instructions`, `cctoolkit/` in `.opencode/.gitignore`; a merge that never removes, a rule of the repo's own kept and said (`= kept`); dry run without `--write` |
 | `rules-coverage` | rules ↔ tags, repo-wide (a rule sheet without anchors is read by its `Business rules` / `Règles métier` title); `--ids <sheet>` lists the DDD/APP/PERF ids the sheet never cites; `--json` for the quality report |
 | `traceability` | the rules ↔ tests report of the files given (`cctoolkit traceability <file>…`): each rule sheet they reach — named, beside a source file, or cited by a tag of a test file — against the tags of every suite: rules with no test, tags citing a rule absent from the table, orphan tests, a test shared by several rules, a handler sheet's fixed shape, a use-case folder without a sheet. Run by `pre-audit` on the batch's files (reported, never failed); `handler-claude-md-check.sh` ran it on every edit until 2.17.0 |
 | `untagged-tests` | tests carrying no rule tag; `--json`: counts per category and suite |

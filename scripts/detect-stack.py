@@ -191,12 +191,14 @@ def main(argv):
         "presets": presets,
         "fits": bool(presets and presets[0]["useCaseFolders"] > 0),
         "layers": layers(root),
+        "harness": os.environ.get("CCTOOLKIT_HARNESS") or "claude",
         "existing": {
             "kitConfig": os.path.isfile(os.path.join(cl, "kit.config.json")),
             "rules": sorted(f for f in os.listdir(os.path.join(cl, "rules")) if f.endswith(".md"))
             if os.path.isdir(os.path.join(cl, "rules")) else [],
             "settings": os.path.isfile(os.path.join(cl, "settings.json")),
             "statusline": os.path.isfile(os.path.join(cl, "statusline-command.sh")),
+            "opencodeConfig": os.path.isfile(os.path.join(root, "opencode.json")),
         },
     }, indent=2, ensure_ascii=False))
     return 0

@@ -93,18 +93,31 @@ export const loadAgents = (kitDir: string, lx: Lexicon, models: Models): KitAgen
 /**
  * An agent's permissions from its frontmatter `tools`: OpenCode's defaults (`base`, the last matching rule wins),
  * then everything denied, then each OpenCode tool standing for a listed Claude tool allowed (`patch` for Edit or
- * Write), then the defaults' `read` rules again (the .env asks). An agent that reads may read outside the repo: the
- * kit's references sit in the plugin's directory.
+ * Write, and the permission action a tool is checked under — `edit` for write and patch), then the defaults' `read`
+ * rules again (the .env asks), then the § private denials. An agent that reads may read outside the repo: the kit's
+ * references sit in the plugin's directory.
  */
 export const permissions = (h: Harness, tools: string[], base: ReadonlyArray<Permission>): Permission[] => {
   const allowed = new Set<string>()
-  for (const [oc, map] of Object.entries(h.tools)) if (map.claude.split("|").some((c) => tools.includes(c))) allowed.add(oc)
+  for (const [oc, map] of Object.entries(h.tools)) {
+    if (!map.claude.split("|").some((c) => tools.includes(c))) continue
+    allowed.add(oc)
+    if (map.permission) allowed.add(map.permission)
+  }
   const out: Permission[] = [...base, { action: "*", resource: "*", effect: "deny" }]
   for (const oc of allowed) out.push({ action: oc, resource: "*", effect: "allow" })
   out.push(...base.filter((p) => p.action === "read" && p.resource !== "*"))
   if (["read", "glob", "grep"].some((t) => allowed.has(t))) out.push({ action: "external_directory", resource: "*", effect: "allow" })
+  out.push(...privateRules(h))
   return out
 }
+
+/** The bridge's own state kept out of reach: read and edit denied on each `harness.json` § private path, last so they win. */
+export const privateRules = (h: Harness): Permission[] =>
+  (h.private ?? []).flatMap((resource) => [
+    { action: "read", resource, effect: "deny" as const },
+    { action: "edit", resource, effect: "deny" as const },
+  ])
 
 /** The text a `/cctoolkit:<name> <args>` command sends, the skill attached: the command line itself. */
 export const commandText = (skill: KitSkill, args: string) => `/${skill.id}${args.trim() ? " " + args.trim() : ""}`

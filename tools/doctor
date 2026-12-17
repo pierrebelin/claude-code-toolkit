@@ -11,6 +11,7 @@
 #
 # CLAUDE_DOCTOR_ROOT overrides the repo (default: lib/project-root.sh).
 # CLAUDE_DOCTOR_BUDGET_LINES=<n> adds a NOTE when .claude/ tooling folders exceed n lines.
+# CCTOOLKIT_HARNESS=opencode (set by the OpenCode adapter) checks the OpenCode install instead: opencode.json.
 #
 # Exit 1 when any check FAILs, 0 otherwise.
 set -u
@@ -24,7 +25,7 @@ for a in "$@"; do
     --quiet|-q) QUIET=1 ;;
     --quick) QUICK=1 ;;
     --evals) EVALS=1 ;;
-    -h|--help) sed -n '2,15p' "$0" | sed -e 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed -e 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "doctor: unknown argument: $a" >&2; exit 2 ;;
   esac
 done
@@ -34,6 +35,8 @@ done
 ROOT="${CLAUDE_DOCTOR_ROOT:-$PROJECT_ROOT}"
 CL="$ROOT/.claude"
 KIT="$KIT_DIR"
+HARNESS="${CCTOOLKIT_HARNESS:-claude}"
+OC="$ROOT/opencode.json"
 FAILS=0
 WARNS=0
 
@@ -70,6 +73,13 @@ else
   report FAIL "rtk" "not on PATH — rewrite-rtk.sh has nothing to call"
 fi
 command -v ast-grep >/dev/null 2>&1 || command -v sg >/dev/null 2>&1 && report ok "binary ast-grep" || report WARN "binary ast-grep" "cctoolkit access-cost exits 3, COST stated by hand; structural search unavailable (brew install ast-grep)"
+if [ "$HARNESS" = opencode ]; then
+  tested=$(jq -r '.opencode // empty' "$KIT/opencode/harness.json" 2>/dev/null)
+  v=$(opencode --version 2>/dev/null | head -1 | sed 's/^opencode v\{0,1\}//')
+  if [ -z "$v" ]; then report FAIL "binary opencode" "not on PATH"
+  elif [ "$v" = "$tested" ]; then report ok "binary opencode" "$v"
+  else report WARN "binary opencode" "$v, the adapter is tested with $tested — the experimental API it uses may have changed (opencode/README.md)"; fi
+fi
 }
 
 # --- plugin registration and hook wiring ----------------------------------------
@@ -77,6 +87,29 @@ command -v ast-grep >/dev/null 2>&1 || command -v sg >/dev/null 2>&1 && report o
 local_hooks=0
 shared=0
 enabled_in=""
+# Under OpenCode the plugin is an entry of opencode.json `plugins`, the repo's or the user's.
+if [ "$HARNESS" = opencode ]; then
+for f in "$OC" "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/opencode.json"; do
+  [ -e "$f" ] || continue
+  name=${f/#$ROOT\//}; name=${name/#$HOME/\~}
+  if ! specs=$(jq -r '.plugins // [] | .[] | if type == "string" then . else (.package // empty) end' "$f" 2>/dev/null); then
+    report FAIL "$name" "invalid JSON — every setting it carries is lost"; continue
+  fi
+  while IFS= read -r s; do
+    case "$s" in
+      *cctoolkit*) enabled_in="$enabled_in $name"; break ;;
+      file://*) d=${s#file://}; [ -f "$d/harness.json" ] && [ -f "$d/../hooks/hooks.json" ] && { enabled_in="$enabled_in $name"; break; } ;;
+    esac
+  done <<EOF
+$specs
+EOF
+done
+if [ -n "$enabled_in" ]; then
+  report ok "plugin enabled" "cctoolkit in${enabled_in}"
+else
+  report FAIL "plugin enabled" "cctoolkit is not in the plugins of $ROOT/opencode.json — no kit hook fires here (cctoolkit opencode-config --write)"
+fi
+else
 for f in "$CL/settings.json" "$CL/settings.local.json" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json"; do
   [ -e "$f" ] || continue
   name=${f/#$ROOT\//}; name=${name/#$HOME/\~}
@@ -100,6 +133,7 @@ if [ -n "$enabled_in" ]; then
   [ "$shared" -eq 1 ] && local_hooks=0
 else
   report FAIL "plugin enabled" "cctoolkit is not enabled for $ROOT — no kit hook fires here (INSTALL.md)"
+fi
 fi
 HJ="$KIT/hooks/hooks.json"
 if [ "$QUICK" -eq 1 ]; then
@@ -137,6 +171,11 @@ if [ -f "$CL/rules/markdown-output.md" ]; then
 else
   report FAIL "rules" ".claude/rules/markdown-output.md absent — the skills cite it on every document (/cctoolkit:kit-init)"
 fi
+# OpenCode reads no .claude/rules/ by itself: opencode.json `instructions` names them.
+if [ "$HARNESS" = opencode ] && [ -f "$OC" ]; then
+  jq -e '.instructions // [] | any(startswith(".claude/rules/"))' "$OC" >/dev/null 2>&1 && report ok "rules loaded" "opencode.json instructions" \
+    || report FAIL "rules loaded" "opencode.json instructions name no .claude/rules/ — OpenCode loads none of them (cctoolkit opencode-config --write)"
+fi
 
 # --- dispatcher modules --------------------------------------------------------
 if [ "$QUICK" -eq 0 ] && [ -f "$KIT/hooks/bash-dispatch.sh" ]; then
@@ -151,6 +190,11 @@ fi
 # --- worktree wiring -----------------------------------------------------------
 if [ "$QUICK" -eq 1 ]; then
   :
+elif [ "$HARNESS" = opencode ]; then
+  # A committed opencode.json reaches every worktree: nothing to link.
+  if ! git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then report WARN "git" "$ROOT is not a git checkout"
+  elif git -C "$ROOT" ls-files --error-unmatch opencode.json >/dev/null 2>&1; then report ok "worktree plugin" "opencode.json committed, every worktree loads the plugin"
+  else report WARN "worktree plugin" "opencode.json not committed: a new worktree runs without the kit — commit it"; fi
 elif git -C "$ROOT" rev-parse --show-toplevel >/dev/null 2>&1; then
   common=$(git -C "$ROOT" rev-parse --git-common-dir 2>/dev/null)
   case "$common" in /*) ;; *) common="$ROOT/$common" ;; esac

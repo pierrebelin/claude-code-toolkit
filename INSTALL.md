@@ -48,6 +48,17 @@ It **never overwrites** a file that differs: it shows the difference and asks ke
 - **Pre-commit reminder**: `cctoolkit install-git-hooks --pre-commit` prints, at each commit, the use cases the staged changes touch and the sync to run; it never blocks ([`scripts/README.md`](scripts/README.md)).
 - **Startup trim**: [`templates/README.md`](templates/README.md#startup-trim).
 
+## OpenCode
+
+The kit also runs under OpenCode V2 (tested version: `opencode` in [`opencode/harness.json`](opencode/harness.json)), through the adapter in [`opencode/`](opencode/README.md): the same hooks, skills, agents and commands, `/cctoolkit:<name>` included. Not published yet: it installs from a checkout of this repo.
+
+1. In the checkout: `npm install` in `opencode/`.
+2. From the root of your repo: `<checkout>/bin/cctoolkit opencode-config --write`. It merges into the repo's `opencode.json` — never removing anything — the plugin (`file://<checkout>/opencode`), the template's permissions translated (`templates/settings.json`), `.claude/rules/*.md` in `instructions`, the bridge's state (`.opencode/cctoolkit/`) denied to every agent and git-ignored. Without `--write` it prints the difference only.
+3. Start OpenCode at the repo root, then run **`/cctoolkit:kit-init`**, as in [step 2](#2-run-cctoolkitkit-init): the adapter tells it the harness, so it writes the stack's permissions through `cctoolkit opencode-config` instead of `.claude/settings.json`.
+4. `cctoolkit doctor` → no `FAIL` line: it checks `opencode.json` (`plugin enabled`, `rules loaded`) and the `opencode` version. Commit `opencode.json`: every clone and worktree gets the kit.
+
+Claude model aliases (`haiku`, `sonnet`, `opus`) of the agents and skills run on your session's model until `kit.config.json` `opencode.models` maps them ([`presets/README.md`](presets/README.md)). `cctoolkit bulk-read` goes through `opencode run`. What still differs from Claude Code: [`opencode/README.md`](opencode/README.md).
+
 ## Dependencies
 
 `jq` and `python3` are required. The rest degrades cleanly — every hook exits 0 when its tool is missing, except the guards that block by design ([`hooks/README.md`](hooks/README.md)).

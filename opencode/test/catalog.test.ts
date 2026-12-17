@@ -90,7 +90,7 @@ test("agents: cctoolkit:<name>, maxTurns → steps, model alias → the mapped m
   assert.ok(a["cctoolkit:tdd-cycle"].tools.includes("Skill"))
 })
 
-test("permissions: OpenCode defaults, all denied, the agent's tools allowed (patch with Edit/Write), .env asks kept last", () => {
+test("permissions: OpenCode defaults, all denied, the agent's tools allowed (patch with Edit/Write, edit under write), .env asks, private paths denied last", () => {
   const base = [
     { action: "*", resource: "*", effect: "allow" as const },
     { action: "read", resource: "*.env", effect: "ask" as const },
@@ -104,9 +104,13 @@ test("permissions: OpenCode defaults, all denied, the agent's tools allowed (pat
     { action: "grep", resource: "*", effect: "allow" },
     { action: "read", resource: "*.env", effect: "ask" },
     { action: "external_directory", resource: "*", effect: "allow" },
+    { action: "read", resource: ".opencode/cctoolkit/**", effect: "deny" },
+    { action: "edit", resource: ".opencode/cctoolkit/**", effect: "deny" },
   ])
   const rw = permissions(h, ["Edit", "Skill"], base).map((p) => p.action)
   assert.ok(rw.includes("edit") && rw.includes("patch") && rw.includes("skill") && !rw.includes("write") && !rw.includes("external_directory"))
+  const wo = permissions(h, ["Write"], base).filter((p) => p.effect === "allow" && p.resource === "*").map((p) => p.action)
+  assert.deepEqual(wo.slice(1), ["write", "edit", "patch"])
 })
 
 test("models: kit.config.json opencode.models over harness.json, subagent alias set or dropped", () => {

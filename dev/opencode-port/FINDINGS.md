@@ -42,3 +42,9 @@ Code: `spike/plugin.ts` (server plugin, bridge to `hooks/read-bounds.sh`, `workf
 - (S4) The background service imports a plugin module once: after changing the adapter, `opencode service restart` (or `--standalone` runs).
 - (S4) `process.env.PATH` set in a plugin's `setup` reaches the shell tool's commands.
 - (S4) A `subagent` call with `model: "haiku"` dropped by the bridge runs the child on the session's model; with the model in its input, OpenCode does not refuse the call before `execute.before`.
+- (S5) `opencode.json` top-level `permissions` (`{action, resource, effect}`, last match wins) reach the main agent: a `read` resource is a path glob relative to the repo (`node_modules/**`), a `shell` resource a command glob (`echo *`). `write` and `patch` are checked under the action `edit` (a denied `write` says `Permission denied: edit`).
+- (S5) `instructions` takes globs (`.claude/rules/*.md`); OpenCode reads the repo's `CLAUDE.md` by itself, no `.claude/rules/`.
+- (S5) The default agent permissions are `* * allow` plus `.env` read asks: an allow rule changes nothing until a deny or ask precedes it.
+- (S5) `opencode run` reads its message on stdin; `--format json` prints JSON lines (`step_start`, `text` with `part.text`, `tool_use`, `step_finish` with `part.tokens` and `part.cost`, `error` with `error.message`), exit 1 after an `error` event. `--archived` keeps the session out of the lists. No system-prompt flag.
+- (S5) `opencode api session.command` returns at once; `opencode api experimental.session.wait --param sessionID=…` blocks until the session is idle.
+- (S5) Free models share one account-wide quota (`provider.free-limit`, `retryAfterMs` about an hour), `opencode-go/*` a five-hour one: a fixture session of a long skill (`kit-init`) can exhaust both.
