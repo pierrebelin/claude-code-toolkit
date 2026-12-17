@@ -14,8 +14,9 @@
 # section for the version, HEAD is not on its upstream branch (push first), or a tag of that
 # version already points at another commit. A tag already on HEAD is kept (the script reruns).
 # The release is created once the CI run of the tag's commit is green (`.github/workflows/ci.yml`),
-# never on red; its notes are the version's CHANGELOG section. Steps 3 and 4 of CLAUDE.md
-# § Releasing.
+# never on red; its notes are the version's CHANGELOG section. Then the OpenCode adapter's npm
+# package of the same version is published (`dev/opencode-pack.sh`, built from HEAD), unless npm
+# already has it: `npm login` first. Steps 3 and 4 of CLAUDE.md § Releasing.
 set -eu
 # Native Windows (Git Bash outside Claude Code): `jq -b` writes no CRLF, `python3` is a real Python.
 . "${BASH_SOURCE[0]%/*}/../lib/platform.sh"
@@ -28,6 +29,9 @@ case "${1:-}" in
   "") ;;
   *) echo "usage: bash dev/release.sh [--no-wait]" >&2; exit 2 ;;
 esac
+
+# Publishing to npm comes last, after the tags: a missing login stops before anything is done.
+[ "$wait_ci" = 0 ] || npm whoami >/dev/null 2>&1 || { echo "npm not logged in: npm login, then rerun" >&2; exit 2; }
 
 sha=$(git rev-parse HEAD)
 plugins=$(git show HEAD:.claude-plugin/marketplace.json | jq -r '.plugins[] | [.name, .source] | @tsv')
@@ -71,8 +75,22 @@ done <<<"$plugins"
 git push -q origin "${tags[@]}"
 echo "  pushed ${#tags[@]} tag(s)"
 
+# The adapter's package, same version, once the GitHub release exists.
+publish_npm() {
+  local name tgz
+  name=$(git show HEAD:opencode/package.json | jq -r .name)
+  if [ "$(npm view "$name@$ver" version 2>/dev/null)" = "$ver" ]; then echo "  npm $name@$ver exists"; return; fi
+  tgz=$(bash dev/opencode-pack.sh "$(mktemp -d)")
+  npm publish "$tgz" --access public >/dev/null
+  echo "  npm $name@$ver published"
+}
+
 kit_tag="cctoolkit--v$ver"
-if gh release view "$kit_tag" >/dev/null 2>&1; then echo "  GitHub release $kit_tag exists"; exit 0; fi
+if gh release view "$kit_tag" >/dev/null 2>&1; then
+  echo "  GitHub release $kit_tag exists"
+  [ "$wait_ci" = 0 ] || publish_npm
+  exit 0
+fi
 [ "$wait_ci" = 1 ] || { echo "  no GitHub release yet: rerun once CI is green on ${sha:0:12}"; exit 0; }
 
 # CI of the tag's commit: a green run of the branch push counts as well as the tag's own.
@@ -91,3 +109,4 @@ case $state in
 esac
 gh release create "$kit_tag" --verify-tag --title "cctoolkit $ver" --notes "$notes" >/dev/null
 echo "  GitHub release $kit_tag created"
+publish_npm

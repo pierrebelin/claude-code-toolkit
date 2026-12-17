@@ -5,12 +5,17 @@
 # Why. Claude Code pins an installed plugin to the `version` of its plugin.json:
 # a push that changes shipped files under the same version never reaches the
 # users who already installed it. The kit and its mods share one version:
-#   FAIL  a plugin.json whose version differs from the others (`bash dev/bump.sh`)
+#   FAIL  a plugin.json whose version differs from the others, or opencode/package.json (the
+#         OpenCode adapter's npm package) from them (`bash dev/bump.sh`)
+#   FAIL  the OpenCode adapter behind the kit (`node dev/opencode-parity.ts`): an event or matcher
+#         of hooks/hooks.json missing from opencode/harness.json, a Workflow API global a kit
+#         workflow uses and the runner does not give, a Workflow input field not mapped
 #   FAIL  the knowledge-pane demo behind examples/docs/business (`bash dev/knowledge-pane-demo.sh`)
 #   TODO  a brick of docs/BRICKS.md whose Re-test date is past: measure it again
 # Then, for each plugin of the marketplace:
 #   FAIL  shipped files changed since the current version was released, or no
-#         release found for a committed version
+#         release found for a committed version (the kit's include opencode/, tests aside:
+#         its npm package is published with the kit's version)
 #   FAIL  a plugin new to the marketplace under a version already released, or
 #         one its CHANGELOG section does not name
 #   FAIL  a pending version whose release changes rules, with no
@@ -32,7 +37,7 @@ cd "$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)" || exi
 command -v jq >/dev/null || { echo "FAIL  jq missing"; exit 2; }
 
 # Shipped paths per plugin: what changes behaviour once installed.
-KIT_PATHS="skills agents hooks lib scripts tools presets rules templates workflows bin"
+KIT_PATHS="skills agents hooks lib scripts tools presets rules templates workflows bin opencode"
 RULE_PATHS="rules presets/*/rules"
 SKILL_PATHS="presets/*/skills"
 
@@ -45,6 +50,18 @@ if [ "$(cut -f1 <<<"$versions" | sort -u | wc -l)" -gt 1 ]; then
   echo "FAIL  versions differ — one version for every plugin: bash dev/bump.sh <version>"
   sed $'s/^/        /; s/\t/  /' <<<"$versions"
   fail=1
+fi
+# The OpenCode adapter's package: the same version, and nothing of the kit it does not cover.
+adapter=$(jq -r '.version // empty' opencode/package.json)
+kitver=$(jq -r '.version // empty' .claude-plugin/plugin.json)
+if [ "$adapter" != "$kitver" ]; then
+  echo "FAIL  opencode/package.json $adapter, plugin.json $kitver — bash dev/bump.sh <version>"
+  fail=1
+fi
+if [ -d opencode/node_modules/typescript ]; then
+  parity=$(node dev/opencode-parity.ts) || { printf '%s\n' "$parity" | grep -v '^OK'; fail=1; }
+else
+  echo "TODO  opencode-parity not run: npm install in opencode/"
 fi
 # The `/knowledge-pane demo` base is a copy of the kit example and of the index it gives.
 bash dev/knowledge-pane-demo.sh --check || fail=1
@@ -113,7 +130,7 @@ while IFS=$'\t' read -r name source; do
     base=$(release_ref "$name" "$committed" "$manifest")
     [ -n "$base" ] || { echo "FAIL  $name $committed: no tag $name--v$committed and no commit introducing it"; fail=1; continue; }
     # shellcheck disable=SC2086
-    files=$(changed_since "$base" $paths | grep -v -e '/screenshots/' -e 'README.md$' -e '\.claude-plugin/plugin.json$')
+    files=$(changed_since "$base" $paths | grep -v -e '/screenshots/' -e 'README.md$' -e '\.claude-plugin/plugin.json$' -e '^opencode/test/' -e '^opencode/package\(-lock\)\{0,1\}\.json$')
   fi
 
   if [ "$ver" = "$committed" ]; then

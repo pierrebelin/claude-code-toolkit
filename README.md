@@ -15,7 +15,7 @@ claude plugin install cctoolkit@cctoolkit --scope project
 
 Restart Claude Code, then run **`/cctoolkit:kit-init`**: it reads your repo, asks a few questions and sets everything up.
 
-Requirements, options and what `kit-init` writes: **[INSTALL.md](INSTALL.md)**.
+Requirements, options and what `kit-init` writes: **[INSTALL.md](INSTALL.md)**. The kit also runs under OpenCode, its hooks, skills, agents and workflows unchanged: [INSTALL.md § OpenCode](INSTALL.md#opencode).
 
 ## What you can do
 

@@ -1,6 +1,6 @@
 {
   "name": "cctoolkit-opencode",
-  "version": "2.32.0",
+  "version": "2.33.0",
   "private": true,
   "description": "cctoolkit adapter for OpenCode V2: the kit's hooks, skills, agents and workflows, unchanged, under OpenCode.",
   "license": "MIT",
@@ -10,13 +10,12 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test test/*.test.ts"
-  },
-  "dependencies": {
-    "@opencode/plugin": "2.6.0",
-    "effect": "^4.1.0"
+    "test": "node --test test/*.test.ts",
+    "parity": "node ../dev/opencode-parity.ts"
   },
   "devDependencies": {
+    "@opencode/plugin": "2.6.0",
+    "effect": "^4.1.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.6.0"
   }

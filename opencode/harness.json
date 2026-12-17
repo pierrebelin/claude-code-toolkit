@@ -67,6 +67,7 @@
     "workflow": {
       "claude": "Workflow",
       "input": { "name": "name", "args": "args", "scriptPath": "scriptPath", "resumeFromRunId": "resumeFromRunId" },
+      "unsupported": { "script": "no inline script: the kit launches its workflows by name; a script of the user's goes through a file, scriptPath" },
       "notes": "The adapter's own tool (src/workflow/): runs a kit workflow by name, cctoolkit:<name>, or a script file, in the background as Claude's: returns a run id (wf_…) at once; the script's value comes back as a <task-notification> synthetic message to the calling session. resumeFromRunId replays a run's journal. No inline script. Hidden from workflow agents: they nest through the script's workflow(), not through this tool."
     },
     "workflow_stop": {

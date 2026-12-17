@@ -1,6 +1,6 @@
 # opencode/ — the kit under OpenCode V2
 
-An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hooks/hooks.json`, the skills, the agents and the Workflow scripts, unchanged, translated on load. Nothing under the kit's other folders depends on it. Work in progress on the `opencode` branch: the plan and its sessions are `dev/opencode-port/PLAN.md`.
+An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hooks/hooks.json`, the skills, the agents and the Workflow scripts, unchanged, translated on load. Nothing under the kit's other folders depends on it. Published to npm as `cctoolkit-opencode`, the kit inside, with the kit's version (`dev/opencode-pack.sh`); its history is `dev/opencode-port/PLAN.md`.
 
 | File | What |
 |------|------|
@@ -70,7 +70,7 @@ The API (`runner.ts`): `agent(prompt, {label, phase, schema, model, effort, agen
 
 ## Install
 
-`INSTALL.md` § OpenCode. `cctoolkit opencode-config --write` writes the repo's `opencode.json` (`scripts/README.md`): the plugin — a local plugin is a directory with a `package.json` `exports`, `file://<checkout>/opencode` until it is published —, the permissions of `templates/settings.json` translated, `.claude/rules/*.md` in `instructions` (OpenCode loads no `.claude/rules/` by itself, and every rule at session start: a `paths:` rule is not conditional here), § private denied to the main agent too. Run `npm install` here once. OpenCode loads the plugin lazily, per directory: `opencode plugin list` does not show it.
+`INSTALL.md` § OpenCode. `cctoolkit opencode-config --write` writes the repo's `opencode.json` (`scripts/README.md`): the plugin — `cctoolkit-opencode@<version>` from the npm package, `file://<checkout>/opencode` from a checkout (a local plugin is a directory with a `package.json` `exports`) —, the permissions of `templates/settings.json` translated, `.claude/rules/*.md` in `instructions` (OpenCode loads no `.claude/rules/` by itself, and every rule at session start: a `paths:` rule is not conditional here), § private denied to the main agent too. Nothing to install at run time: the adapter imports only `node:*` (`effect`, optional, converts tool schemas for the debug log); `npm install` here for the typecheck, the tests and `dev/opencode-parity.ts`. OpenCode loads the plugin lazily, per directory: `opencode plugin list` does not show it.
 
 ## Fixture and debug log
 

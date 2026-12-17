@@ -13,6 +13,8 @@ export interface ToolMap {
   permission?: string
   /** Allowed to every kit agent whatever its frontmatter `tools` (workflow_result: Claude Code gives StructuredOutput to any agent owing a result). */
   always?: boolean
+  /** Claude fields the tool does not take, each with its reason (dev/opencode-parity.ts reads them). */
+  unsupported?: Record<string, string>
 }
 
 export interface Harness {

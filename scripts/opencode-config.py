@@ -4,7 +4,8 @@
     cctoolkit opencode-config [--write] [--allow|--deny|--ask RULE]... [--except RULE]... [--plugin SPEC]
 
 Merges into `<repo>/opencode.json`, never removing a key, entry or rule it holds:
-- `plugins`: the kit's adapter, `file://<kit>/opencode` unless `--plugin` names another spec; an entry
+- `plugins`: the kit's adapter unless `--plugin` names another spec — `cctoolkit-opencode@<version>` when the
+  kit is that npm package (its `package.json` at the kit's root), `file://<kit>/opencode` from a checkout; an entry
   already naming the kit (`cctoolkit` in it, or a directory holding `harness.json` beside the kit's `hooks/`)
   is replaced, the others kept;
 - `permissions`: the rules of `templates/settings.json` (`permissions.allow`, `deny`, `ask`) plus the
@@ -114,6 +115,17 @@ def translate(h, rule, effect):
     return [{"action": a, "resource": res, "effect": effect} for a in acts], None
 
 
+def default_spec():
+    """The npm package's own name and version when the kit is the published package, else the checkout's adapter."""
+    try:
+        pkg = json.loads((KIT / "package.json").read_text(encoding="utf-8"))
+        if pkg.get("name") and pkg.get("version"):
+            return f"{pkg['name']}@{pkg['version']}"
+    except (OSError, ValueError):
+        pass
+    return Path(KIT / "opencode").as_uri()
+
+
 def is_kit_plugin(entry):
     spec = entry if isinstance(entry, str) else (entry or {}).get("package", "")
     if not isinstance(spec, str):
@@ -122,7 +134,8 @@ def is_kit_plugin(entry):
         return True
     if spec.startswith("file://"):
         p = Path(re.sub(r"^file://", "", spec))
-        return (p / "harness.json").is_file() and (p.parent / "hooks" / "hooks.json").is_file()
+        # The checkout's adapter directory, or the npm package's root (the adapter under opencode/).
+        return any((d / "harness.json").is_file() and (d.parent / "hooks" / "hooks.json").is_file() for d in (p, p / "opencode"))
     return False
 
 
@@ -161,7 +174,7 @@ def main(argv):
     out = dict(cfg) if "$schema" in cfg else {"$schema": SCHEMA, **cfg}
 
     # plugins: the kit's entry replaced in place, or appended.
-    spec = opts["plugin"] or Path(KIT / "opencode").as_uri()
+    spec = opts["plugin"] or default_spec()
     plugins = list(cfg.get("plugins") or [])
     kit_at = [i for i, p in enumerate(plugins) if is_kit_plugin(p)]
     if kit_at:

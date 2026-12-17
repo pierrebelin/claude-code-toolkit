@@ -1,4 +1,5 @@
-# Every push, pull request and release tag replays the hook evals and runs the mods' tests:
+# Every push, pull request and release tag replays the hook evals, runs the mods' tests and
+# the OpenCode adapter's (typecheck, tests, parity with the kit):
 # a version is only released on a commit whose run is green (`dev/release-check.sh` checks it
 # before the GitHub release).
 name: ci
@@ -85,3 +86,30 @@ jobs:
             echo "::endgroup::"
           done
           exit $status
+
+  opencode:
+    name: opencode adapter
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: opencode
+    steps:
+      - uses: actions/checkout@v5
+      # Node runs the adapter's .ts by type stripping (opencode/tsconfig.json erasableSyntaxOnly).
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: git identity
+        run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+          git config --global init.defaultBranch main
+      - run: npm ci
+      - name: typecheck
+        run: npm run typecheck
+      - name: tests
+        run: npm test
+      # hooks.json and the Workflow API against harness.json and the runner (dev/release-check.sh runs it too).
+      - name: parity
+        run: npm run parity

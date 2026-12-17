@@ -4,6 +4,14 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 2.33.0 — 2026-12-17
+
+- `cctoolkit-opencode` (new, npm): the kit runs under OpenCode V2. Add `cctoolkit-opencode@2.33.0` to the `plugins` of your repo's `opencode.json`, start OpenCode, run `/cctoolkit:kit-init` ([INSTALL.md § OpenCode](INSTALL.md#opencode)). The same hooks, unchanged bash, fed Claude Code's payloads (TDD scope, read bounds, git guard, rtk rewrite, explore guard, the rule-sheet reminder, the session and subagent hooks); the same skills and agents, translated on load, under the same names (`/cctoolkit:<name>`, `cctoolkit:<agent>`); the workflows run by the adapter's own runner (`run-lot`, `run-plan`, `run-change`, `run-merge`, `run-sync`, `run-audit`), in the background as under Claude Code, resumable, stoppable. Claude's `haiku`/`sonnet`/`opus` run on your session's model unless `kit.config.json` `opencode.models` maps them. What still differs: `opencode/README.md`. Tested with OpenCode 2.5.1; the package has the kit's version.
+- `cctoolkit` `cctoolkit opencode-config` (new): writes the repo's `opencode.json`, what `.claude/settings.json` is under Claude Code — the plugin, the template's permissions translated, `.claude/rules/*.md` in `instructions`, the adapter's state denied to every agent. Merges, never removes. `/cctoolkit:kit-init` calls it under OpenCode.
+- `cctoolkit` `cctoolkit doctor`, `cctoolkit detect-stack`, `cctoolkit bulk-read`, `/cctoolkit:kit-init`: under OpenCode (`CCTOOLKIT_HARNESS=opencode`, set by the adapter) they check, detect and write the OpenCode install, and `bulk-read` goes through `opencode run`. Under Claude Code their output is unchanged.
+- `cctoolkit` `kit.config.json`: new key `opencode.models`, Claude's model aliases mapped to OpenCode models (`{"haiku": "<provider>/<model>"}`), checked by `cctoolkit config validate`. Ignored by Claude Code.
+- `cctoolkit` `run-audit`: a repo with only a `.sln` (or only a `.slnx`) at its root and its projects below `src/` was told `no .NET solution found` and audited nothing: the stack check listed both patterns and failed on the missing one.
+
 ## 2.32.0 — 2026-12-14
 
 - `cctoolkit` `run-plan`: the final check can run what `commands.test` cannot say. New `commands.finalCheck.suites`, `[{"name", "run", "env", "requires"}]`, replaces `commands.suites` in the final check, each `run` a whole command (`cargo test --locked --no-fail-fast`), still one `cctoolkit bg` job per suite with `KIT_FINAL_CHECK=1` ahead and `rtk` removed. A repo using only `commands.suites` and `finalCheck {env, args}` runs exactly as before.
