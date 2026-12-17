@@ -12,6 +12,26 @@ A release that changes a file under `rules/` or `presets/*/rules/` lists it unde
 - `cctoolkit` `kit.config.json`: new key `opencode.models`, Claude's model aliases mapped to OpenCode models (`{"haiku": "<provider>/<model>"}`), checked by `cctoolkit config validate`. Ignored by Claude Code.
 - `cctoolkit` `run-audit`: a repo with only a `.sln` (or only a `.slnx`) at its root and its projects below `src/` was told `no .NET solution found` and audited nothing: the stack check listed both patterns and failed on the missing one.
 
+## 2.34.0 — 2026-12-16
+
+- `cctoolkit` `security-reviewer`: a defect in a function the change modifies is now a finding, even when its defective line is untouched. Before, a pass saw only the lines the diff brings, and a defect already in a handler the batch edits went through every closing unseen. The rest of the existing code stays out of the pass: a periodic full audit of the repo remains its necessary complement.
+- `cctoolkit` `security-reviewer`: an exposure is no longer excused because a sibling route already serves the same information (rule of 2.33.0 withdrawn): two routes that leak would excuse each other. Both are findings.
+- `cctoolkit` `security-reviewer`: the trust given to privileged content authors (templates, scripts, configuration) is read from the repo's rules file (`security.guidance`). Unset, a finding that depends on it is Major and says it assumed the authors untrusted, so two passes no longer judge the same author two ways.
+- `cctoolkit` `security-reviewer`: no finding for a command run on constant paths in a build script, nor for a missing SRI in documentation the application does not serve.
+- `cctoolkit` `security-reviewer`: the classes read closer to the defects met — recursive cycle detection under resource exhaustion; the guard compared with the handlers of the same folder or route family; the child's membership checked before the parent's state; rate limiters and permits among the shared resources taken before authorisation.
+- `cctoolkit` `/verify-ddd-tdd --axes Security` applies the same pass, its exclusions included.
+
+## 2.33.0 — 2026-12-15
+
+- `cctoolkit` `security-reviewer`: the security pass of every `run-lot` closing, and of `/verify-ddd-tdd --axes Security`, now looks for what an authenticated caller can do. That covers:
+  - exhausting resources: recursion without a depth guard, expansion without a cap, a quadratic algorithm over a client-sized input;
+  - a rights, tenant or status filter applied after the pagination;
+  - a handler skipping a guard its neighbours of the same context apply;
+  - a child entity not checked against the parent of its route;
+  - a shared resource (lock, cache, quota) taken before the authorisation filters.
+- `cctoolkit` `security-reviewer`: fewer false positives. Before flagging a rights or filter finding on a handler, the pass checks with `cctoolkit ask --handler` whether a business rule prescribes that behaviour. Information a sibling route already serves to the same caller is not a finding.
+- `cctoolkit` `security-reviewer`: each finding names its `rule`. That is the id the repo's rules file (`security.guidance`) gives it, or else a fixed slug of its class (`idor`, `tenant-isolation`, `filter-after-pagination`…). The `run-lot` report shows it in `## To validate` (`Major — idor — …`), and the `/verify-ddd-tdd` `## Security` table gains a `rule` column.
+
 ## 2.32.0 — 2026-12-14
 
 - `cctoolkit` `run-plan`: the final check can run what `commands.test` cannot say. New `commands.finalCheck.suites`, `[{"name", "run", "env", "requires"}]`, replaces `commands.suites` in the final check, each `run` a whole command (`cargo test --locked --no-fail-fast`), still one `cctoolkit bg` job per suite with `KIT_FINAL_CHECK=1` ahead and `rtk` removed. A repo using only `commands.suites` and `finalCheck {env, args}` runs exactly as before.

@@ -1124,14 +1124,14 @@ function cycleFiles() {
 // run-plan end-of-plan pass uses too) reads the batch diff beside the auditors, so it adds no wall time. Its
 // findings go to the user's review like run-plan's, never to the fix agent: the fix runs without a second
 // review of a security change, and a finding of a pass that reads the diff only is a lead to validate.
-const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, finding: str, evidence: str, fix: str })) })
+const SECURITY = obj({ findings: arr(obj({ severity: { type: 'string', enum: ['Blocking', 'Major'] }, rule: str, finding: str, evidence: str, fix: str })) })
 const securityDiff = `<tmp>/security-${batch}.diff`
 
 const securityPass = () => agent(
   [
     FRAME,
     '',
-    `Security pass of batch ${batch}, run beside the audit. The diff: one call, \`mkdir -p "$(${tmpCommand})" && cctoolkit batch-baseline diff ${workFile} ${batch} --code > "$(${tmpCommand})/security-${batch}.diff"\`, then read \`${securityDiff}\` (${TMP}). That diff is all you review; the suites are green, never build nor run one.`,
+    `Security pass of batch ${batch}, run beside the audit. The diff: one call, \`mkdir -p "$(${tmpCommand})" && cctoolkit batch-baseline diff ${workFile} ${batch} --code > "$(${tmpCommand})/security-${batch}.diff"\`, then read \`${securityDiff}\` (${TMP}). That diff is what you review, with the whole of each function it modifies; the suites are green, never build nor run one.`,
     'Return the findings through the structured output.',
   ].join('\n'),
   { agentType: 'cctoolkit:security-reviewer', schema: SECURITY, phase: 'Audit', label: 'security', model: 'sonnet', effort: 'medium' },
@@ -1142,7 +1142,7 @@ let securityRun = null
 const securitySettled = async () => {
   const r = await securityRun
   if (!r) toReview('Security', 'security pass without result: `/verify-ddd-tdd diff --axes Security` on the batch diff')
-  for (const f of r ? r.findings : []) toReview('Security', `${f.severity} — ${f.finding}`, `${f.evidence} ; proposed fix: ${f.fix}`)
+  for (const f of r ? r.findings : []) toReview('Security', `${f.severity} — ${f.rule} — ${f.finding}`, `${f.evidence} ; proposed fix: ${f.fix}`)
   securityRun = Promise.resolve({ findings: [] })
 }
 

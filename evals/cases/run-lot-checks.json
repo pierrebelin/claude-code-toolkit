@@ -61,6 +61,14 @@
       }
     },
     {
+      "name": "run-lot flow: a security finding reaches To validate with its severity, its rule (a rules-file id or a generic class slug) and its line, never the fix",
+      "cmd": "node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js secfinding | grep -E '^(STATUS|ERR|WARN|UNHANDLED)|Security: ' | sed 's/.*\\(Security: [^;]*\\).*/\\1/' | tr '\\n' ';'",
+      "expect": {
+        "exit": 0,
+        "stdout": "STATUS DONE | toReview 3 RED One,RED Two,Security | audits 1;Security: Major — idor — IDOR on the read;"
+      }
+    },
+    {
       "name": "run-lot flow: the result names what each cycle built and, after a stop, the one action its reason calls for and the exact command that resumes the batch",
       "cmd": "for v in stop light; do node {{KIT}}/evals/workflows/run-lot-flow.js {{KIT}}/workflows/run-lot.js $v | grep -E '^(BUILT|RESUME|ERR|WARN|UNHANDLED)'; done | tr '\\n' ';'",
       "expect": {
