@@ -65,5 +65,12 @@
   "agents": {
     "general": "general-purpose",
     "explore": "Explore"
+  },
+  "events": {
+    "PreToolUse": "tool.hook execute.before: one Claude call per OpenCode call, one per file for patch",
+    "PostToolUse": "tool.hook execute.after, completed calls only",
+    "SessionStart": "first session.hook context of a session without parentID; source always startup",
+    "SubagentStart": "first session.hook context of a session with a parentID",
+    "InstructionsLoaded": "the same first context, once per `Instructions from: <path>` line of the core/instructions source; load_reason always session_start"
   }
 }

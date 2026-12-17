@@ -5,8 +5,9 @@ An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hook
 | File | What |
 |------|------|
 | `index.ts` | the plugin (`export default { id, setup }`): wires the bridge on `execute.before`, `execute.after` and `context` |
+| `src/bridge/transcript.ts` | the Claude-format transcript behind `transcript_path` |
 | `src/bridge/` | the hook bridge (below) |
-| `harness.json` | the one mapping table between Claude Code and OpenCode: § `tools` maps each OpenCode tool to its Claude name and input fields (`input`: Claude field → OpenCode field; `extra`: OpenCode fields with no Claude counterpart); § `agents` maps OpenCode's built-in agents to Claude's `subagent_type` |
+| `harness.json` | the one mapping table between Claude Code and OpenCode: § `tools` maps each OpenCode tool to its Claude name and input fields (`input`: Claude field → OpenCode field; `extra`: OpenCode fields with no Claude counterpart); § `agents` maps OpenCode's built-in agents to Claude's `subagent_type`; § `events` says where each Claude hook event fires |
 | `test/bridge.test.ts` | the bridge's tests: OpenCode events → Claude payload, hook output → effect, and the kit's own hooks run through it |
 | `test/fixture/` | a reduced repo, `clean-architecture` layout, product `Acme`, built from `examples/` |
 | `test/fixture-up.sh` | copies the fixture to a new git repo with an `opencode.json` loading this plugin from the checkout |
@@ -17,6 +18,24 @@ An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hook
 
 - **Tool calls.** On `execute.before` an OpenCode call becomes the Claude call it stands for (`harness.json` § tools: names, fields, relative paths made absolute, `shell.workdir` as a `cd <dir> && ` prefix); `patch` becomes one Edit or Write per file it touches. Every `PreToolUse` hook whose matcher (a whole-name regex) selects the Claude name runs; the strictest decision wins. Deny, or exit 2: the call throws, its reason verbatim. Ask: `permission.assert`. `updatedInput`: mapped back to OpenCode fields, only the fields the hook changed (never for `patch`). `additionalContext`: appended to the call's result in a `<system-reminder>`, or, the call having failed, pushed into the session's next request. On `execute.after` the `PostToolUse` hooks run the same way, `tool_response` the result's text.
 - **Identity.** `session_id` is the root session's; in a child session `agent_id` is its sessionID and `agent_type` its agent (`harness.json` § agents for the built-ins).
+- **Lifecycle.** On a session's first `context` (its first request): `SessionStart` for a root session (`source: startup`, `CLAUDE_ENV_FILE` = `.opencode/cctoolkit/env/<session>.sh`), `SubagentStart` for a child, then `InstructionsLoaded` once per instruction file (the `Instructions from: <path>` lines of OpenCode's `core/instructions` source). The context these hooks give is pushed into every request of their session, as Claude Code keeps it in history. A non-empty env file is sourced before every shell command of the session tree, once the hooks have seen the command.
+- **`transcript_path`.** `.opencode/cctoolkit/transcripts/<root session>.jsonl`, and `<root session>/subagents/agent-<child>.jsonl` for each child, in Claude Code's JSONL shape: user text, assistant text and `tool_use` (Claude names), no tool results. Rewritten at each request from its messages, a call appended at its `execute.before` before the hooks read it; files of sessions older than two days swept at `SessionStart`.
+
+### Coverage of `hooks/hooks.json`
+
+| Event | Matcher | Hook | Under OpenCode |
+|-------|---------|------|----------------|
+| PreToolUse | Bash | `bash-dispatch.sh` | covered: `shell`, `workdir` as a `cd` prefix; its `batching-nudge` reads the bridge's transcript |
+| PreToolUse | Agent | `explore-guard.sh` | covered: `subagent`; its model rule against OpenCode's "never set model" is S4's |
+| PreToolUse | Read | `read-bounds.sh` | covered: `read` |
+| PreToolUse | Edit\|Write | `tdd-scope-guard.sh` | covered: `edit`, `write`, `patch` split per file (patch: unit test only, the free model is not offered it) |
+| PreToolUse | StructuredOutput | `tdd-scope-guard.sh` | degraded until S6: no structured-output tool yet, a `tdd-cycle`'s final check does not run; S6's `workflow_result` maps to `StructuredOutput` |
+| PostToolUse | Edit\|Write | `handler-claude-md-check.sh` | covered: its reminder on the call's result |
+| SessionStart | — | `session-cleanup.sh` | covered; `source` is always `startup` (a resumed or compacted session is not told apart — the hook keeps the batching mark either way) |
+| SessionStart | — | `tools/doctor --quick --quiet` | runs, its output to the model; degraded until S5: it checks the Claude Code install (`plugin enabled` FAILs under OpenCode) |
+| SessionStart | — | `windows-env.sh` | covered by `CLAUDE_ENV_FILE`; Windows itself out of scope until S8 |
+| SubagentStart | — | `tdd-scope-guard.sh` | covered: a `tdd-cycle` child's snapshot taken at its first request |
+| InstructionsLoaded | — | `context-log.sh` | covered at each session's first request; `load_reason` always `session_start` (OpenCode loads no nested instruction file later) |
 
 ## Local install
 

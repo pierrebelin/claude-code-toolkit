@@ -7,7 +7,7 @@ export interface HookEnv {
   pluginRoot: string
   /** The repo: CLAUDE_PROJECT_DIR, and the hook's working directory. */
   projectDir: string
-  /** SessionStart hooks append `export` lines here; the bridge sources it before each shell command (S3). */
+  /** CLAUDE_ENV_FILE, given to SessionStart hooks: they append `export` lines, the bridge sources it before each shell command. */
   envFile?: string
 }
 

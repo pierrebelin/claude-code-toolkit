@@ -3,8 +3,11 @@
 import { decide, merge, type Decision } from "./decision.ts"
 import type { Harness } from "./harness.ts"
 import type { HookTable } from "./hooks.ts"
+import { existsSync, mkdirSync, statSync } from "node:fs"
+import { isAbsolute, join, resolve } from "node:path"
 import { runHook, type HookEnv } from "./run.ts"
-import { claudeName, fromClaude, toClaude, type ClaudeCall } from "./payload.ts"
+import { claudeName, fromClaude, shellQuote, toClaude, type ClaudeCall } from "./payload.ts"
+import type { RequestMessage, Transcripts } from "./transcript.ts"
 
 /** What the bridge reads of an execute.before / execute.after event. */
 export interface ToolEvent {
@@ -21,6 +24,14 @@ export interface ToolAfterEvent extends ToolEvent {
   result?: { content?: string | ReadonlyArray<{ type: string; text?: string }>; [k: string]: unknown }
 }
 
+/** What the bridge reads of a `context` event: the session's request, before it goes to the model. */
+export interface ContextEvent {
+  sessionID: string
+  agent: string
+  messages: ReadonlyArray<RequestMessage>
+  system: ReadonlyArray<{ type?: string; metadata?: { experimental?: { instructions?: ReadonlyArray<{ key?: string; text?: string }> } } }>
+}
+
 export interface BridgeDeps {
   harness: Harness
   hooks: HookTable
@@ -31,6 +42,10 @@ export interface BridgeDeps {
   ask: (e: ToolEvent, reason: string) => Promise<void>
   run?: typeof runHook
   log?: (o: object) => void
+  /** Writes transcript_path; absent, hooks get no transcript_path. */
+  transcripts?: Transcripts
+  /** Where each session tree's CLAUDE_ENV_FILE lives; absent, SessionStart hooks get none. */
+  envDir?: string
 }
 
 /** Claude's identity fields: session_id is the root session's, agent_id/agent_type set in a subagent only. */
@@ -50,6 +65,11 @@ export class Bridge {
   /** Context with no tool result to ride on (a call that failed), delivered at the session's next request. */
   private readonly queue = new Map<string, string[]>()
 
+  /** Context a SessionStart, SubagentStart hook gave: in every request of its session, as Claude keeps it in history. */
+  private readonly standing = new Map<string, string[]>()
+  /** Sessions whose first request was seen: lifecycle hooks fired. */
+  private readonly started = new Set<string>()
+
   private readonly d: BridgeDeps
 
   constructor(deps: BridgeDeps) {
@@ -67,13 +87,14 @@ export class Bridge {
     return { session_id: root, agent_id: sessionID, agent_type: this.d.harness.agents[agent] ?? agent }
   }
 
-  private async fire(event: string, calls: ClaudeCall[], base: object, extra: (c: ClaudeCall) => object = () => ({})): Promise<Decision> {
+  /** Runs the hooks of `event` once per call (tool events), or once (`calls` null: lifecycle events). */
+  private async fire(event: string, calls: ClaudeCall[] | null, base: object, extra: (c: ClaudeCall) => object = () => ({}), env: HookEnv = this.d.env): Promise<Decision> {
     const run = this.d.run ?? runHook
     const ds: Decision[] = []
-    for (const call of calls) {
-      for (const h of this.d.hooks.select(event, call.tool_name)) {
-        const payload = { ...base, hook_event_name: event, ...call, ...extra(call) }
-        const r = await run(h.command, payload, this.d.env, h.timeout)
+    for (const call of calls ?? [null]) {
+      for (const h of this.d.hooks.select(event, call?.tool_name ?? "")) {
+        const payload = { ...base, hook_event_name: event, ...(call ? { ...call, ...extra(call) } : {}) }
+        const r = await run(h.command, payload, env, h.timeout)
         const dec = decide(r, event)
         this.d.log?.({ kind: "hook", event, command: h.command, payload, status: r.status, stdout: r.stdout.slice(0, 2000), stderr: r.stderr.slice(0, 500), decision: dec })
         ds.push(dec)
@@ -82,16 +103,71 @@ export class Bridge {
     return merge(ds)
   }
 
+  private common(id: Identity) {
+    return {
+      session_id: id.session_id,
+      ...(this.d.transcripts ? { transcript_path: this.d.transcripts.path(id.session_id) } : {}),
+      cwd: this.d.env.projectDir,
+      ...(id.agent_id ? { agent_id: id.agent_id, agent_type: id.agent_type } : {}),
+    }
+  }
+
   private base(id: Identity, e: ToolEvent) {
-    return { session_id: id.session_id, cwd: this.d.env.projectDir, permission_mode: "default", tool_use_id: e.id, ...(id.agent_id ? { agent_id: id.agent_id, agent_type: id.agent_type } : {}) }
+    return { ...this.common(id), permission_mode: "default", tool_use_id: e.id }
+  }
+
+  /** The session tree's CLAUDE_ENV_FILE: SessionStart hooks append to it, every shell call sources it. */
+  envFile(root: string): string | undefined {
+    return this.d.envDir ? join(this.d.envDir, `${root}.sh`) : undefined
+  }
+
+  /**
+   * `context`: the session's request about to go out. Its transcript written; on its first request,
+   * SessionStart (a root session) or SubagentStart (a child), then InstructionsLoaded once per instruction
+   * file. Returns the texts to push into the request's system: the standing hook context, the queued one.
+   */
+  async context(e: ContextEvent): Promise<string[]> {
+    const id = await this.identity(e.sessionID, e.agent)
+    this.d.transcripts?.request(e.sessionID, id.session_id, e.messages)
+    if (!this.started.has(e.sessionID)) {
+      this.started.add(e.sessionID)
+      const out: string[] = []
+      if (!id.agent_id) {
+        this.d.transcripts?.sweep()
+        const envFile = this.envFile(id.session_id)
+        if (envFile) try { mkdirSync(this.d.envDir!, { recursive: true }) } catch {}
+        const dec = await this.fire("SessionStart", null, { ...this.common(id), source: "startup" }, () => ({}), { ...this.d.env, envFile })
+        if (dec.context) out.push(dec.context)
+      } else {
+        const dec = await this.fire("SubagentStart", null, this.common(id))
+        if (dec.context) out.push(dec.context)
+      }
+      for (const file of instructions(e.system)) {
+        const path = isAbsolute(file) ? file : resolve(this.d.env.projectDir, file)
+        const memory_type = path.startsWith(this.d.env.projectDir) ? "Project" : "User"
+        await this.fire("InstructionsLoaded", null, { ...this.common(id), file_path: path, memory_type, load_reason: "session_start" })
+      }
+      if (out.length) this.standing.set(e.sessionID, out.map(reminder))
+    }
+    return [...(this.standing.get(e.sessionID) ?? []), ...this.drain(e.sessionID)]
   }
 
   /** execute.before: throws HookDenied on a deny, asks on an ask, rewrites e.input on an updatedInput. */
   async before(e: ToolEvent): Promise<void> {
     const input = asInput(e.input)
+    const id = await this.identity(e.sessionID, e.agent)
+    this.d.transcripts?.call(e.sessionID, id.session_id, { messageID: e.messageID ?? e.id, id: e.id, tool: e.tool, input })
+    await this.preToolUse(e, input, id)
+    // Claude Code sources CLAUDE_ENV_FILE before every Bash command: the same, once the hooks have seen the command.
+    const envFile = this.envFile(id.session_id)
+    if (e.tool === "shell" && envFile && typeof input.command === "string" && nonEmpty(envFile)) {
+      input.command = `. ${shellQuote(envFile)} 2>/dev/null; ${input.command}`
+    }
+  }
+
+  private async preToolUse(e: ToolEvent, input: Record<string, unknown>, id: Identity): Promise<void> {
     const calls = toClaude(this.d.harness, e.tool, input, this.d.env.projectDir)
     if (!calls.some((c) => this.d.hooks.select("PreToolUse", c.tool_name).length)) return
-    const id = await this.identity(e.sessionID, e.agent)
     const dec = await this.fire("PreToolUse", calls, this.base(id, e))
 
     if (dec.permission === "deny") throw new HookDenied(dec.reason ?? "blocked by a hook")
@@ -135,6 +211,21 @@ export class Bridge {
     this.queue.delete(sessionID)
     return q
   }
+}
+
+const nonEmpty = (f: string) => { try { return existsSync(f) && statSync(f).size > 0 } catch { return false } }
+
+/**
+ * The instruction files of a request. OpenCode keeps each instruction source as `{ key, text }` in the instructions
+ * part's metadata; the files (AGENTS.md, CLAUDE.md…) are in the `core/instructions` source, each opening on a line
+ * `Instructions from: <absolute path>`.
+ */
+export const instructions = (system: ContextEvent["system"]): string[] => {
+  const files = new Set<string>()
+  for (const i of system.flatMap((p) => p.metadata?.experimental?.instructions ?? [])) {
+    for (const m of (i.text ?? "").matchAll(/^Instructions from: (.+)$/gm)) files.add(m[1].trim())
+  }
+  return [...files]
 }
 
 /** Hook context as Claude Code frames it. */

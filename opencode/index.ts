@@ -1,11 +1,12 @@
 // cctoolkit adapter for OpenCode V2. The kit itself (hooks/, skills/, agents/, workflows/) is the directory above this one.
-// S2: the hook bridge for tool calls (src/bridge/), PreToolUse and PostToolUse of hooks/hooks.json.
+// The hook bridge (src/bridge/): every event of hooks/hooks.json — tool calls and the session lifecycle.
 import { appendFileSync, mkdirSync } from "node:fs"
 import { join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
 import { Bridge, HookDenied } from "./src/bridge/bridge.ts"
 import { KIT_DIR, loadHarness } from "./src/bridge/harness.ts"
 import { HookTable } from "./src/bridge/hooks.ts"
+import { Transcripts } from "./src/bridge/transcript.ts"
 
 export { KIT_DIR }
 
@@ -40,8 +41,12 @@ const plugin: Plugin.Plugin = {
     if (log) for (const t of await ctx.tool.list()) log({ kind: "tool", id: t.id, input: await inputSchema(t.input) })
 
     const parents = new Map<string, string | null>()
+    const harness = loadHarness()
+    const state = join(root, ".opencode", "cctoolkit")
     const bridge = new Bridge({
-      harness: loadHarness(),
+      harness,
+      transcripts: new Transcripts(join(state, "transcripts"), harness),
+      envDir: join(state, "env"),
       hooks: HookTable.load(KIT_DIR),
       env: { pluginRoot: KIT_DIR, projectDir: root },
       parentOf: async (sessionID) => {
@@ -82,8 +87,13 @@ const plugin: Plugin.Plugin = {
       await bridge.after(e as never)
     })
 
+    const seen = new Set<string>()
     await ctx.session.hook("context", async (e) => {
-      for (const text of bridge.drain(e.sessionID)) e.system.push({ type: "text", text } as never)
+      if (log && !seen.has(e.sessionID)) {
+        seen.add(e.sessionID)
+        log({ kind: "context", sessionID: e.sessionID, agent: e.agent, system: e.system.map((p) => ({ type: p.type, metadata: (p as { metadata?: unknown }).metadata })), messages: e.messages.length })
+      }
+      for (const text of await bridge.context(e as never)) e.system.push({ type: "text", text } as never)
     })
   },
 }

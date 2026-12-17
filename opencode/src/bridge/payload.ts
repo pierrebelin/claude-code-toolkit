@@ -15,7 +15,7 @@ export const claudeName = (h: Harness, tool: string): string => h.tools[tool]?.c
 /** The prefix the bridge puts before a shell command run in a `workdir`, so a guard sees where it runs. */
 export const workdirPrefix = (workdir: string) => `cd ${shellQuote(workdir)} && `
 
-const shellQuote = (s: string) => (/^[A-Za-z0-9_./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)
+export const shellQuote = (s: string) => (/^[A-Za-z0-9_./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`)
 
 const abs = (dir: string, p: unknown) => (typeof p === "string" && p && !isAbsolute(p) ? resolve(dir, p) : p)
 

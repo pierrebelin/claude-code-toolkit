@@ -193,3 +193,114 @@ test("PreToolUse context reaches the model with the tool result", async () => {
   assert.deepEqual(b.drain("ses_q"), ["<system-reminder>\nlate\n</system-reminder>"])
   assert.deepEqual(b.drain("ses_q"), [])
 })
+
+// --- Lifecycle: transcript_path, SessionStart, SubagentStart, InstructionsLoaded, PostToolUse -------------
+
+import { execFileSync, spawnSync } from "node:child_process"
+import { cpSync, existsSync, readFileSync, realpathSync } from "node:fs"
+import { Transcripts, toLines } from "../src/bridge/transcript.ts"
+
+/** The fixture repo (clean-architecture, product Acme) as a fresh git repo. */
+const fixture = () => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "cctoolkit-fx-")))
+  cpSync(join(import.meta.dirname, "fixture"), dir, { recursive: true })
+  const git = (...a: string[]) => execFileSync("git", ["-C", dir, "-c", "user.name=f", "-c", "user.email=f@example.invalid", ...a])
+  git("init", "-q"); git("add", "-A"); git("commit", "-qm", "fixture")
+  return dir
+}
+
+const lifecycleBridge = (dir: string, parents: Record<string, string> = {}) =>
+  new Bridge({
+    harness: h,
+    hooks: HookTable.load(KIT_DIR),
+    env: { pluginRoot: KIT_DIR, projectDir: dir },
+    parentOf: async (s) => parents[s] ?? null,
+    ask: async () => {},
+    transcripts: new Transcripts(join(dir, ".opencode", "cctoolkit", "transcripts"), h),
+    envDir: join(dir, ".opencode", "cctoolkit", "env"),
+  })
+
+const user = (text: string) => ({ role: "user", content: [{ type: "text", text }] })
+const ctxEv = (sessionID: string, agent: string, messages: object[], keys: string[] = []) => ({
+  sessionID, agent, messages: messages as never,
+  system: [{ type: "text", metadata: { experimental: { instructions: [
+    { key: "core/date", text: "Today is…" },
+    { key: "core/instructions", text: keys.map((k) => `Instructions from: ${k}\n# body\n`).join("\n") },
+  ] } } }],
+})
+
+test("toLines: user text, assistant text and tool_use under Claude's names, tool results left out", () => {
+  const lines = toLines(h, [
+    user("do x"),
+    { role: "assistant", id: "m1", content: [{ type: "text", text: "ok" }, { type: "tool-call", id: "c1", name: "shell", input: { command: "ls" } }] },
+    { role: "tool", content: [{ type: "tool-result", id: "c1" }] },
+  ] as never, false)
+  assert.deepEqual(lines, [
+    { type: "user", isSidechain: false, message: { role: "user", content: [{ type: "text", text: "do x" }] } },
+    { type: "assistant", isSidechain: false, message: { id: "m1", role: "assistant", content: [{ type: "text", text: "ok" }, { type: "tool_use", id: "c1", name: "Bash", input: { command: "ls" } }] } },
+  ])
+})
+
+test("transcript: written at each request and each call; batching-nudge reads it; prompt_of reads a subagent's", async () => {
+  const dir = fixture()
+  const b = lifecycleBridge(dir, { ses_kid: "ses_top" })
+  const turns = Array.from({ length: 6 }, (_, i) => ({ role: "assistant", id: `m${i}`, content: [{ type: "tool-call", id: `c${i}`, name: "read", input: { path: "x" } }] }))
+  await b.context(ctxEv("ses_top", "build", [user("go"), ...turns.slice(0, 5)]))
+  const e = { ...ev("glob", { pattern: "*" }, "ses_top"), messageID: "m5" }
+  await b.before(e)
+  const path = join(dir, ".opencode", "cctoolkit", "transcripts", "ses_top.jsonl")
+  const lines = readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l))
+  assert.equal(lines.length, 7)
+  assert.deepEqual(lines[6].message.content, [{ type: "tool_use", id: e.id, name: "Glob", input: { pattern: "*" } }])
+  const nudge = spawnSync("bash", [join(KIT_DIR, "lib", "batching-nudge.sh")], {
+    env: { ...process.env, HOOK_TRANSCRIPT_PATH: path, HOOK_SESSION_ID: `ses_top_${Date.now()}`, CLAUDE_BATCHING_SAMPLE: "1" }, encoding: "utf8",
+  })
+  assert.match(nudge.stdout, /^Batching: the last 6 tool-carrying turns each held a single call/)
+
+  await b.context(ctxEv("ses_kid", "tdd-cycle", [user("Workflow run-lot, batch F1. Do it. Run work file: /w/run.md.")]))
+  const prompt = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import tdd_scope; print(tdd_scope.prompt_of(sys.argv[2], 'ses_kid'))", join(KIT_DIR, "lib"), path], { encoding: "utf8" })
+  assert.equal(prompt.stdout.trim(), "Workflow run-lot, batch F1. Do it. Run work file: /w/run.md.")
+})
+
+test("SessionStart once per root session, with CLAUDE_ENV_FILE; its output stands in every request; shell calls source the env file", async () => {
+  const dir = fixture()
+  const ran: Array<{ command: string; payload: Record<string, unknown>; envFile?: string }> = []
+  const b = new Bridge({
+    harness: h, hooks: HookTable.load(KIT_DIR), env: { pluginRoot: KIT_DIR, projectDir: dir }, parentOf: async () => null, ask: async () => {},
+    transcripts: new Transcripts(join(dir, "t"), h), envDir: join(dir, "env"),
+    run: async (command, payload, env) => {
+      ran.push({ command, payload: payload as Record<string, unknown>, envFile: env.envFile })
+      if (/windows-env/.test(command) && env.envFile) writeFileSync(env.envFile, "export KIT_X=1\n")
+      return { status: 0, stdout: /doctor/.test(command) ? "doctor: 1 warning" : "", stderr: "" }
+    },
+  })
+  assert.deepEqual(await b.context(ctxEv("ses_s", "build", [user("hi")])), ["<system-reminder>\ndoctor: 1 warning\n</system-reminder>"])
+  assert.equal(ran.length, 3)
+  assert.deepEqual(ran[0].payload, { session_id: "ses_s", transcript_path: join(dir, "t", "ses_s.jsonl"), cwd: dir, source: "startup", hook_event_name: "SessionStart" })
+  assert.ok(ran.every((r) => r.envFile === join(dir, "env", "ses_s.sh")))
+  assert.deepEqual(await b.context(ctxEv("ses_s", "build", [user("hi")])), ["<system-reminder>\ndoctor: 1 warning\n</system-reminder>"])
+  assert.equal(ran.length, 3)
+  const e = ev("shell", { command: "ls" }, "ses_s")
+  await b.before(e)
+  assert.equal((e.input as { command: string }).command, `. ${join(dir, "env", "ses_s.sh")} 2>/dev/null; ls`)
+})
+
+test("the kit's SessionStart hooks, InstructionsLoaded → context-log, SubagentStart → tdd-scope snapshot, PostToolUse → rule-sheet reminder", async () => {
+  const dir = fixture()
+  const b = lifecycleBridge(dir, { ses_tdd: "ses_root2" })
+  await b.context(ctxEv("ses_root2", "build", [user("hi")], [join(dir, "AGENTS.md"), "/home/u/.claude/CLAUDE.md", join(dir, "AGENTS.md")]))
+  const log = readFileSync(join(dir, ".claude", "context-log.tsv"), "utf8").trim().split("\n")
+  assert.equal(log.length, 2)
+  assert.match(log[0], new RegExp(`\\tsession_start\\t\\d+\\t\\d+\\t${dir}/AGENTS.md\\tses_root\\t$`))
+
+  await b.context(ctxEv("ses_tdd", "tdd-cycle", [user("cycle")]))
+  const rec = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import tdd_scope; r = tdd_scope.load_record('ses_tdd'); print(r and r['type'], r and r['phase'])", join(KIT_DIR, "lib")], { encoding: "utf8", env: { ...process.env, CLAUDE_PROJECT_DIR: dir } })
+  assert.equal(rec.stdout.trim(), "tdd-cycle red")
+
+  const uc = "src/Acme.Application/Catalog/Products/RestoreProduct/RestoreProductHandler.cs"
+  mkdirSync(join(dir, uc, ".."), { recursive: true })
+  writeFileSync(join(dir, uc), "public sealed class RestoreProductHandler {}\n")
+  const after = { ...ev("write", { path: uc, content: "public sealed class RestoreProductHandler {}\n" }, "ses_root2"), status: "completed" as const, result: { content: "Wrote file" } }
+  await b.after(after)
+  assert.match(String(after.result.content), /^Wrote file\n\n<system-reminder>\nReminder: no CLAUDE\.md in Catalog\/Products\/RestoreProduct — create one/)
+})

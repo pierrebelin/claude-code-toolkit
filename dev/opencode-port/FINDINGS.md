@@ -31,3 +31,7 @@ Code: `spike/plugin.ts` (server plugin, bridge to `hooks/read-bounds.sh`, `workf
 - (S2) `opencode-go/*` models hit a 5-hour usage cap; `opencode/deepseek-v4.1-flash-free` runs the fixture.
 - (S2) `subagent` requires `description` (explore-guard's no-description deny cannot fire) and its schema tells the model never to set `model`; `subagent` returns at once, the parent waits for a background notice.
 - (S2) `opencode session export <childID>` shows a child's prompt: how to check an `updatedInput` reached the subagent.
+- (S3) The `context` hook's `messages` are the whole request history: enough to write a Claude-format transcript, but the answer a tool call belongs to is not in it yet — `execute.before` adds the call.
+- (S3) Instruction sources are `{ key, text }` with keys like `core/instructions`; the files sit in that text, each after a line `Instructions from: <absolute path>`. OpenCode loads `~/.claude/CLAUDE.md` besides `AGENTS.md`.
+- (S3) A subagent's first user message opens with `You are a subagent spawned by another session.` before the prompt the parent wrote.
+- (S3) A custom agent is a key of `opencode.json` `agents` (`description`, `mode: "subagent"`, `system`, `model`, `permissions[{action, resource, effect}]`).
