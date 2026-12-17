@@ -61,5 +61,9 @@
       "claude": "WebSearch",
       "input": { "query": "query" }
     }
+  },
+  "agents": {
+    "general": "general-purpose",
+    "explore": "Explore"
   }
 }

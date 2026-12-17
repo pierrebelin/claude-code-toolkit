@@ -1,16 +1,18 @@
-// cctoolkit adapter for OpenCode V2 — S1: loads and logs, nothing else.
-// The kit itself (hooks/, skills/, agents/, workflows/) is the directory above this one.
+// cctoolkit adapter for OpenCode V2. The kit itself (hooks/, skills/, agents/, workflows/) is the directory above this one.
+// S2: the hook bridge for tool calls (src/bridge/), PreToolUse and PostToolUse of hooks/hooks.json.
 import { appendFileSync, mkdirSync } from "node:fs"
-import { dirname, join, resolve } from "node:path"
-import { fileURLToPath } from "node:url"
+import { join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
+import { Bridge, HookDenied } from "./src/bridge/bridge.ts"
+import { KIT_DIR, loadHarness } from "./src/bridge/harness.ts"
+import { HookTable } from "./src/bridge/hooks.ts"
 
-export const KIT_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "..")
+export { KIT_DIR }
 
 // Debug log, on only when CCTOOLKIT_OPENCODE_DEBUG is set: <repo>/.opencode/cctoolkit/debug.jsonl.
 // It sits under .opencode/, which the kit's agents are kept out of (FINDINGS § Gotchas).
 const debugLog = (root: string) => {
-  if (!process.env.CCTOOLKIT_OPENCODE_DEBUG) return (_: object) => {}
+  if (!process.env.CCTOOLKIT_OPENCODE_DEBUG) return undefined
   const dir = join(root, ".opencode", "cctoolkit")
   mkdirSync(dir, { recursive: true })
   const file = join(dir, "debug.jsonl")
@@ -33,14 +35,55 @@ const plugin: Plugin.Plugin = {
   async setup(ctx) {
     const root = (ctx.location as { directory?: string }).directory ?? process.cwd()
     const log = debugLog(root)
-    log({ kind: "setup", kit: KIT_DIR, location: ctx.location })
+    log?.({ kind: "setup", kit: KIT_DIR, location: ctx.location })
 
-    if (process.env.CCTOOLKIT_OPENCODE_DEBUG) {
-      for (const t of await ctx.tool.list()) log({ kind: "tool", id: t.id, input: await inputSchema(t.input) })
-    }
+    if (log) for (const t of await ctx.tool.list()) log({ kind: "tool", id: t.id, input: await inputSchema(t.input) })
 
-    await ctx.tool.hook("execute.before", (e) => {
-      log({ kind: "before", tool: e.tool, agent: e.agent, sessionID: e.sessionID, codemode: e.codemode, input: e.input })
+    const parents = new Map<string, string | null>()
+    const bridge = new Bridge({
+      harness: loadHarness(),
+      hooks: HookTable.load(KIT_DIR),
+      env: { pluginRoot: KIT_DIR, projectDir: root },
+      parentOf: async (sessionID) => {
+        if (!parents.has(sessionID)) {
+          try {
+            const info = (await ctx.session.get({ sessionID } as never)) as { parentID?: string } | undefined
+            parents.set(sessionID, info?.parentID ?? null)
+          } catch {
+            return null
+          }
+        }
+        return parents.get(sessionID) ?? null
+      },
+      ask: (e, reason) =>
+        ctx.permission.assert({
+          sessionID: e.sessionID,
+          agent: e.agent,
+          action: "cctoolkit.hook",
+          resources: [reason],
+          metadata: { reason, tool: e.tool },
+          ...(e.messageID ? { source: { type: "tool", messageID: e.messageID, id: e.id } } : {}),
+        } as never),
+      log,
+    })
+
+    await ctx.tool.hook("execute.before", async (e) => {
+      log?.({ kind: "before", tool: e.tool, agent: e.agent, sessionID: e.sessionID, codemode: e.codemode, input: e.input })
+      try {
+        await bridge.before(e)
+      } catch (err) {
+        // A deny reaches the model as the call's error, its reason verbatim (frozen literals).
+        if (err instanceof HookDenied) throw new Error(err.message)
+        throw err
+      }
+    })
+
+    await ctx.tool.hook("execute.after", async (e) => {
+      await bridge.after(e as never)
+    })
+
+    await ctx.session.hook("context", async (e) => {
+      for (const text of bridge.drain(e.sessionID)) e.system.push({ type: "text", text } as never)
     })
   },
 }

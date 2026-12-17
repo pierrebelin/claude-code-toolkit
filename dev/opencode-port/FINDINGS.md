@@ -27,3 +27,7 @@ Code: `spike/plugin.ts` (server plugin, bridge to `hooks/read-bounds.sh`, `workf
 - (S1) Besides `edit`/`write`, OpenCode registers a `patch` tool (`patchText`, add/update/delete of several files in one call): a guard on edit/write alone is bypassed through it.
 - (S1) `ctx.tool.list()` gives every tool's input as an Effect schema: `Schema.toJsonSchemaDocument` (effect 4.1) turns it into JSON Schema. Tool paths are relative to the session directory.
 - (S1) The `define` of `@opencode/plugin`'s types has no runtime export: type the plugin `Plugin.Plugin` instead.
+- (S2) Node 26 runs `.ts` by type stripping only: no parameter properties, no enums (`erasableSyntaxOnly` in tsconfig).
+- (S2) `opencode-go/*` models hit a 5-hour usage cap; `opencode/deepseek-v4.1-flash-free` runs the fixture.
+- (S2) `subagent` requires `description` (explore-guard's no-description deny cannot fire) and its schema tells the model never to set `model`; `subagent` returns at once, the parent waits for a background notice.
+- (S2) `opencode session export <childID>` shows a child's prompt: how to check an `updatedInput` reached the subagent.
