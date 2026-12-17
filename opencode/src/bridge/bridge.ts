@@ -8,6 +8,7 @@ import { isAbsolute, join, resolve } from "node:path"
 import { runHook, type HookEnv } from "./run.ts"
 import { claudeName, fromClaude, shellQuote, toClaude, type ClaudeCall } from "./payload.ts"
 import type { RequestMessage, Transcripts } from "./transcript.ts"
+import { subagentModel, type Models } from "../catalog/models.ts"
 
 /** What the bridge reads of an execute.before / execute.after event. */
 export interface ToolEvent {
@@ -46,6 +47,8 @@ export interface BridgeDeps {
   transcripts?: Transcripts
   /** Where each session tree's CLAUDE_ENV_FILE lives; absent, SessionStart hooks get none. */
   envDir?: string
+  /** Claude model alias → OpenCode model, for a `subagent` call's `model` (catalog/models.ts). */
+  models?: Models
 }
 
 /** Claude's identity fields: session_id is the root session's, agent_id/agent_type set in a subagent only. */
@@ -158,6 +161,12 @@ export class Bridge {
     const id = await this.identity(e.sessionID, e.agent)
     this.d.transcripts?.call(e.sessionID, id.session_id, { messageID: e.messageID ?? e.id, id: e.id, tool: e.tool, input })
     await this.preToolUse(e, input, id)
+    // The hooks judged the alias the kit's texts name (`model: haiku`); OpenCode runs the model it stands for.
+    if (e.tool === "subagent") {
+      const m = subagentModel(this.d.models ?? {}, input.model)
+      if (m.set) input.model = m.set
+      if (m.drop) delete input.model
+    }
     // Claude Code sources CLAUDE_ENV_FILE before every Bash command: the same, once the hooks have seen the command.
     const envFile = this.envFile(id.session_id)
     if (e.tool === "shell" && envFile && typeof input.command === "string" && nonEmpty(envFile)) {

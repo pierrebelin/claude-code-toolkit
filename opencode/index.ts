@@ -1,12 +1,15 @@
 // cctoolkit adapter for OpenCode V2. The kit itself (hooks/, skills/, agents/, workflows/) is the directory above this one.
 // The hook bridge (src/bridge/): every event of hooks/hooks.json — tool calls and the session lifecycle.
+// The catalog (src/catalog/): the kit's skills, agents and commands, translated on load.
 import { appendFileSync, mkdirSync } from "node:fs"
-import { join } from "node:path"
+import { delimiter, join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
 import { Bridge, HookDenied } from "./src/bridge/bridge.ts"
 import { KIT_DIR, loadHarness } from "./src/bridge/harness.ts"
 import { HookTable } from "./src/bridge/hooks.ts"
 import { Transcripts } from "./src/bridge/transcript.ts"
+import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, permissions, type Permission } from "./src/catalog/catalog.ts"
+import { configModels, resolveModels } from "./src/catalog/models.ts"
 
 export { KIT_DIR }
 
@@ -42,6 +45,53 @@ const plugin: Plugin.Plugin = {
 
     const parents = new Map<string, string | null>()
     const harness = loadHarness()
+    const models = resolveModels(harness, configModels(KIT_DIR, root))
+
+    // `cctoolkit <name>`, as a Claude Code plugin's bin/ is on the PATH of its Bash calls.
+    const bin = join(KIT_DIR, "bin")
+    if (!(process.env.PATH ?? "").split(delimiter).includes(bin)) process.env.PATH = bin + delimiter + (process.env.PATH ?? "")
+
+    const lx = lexicon(harness)
+    const skills = loadSkills(KIT_DIR, lx)
+    const agents = loadAgents(KIT_DIR, lx, models)
+    const repoSkills = loadRepoSkills(root, lx)
+    log?.({ kind: "catalog", skills: [...skills, ...repoSkills].map((s) => s.id), agents: agents.map((a) => ({ id: a.id, model: a.model, steps: a.steps })), models })
+
+    await ctx.skill.transform((ed) => {
+      for (const s of [...skills, ...repoSkills]) {
+        if (ed.get(s.id)) ed.remove(s.id)
+        ed.add({ id: s.id, name: s.name, description: s.description, autoinvoke: s.autoinvoke, path: s.path, content: s.content } as never)
+      }
+    })
+
+    await ctx.agent.transform((ed) => {
+      for (const a of agents) {
+        // An id the editor does not hold yet starts from OpenCode's defaults: their permissions are the base.
+        ed.update(a.id, (info) => {
+          info.name = a.id as never
+          info.description = a.description
+          info.mode = "subagent"
+          info.system = a.system
+          if (a.model) info.model = a.model as never
+          if (a.steps) info.steps = a.steps
+          info.permissions = permissions(harness, a.tools, info.permissions as Permission[]) as never
+        })
+      }
+    })
+
+    await ctx.command.transform((ed) => {
+      for (const s of skills) {
+        ed.add({
+          name: s.id,
+          description: s.description,
+          execute: async (inv) => {
+            const args = (inv.prompt as { text?: string }).text ?? ""
+            await ctx.session.prompt({ sessionID: inv.sessionID, text: commandText(s, args), skills: [{ id: s.id }], delivery: inv.delivery } as never)
+          },
+        })
+      }
+    })
+
     const state = join(root, ".opencode", "cctoolkit")
     const bridge = new Bridge({
       harness,
@@ -49,6 +99,7 @@ const plugin: Plugin.Plugin = {
       envDir: join(state, "env"),
       hooks: HookTable.load(KIT_DIR),
       env: { pluginRoot: KIT_DIR, projectDir: root },
+      models,
       parentOf: async (sessionID) => {
         if (!parents.has(sessionID)) {
           try {

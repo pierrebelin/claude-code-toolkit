@@ -390,6 +390,14 @@
         "exit": 0,
         "stdout": "WARN\tcommands.finalCheck\tno suite: run-plan's final check runs nothing — set commands.finalCheck.suites, e.g. [{\"name\": \"all\", \"run\": \"cargo test --locked --no-fail-fast\"}]\nFAIL\tcommands.finalCheck.suites.x\tnamed twice: one job per name\nFAIL\tcommands.finalCheck.suites.it\t{postgresUrl} without \"requires\": [\"postgres\"]: nothing replaces it\nFAIL\tcommands.finalCheck.suites.x.requires\texpects a list among docker, postgres\nFAIL\tcommands.finalCheck.expectedFailures\texpects [\"<test name as the log prints it, or its tail>\"]\n0"
       }
+    },
+    {
+      "name": "opencode.models: <provider>/<model> per alias, a bad entry or a non-object is a FAIL and left out; opencode-models prints the valid entries, {} unset; unset says nothing",
+      "cmd": "R={{FIX}}/kco-{{SID}}; rm -rf $R; mkdir -p $R/.claude && cd $R && for v in '{\"models\": {\"haiku\": \"opencode/mini\"}}' '{\"models\": {\"sonnet\": \"bad\", \"haiku\": \"a/b\"}}' '3'; do printf '{\"opencode\": %s}' \"$v\" > .claude/kit.config.json; printf '%s:' \"$(CLAUDE_PROJECT_DIR=$R python3 {{KIT}}/lib/kit_config.py opencode-models)\"; python3 {{KIT}}/lib/kit_config.py validate $R | grep -E '^[A-Za-z]+\topencode' | cut -f1,2 | tr '\\t\\n' ' ,'; printf '|'; done; rm .claude/kit.config.json; python3 {{KIT}}/lib/kit_config.py validate $R | grep -c opencode || true",
+      "expect": {
+        "exit": 0,
+        "stdout": "{\"haiku\": \"opencode/mini\"}:ok opencode.models,|{\"haiku\": \"a/b\"}:FAIL opencode.models,|{}:FAIL opencode.models,|0"
+      }
     }
   ]
 }

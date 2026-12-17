@@ -20,6 +20,7 @@ CLI (hooks, shell scripts, and the skills through `cctoolkit root`):
     kit_config.py security-guidance        # security.guidance, the repo-relative security rules file (default .claude/claude-security-guidance.md; may not exist)
     kit_config.py parallel-batches         # run.parallelBatches, 1 to 2 (1 when unset or malformed)
     kit_config.py parallel-cycles          # run.parallelCycles, 1 to 3 (2 when unset, 1 when malformed)
+    kit_config.py opencode-models          # opencode.models as JSON, {"haiku"|"sonnet"|"opus": "<provider>/<model>"}; {} when unset or malformed
     kit_config.py archive-dir              # run.archive, where a delivered plan folder is archived; empty = kept in place
     kit_config.py scope-cache [<root>]     # writes the scope cache lib/scope-cache.sh reads, prints its path
     kit_config.py diff-comments <root>     # added comment lines under the source roots (diff on stdin)
@@ -43,12 +44,16 @@ import unicodedata
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRESETS = os.path.join(KIT, "presets")
 DEFAULT_PRESET = "clean-architecture"
-TOP_KEYS = {"language", "preset", "product", "layout", "testTag", "commands", "tdd", "knowledge", "closing", "run", "git", "packages", "security"}
+TOP_KEYS = {"language", "preset", "product", "layout", "testTag", "commands", "tdd", "knowledge", "closing", "run", "git", "packages", "security", "opencode"}
 # The knowledge base is stack-neutral: its defaults live here, not in a preset.
 KNOWLEDGE_DEFAULTS = {"root": "docs/business", "contexts": {}, "overviewBudget": 1500, "syncBudget": 12000, "askBudget": 1500,
                       "ruleBudget": 400, "dupThreshold": 0.8}
 # The security pass of the closings (agents/security-reviewer.md) is stack-neutral: its default lives here.
 SECURITY_DEFAULTS = {"guidance": ".claude/claude-security-guidance.md"}
+# Under OpenCode (opencode/), a Claude model alias of an agent file or an Agent call names the model of this map;
+# an alias left out runs on the session's model. Read by the adapter only: Claude Code knows the aliases.
+MODEL_ALIASES = ("haiku", "sonnet", "opus")
+MODEL_ID = re.compile(r"^[^/\s]+/[^\s]+$")
 PREFIX_RE = re.compile(r"[A-Z][A-Z0-9]{1,5}")
 # What a preset or the repo leaves unset of `closing` (lib/closing_level.py): no rule, no cap.
 CLOSING_DEFAULTS = {"maxProductionFiles": 0, "full": []}
@@ -332,6 +337,9 @@ class Config:
         self.ask_budget = k["askBudget"]
         self.rule_budget = k["ruleBudget"]
         self.dup_threshold = k["dupThreshold"]
+        oc = data.get("opencode")
+        om = oc.get("models") if isinstance(oc, dict) else None
+        self.opencode_models = {k: v for k, v in om.items() if k in MODEL_ALIASES and isinstance(v, str) and MODEL_ID.match(v)} if isinstance(om, dict) else {}
         sec = data.get("security")
         self.security = merge(SECURITY_DEFAULTS, sec if isinstance(sec, dict) else {})
         g = self.security["guidance"]
@@ -644,7 +652,7 @@ def validate(root):
         out.append(("WARN", "layout.tests.roots", f"{', '.join(c.test_roots)} matches no directory"))
     if not c.product:
         out.append(("ok", "product", "unset — {product} expands to * (one match expected)"))
-    return out + validate_security(c, cfg.get("security")) + validate_knowledge(c, cfg.get("knowledge"))
+    return out + validate_security(c, cfg.get("security")) + validate_knowledge(c, cfg.get("knowledge")) + validate_opencode(cfg.get("opencode"))
 
 
 def validate_final_check(c, suites):
@@ -771,6 +779,18 @@ def validate_closing(raw):
         if r.get("scope", "sources") not in ("sources", "all"):
             out.append(("FAIL", f"closing.full[{i}].scope", "expects sources (production files) or all"))
     return out
+
+
+def validate_opencode(raw):
+    if raw is None:
+        return []
+    models = raw.get("models") if isinstance(raw, dict) else None
+    if not isinstance(raw, dict) or set(raw) - {"models"} or not isinstance(models, dict):
+        return [("FAIL", "opencode.models", "expects {\"models\": {\"haiku\"|\"sonnet\"|\"opus\": \"<provider>/<model>\"}}")]
+    bad = [k for k, v in models.items() if k not in MODEL_ALIASES or not isinstance(v, str) or not MODEL_ID.match(v)]
+    if bad:
+        return [("FAIL", "opencode.models", f"{', '.join(map(str, bad))}: a key haiku, sonnet or opus, a value <provider>/<model>")]
+    return [("ok", "opencode.models", ", ".join(f"{k} {v}" for k, v in models.items()) or "none — every alias runs on the session's model")]
 
 
 def validate_security(c, raw):
@@ -919,6 +939,13 @@ def _cli(argv):
             print(load().parallel_cycles)
         except KitConfigError:
             print(1)
+        return 0
+    if cmd == "opencode-models":
+        try:
+            m = load().opencode_models
+        except KitConfigError:
+            m = {}
+        print(json.dumps(m))
         return 0
     if cmd == "archive-dir":
         try:

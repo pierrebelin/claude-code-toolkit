@@ -180,6 +180,19 @@ test("explore-guard: no model denied; with one, the report contract appended to 
   assert.equal((e.input as typeof input).agent, "explore")
 })
 
+test("subagent model: explore-guard judges the alias, OpenCode gets its model — or none, the alias unmapped", async () => {
+  const dir = repo()
+  const b = new Bridge({ harness: h, hooks: HookTable.load(KIT_DIR), env: { pluginRoot: KIT_DIR, projectDir: dir }, parentOf: async () => null, ask: async () => {}, models: { haiku: "opencode/mini" } })
+  const mapped = ev("subagent", { agent: "explore", description: "d", prompt: "p", model: "haiku" })
+  await b.before(mapped)
+  assert.equal((mapped.input as { model?: string }).model, "opencode/mini")
+  const unmapped = ev("subagent", { agent: "explore", description: "d", prompt: "p", model: "sonnet" })
+  await b.before(unmapped)
+  assert.equal("model" in (unmapped.input as object), false)
+  const custom = ev("subagent", { agent: "cctoolkit:security-reviewer", description: "d", prompt: "p" })
+  await b.before(custom) // its agent file pins `model:`: explore-guard lets it through without one
+})
+
 test("PreToolUse context reaches the model with the tool result", async () => {
   const b = bridgeOn("/x")
   const e = ev("read", { path: "a" })

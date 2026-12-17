@@ -93,6 +93,7 @@ A repo of another shape names its preset and overrides only what differs — obj
 | `knowledge.askBudget` | `1500` | what one `cctoolkit ask` answer may print, in tokens (characters / 4); the first item always shows, the rest are counted in `shown N of M` | — |
 | `knowledge.syncBudget` | `12000` | the packet of one context `cctoolkit knowledge-scan` hands the sync agent, in tokens (diffs plus the use-case files they reach); above it `/cctoolkit:knowledge-sync` asks between a whole-context scan and the diff as is | — |
 | `security.guidance` | `.claude/claude-security-guidance.md` | the repo's own security rules, a path relative to the repo root, read by the security pass (`agents/security-reviewer.md`: every closing of `run-lot`, `/verify-ddd-tdd diff --axes Security`) beside the generic classes; absent file = generic classes only; stack-neutral, so its default lives in `lib/kit_config.py` (`cctoolkit config security-guidance`) | — |
+| `opencode.models` | unset | under OpenCode only (`opencode/README.md`): the model each Claude alias names, `{"haiku": "<provider>/<model>", "sonnet": …, "opus": …}` — an agent file's `model:`, an `Agent` call's `model`; an alias left out runs on the session's model. Stack-neutral, read through `lib/kit_config.py`; Claude Code ignores it | — |
 
 Path patterns are segment globs relative to the repo root (`*` stays inside one folder), `layout.aggregate` excepted. `cctoolkit doctor` validates the file; a hook never reports a broken config — it exits 0 in silence.
 

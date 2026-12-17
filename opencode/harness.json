@@ -66,6 +66,7 @@
     "general": "general-purpose",
     "explore": "Explore"
   },
+  "models": { "haiku": "", "sonnet": "", "opus": "" },
   "events": {
     "PreToolUse": "tool.hook execute.before: one Claude call per OpenCode call, one per file for patch",
     "PostToolUse": "tool.hook execute.after, completed calls only",

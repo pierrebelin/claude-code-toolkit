@@ -16,6 +16,8 @@ export interface Harness {
   tools: Record<string, ToolMap>
   /** OpenCode agent name → Claude subagent_type, for the built-in agents. */
   agents: Record<string, string>
+  /** Claude model alias → `<provider>/<model>`; empty = the session's model. kit.config.json `opencode.models` overrides it. */
+  models?: Record<string, string>
 }
 
 export const ADAPTER_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..")
