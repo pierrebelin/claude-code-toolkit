@@ -1,0 +1,26 @@
+# Spike — cctoolkit on OpenCode V2 (2026-12-17)
+
+OpenCode v2.5.1, `@opencode/plugin` / `@opencode/client` 2.6.0, a non-Claude model.
+Code: `spike/plugin.ts` (server plugin, bridge to `hooks/read-bounds.sh`, `workflow_result` tool), `spike/runner.mjs` (Workflow-like shim on `@opencode/client` against `opencode serve`). Set `CCTOOLKIT_DIR` to this checkout before loading the plugin.
+
+| # | Question | Result |
+|---|----------|--------|
+| T1 | `tool.execute.before` fires in the main session and in a `subagent` child | YES — payload carries `tool`, `agent` (`build` / `tdd-cycle`), `sessionID`, `codemode`, mutable `input` |
+| T2 | A throw blocks the call, its reason reaches the model | YES — main and subagent |
+| T3 | Input rewrite (`updatedInput`) | YES — mutate `e.input`; the permission check then sees the rewritten command |
+| T4 | Context injection (`additionalContext`) | YES — `session.hook("context")`, `e.system.push`, in subagents too |
+| T5 | Structured output | Not native — rebuilt: plugin tool `workflow_result`, schema in session `metadata.workflowSchema`, validated, result written to `metadata.workflowResult`, one nudge when missing |
+| T6 | Bypass through `batch` / Code Mode | No `batch` tool in V2. Code Mode (`execute`) exposes no `read`/`shell`/`edit`; plugin and MCP tools called from it do fire `execute.before` (`codemode: true`) |
+| T7 | Bridge: an unchanged kit hook (`hooks/read-bounds.sh`) fed a Claude-format payload | YES — deny with the frozen literal, in subagent `tdd-cycle`; `agent_type` from `e.agent`, `agent_id` = child sessionID, `session_id` = parent's |
+| T8 | Stop-like hook | `session.hook("experimental.idle")` — runs before idle, lists background work (`subagent` with `childSessionID` and `agent`), may admit a synthetic message |
+| T9 | Workflow runner | `session.create({agent, model, metadata})`, `prompt`, `experimental.session.wait`, `get` — two agents in parallel, both results schema-valid |
+
+## Gotchas
+
+- A local plugin must be a **directory** listed in `opencode.json` `plugins` (`file://<absolute dir>`), with `package.json` `exports`. Loaded lazily per location: `opencode plugin list` does not show it.
+- `@opencode/plugin` has no runtime `define` export: `export default { id, setup }`.
+- The embedded SDK (`@opencode/sdk` `OpenCode.create`) did not see the provider credentials ("Model unavailable"): use the client against a server, or `ctx.session.*` from inside the plugin.
+- `read` takes `path` (relative or absolute), not `file_path`; tools are named `shell`, `subagent`, `edit`, `write`, `glob`, `grep`.
+- `subagent` always returns at once; the parent is woken by a notice when the child goes idle.
+- `session.wait`, `idle` and `step` are `experimental`.
+- The model tried to evade a string-matching guard (obfuscated path, read the plugin source and its log): guards must check resolved paths, and the kit's agents need `permissions` keeping them out of `.opencode/` and the bridge's logs.

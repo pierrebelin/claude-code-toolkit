@@ -1,0 +1,70 @@
+# Plan — cctoolkit on OpenCode V2, alongside Claude Code
+
+Maintainer working document, not shipped. Spike: `FINDINGS.md`. One session = one line of § Sessions; each session ends on a green commit on the `opencode` branch and ticks its box here.
+
+## Architecture
+
+**No kit file moves.** The current layout (`skills/`, `agents/`, `hooks/`, `workflows/` at the root) is what a Claude Code plugin requires: it stays the shared core as is. One adapter is added:
+
+```
+opencode/                 npm package, same version as every plugin.json
+  package.json  index.ts  V2 server plugin (export default { id, setup })
+  src/bridge/             hooks/hooks.json read at run time → unchanged bash hooks, Claude-format payload
+  src/catalog/            skills, agents, commands ← the kit's files (ctx.skill/agent/command.transform)
+  src/workflow/           runner of the Workflow API (agent, parallel, pipeline, phase, shell, log, workflow)
+  src/result.ts           workflow_result tool (validated structured output, schema in session metadata)
+  harness.json            the one mapping table: tools, events, models, skill vocabulary
+  test/                   mapping unit tests (recorded OpenCode events → expected payload)
+```
+
+Consequences:
+- nothing changes on the Claude Code side: `bash evals/run.sh` stays the proof;
+- every harness difference lives once, in `opencode/harness.json`;
+- skills and agents keep their Claude Code wording; the adapter translates them on load (deterministic substitution table, e.g. `AskUserQuestion` → tool `question`, `run_in_background` → `background: true`).
+
+## Invariants (every session)
+
+1. `bash evals/run.sh` green; no core file changed except for a reason of the kit's own.
+2. `CLAUDE.md` rules apply to `opencode/` too: anonymisation, English, frozen literals.
+3. One version: `dev/bump.sh` also writes `opencode/package.json`.
+4. A hook or guard is never rewritten in TS: the bridge calls the `.sh`.
+5. Work on the `opencode` branch, merged into `main` once green; nothing published before S8.
+
+## Mapping established by the spike
+
+| Claude Code | OpenCode V2 |
+|---|---|
+| `PreToolUse` deny / `updatedInput` | `ctx.tool.hook("execute.before")`: throw / mutate `e.input` |
+| `PostToolUse` | `ctx.tool.hook("execute.after")` |
+| `additionalContext` | per-session queue, drained in `ctx.session.hook("context")` (`e.system.push`) |
+| `agent_type` / `agent_id` / `session_id` | `e.agent` / child sessionID / the session's `parentID` (`ctx.session.get`) |
+| `SubagentStart` | first `context` of a session with a `parentID` |
+| `SessionStart` | first `context` of a session without parent |
+| `InstructionsLoaded` | first `context` (instructions in `e.system[].metadata.experimental.instructions`) |
+| `StructuredOutput` matcher | `workflow_result` tool |
+| tools `Read Bash Edit Write Agent Glob Grep` | `read shell edit write subagent glob grep` (`read.path`, not `file_path`) |
+| Workflow tool | runner on `ctx.session.create/prompt/wait`, inside the plugin (no server, no password) |
+| `claude -p` (bulk-read) | `opencode run --agent … -m …` through `CLAUDE_BULK_READ_BIN` |
+
+## Sessions
+
+- [ ] **S1 — Skeleton and loading.** `opencode/` (package.json, tsconfig, an index.ts that only logs), fixture `opencode/test/fixture/` (a reduced copy of `examples/`), local install `plugins: ["file://…/opencode"]` documented. Record the exact input shapes of `edit`, `write`, `shell`, `subagent`, `glob`, `grep` (log `e.info.input`) → `harness.json` § tools. Start from `spike/`. *Done when*: the plugin loads in the fixture and the tool table is complete.
+- [ ] **S2 — Hook bridge, tool calls.** Read `hooks/hooks.json` (regex matchers), build the Claude payload, env (`CLAUDE_PLUGIN_ROOT`, `CLAUDE_PROJECT_DIR`, `CLAUDE_ENV_FILE`), run, translate decisions (deny, updatedInput, additionalContext, the plain text of `batching-nudge`). Unit tests: recorded OpenCode events → expected payload, hook output → expected effect. *Done when*: `read-bounds`, `bash-dispatch` (rtk, guard-git) and `explore-guard` deny or rewrite in the fixture, main session and subagent.
+- [ ] **S3 — Hook bridge, lifecycle.** SessionStart (`session-cleanup`, `doctor --quick`, `windows-env`), SubagentStart and PreToolUse Edit|Write of `tdd-scope-guard` end to end with a real `tdd-cycle`, PostToolUse `handler-claude-md-check`, InstructionsLoaded `context-log`. `transcript_path`: a JSONL file the bridge writes from `session export`, or a documented degradation. *Done when*: every hook of `hooks.json` has a "covered / degraded" line in `opencode/README.md`.
+- [ ] **S4 — Skills, agents, commands.** `ctx.skill.transform` from `skills/` (the preset's test skills stay copied into the repo by `kit-init`), `ctx.agent.transform` from `agents/*.md` (frontmatter `tools` → `permissions`, `model: sonnet|haiku|opus` → `harness.json` § models, overridable by a `kit.config.json` key), commands `/cctoolkit:<skill>` → `/cctoolkit/<skill>`. Vocabulary substitution table. Test: no untranslated Claude tool name left in the loaded text. *Done when*: `/cctoolkit/kit-init` (dry) and `/cctoolkit/ask` run in the fixture.
+- [ ] **S5 — Install and config.** `cctoolkit opencode-config` (a script under `scripts/`): `templates/settings.json` → `opencode.json` (`permissions`, pinned plugin), one source. `kit-init` detects the harness (`.opencode/` or an argument) and writes one or the other; `doctor` checks the OpenCode side; `bulk-read` goes through `opencode run`. `INSTALL.md` § OpenCode. Agent permissions keep them out of `.opencode/` and the bridge's logs. *Done when*: a fresh fixture repo installs under OpenCode, doctor without FAIL.
+- [ ] **S6 — Workflow runner I.** The API the scripts use: `agent(prompt, {label, phase, schema, model, effort, agentType})`, `parallel`, `pipeline`, `phase`, `log`, `shell`, nested `workflow()`, `args`, `meta`. Runs inside the plugin (`ctx.session.*`), results through `workflow_result`, one retry on a missing or invalid result, `effort` → model variant. `run-merge` and `run-sync` first (the shortest), their `.js` unchanged. *Done when*: both run on the fixture and give the same report as under Claude Code.
+- [ ] **S7 — Workflow runner II.** Background launch (a tool that starts a job and returns, a synthetic message at the end), positional cache and resume, the worktrees of `run.parallelBatches`. `run-lot`, `run-change`, `run-plan`, `run-audit` end to end on the fixture. *Done when*: `run-change` delivers a real batch on the fixture.
+- [ ] **S8 — Release and CI.** `dev/bump.sh` + `opencode/package.json`; `dev/release-check.sh`: FAIL when `opencode/` changes without a bump, when an event or matcher of `hooks.json` is missing from `harness.json`, when a Workflow API call is not implemented by the runner; `dev/release.sh`: `npm publish` after CI; CI: typecheck and tests of `opencode/`. `CHANGELOG`, `docs/BRICKS.md` (the bridge's row), `README.md` (one line: also runs under OpenCode). *Done when*: a published release installs and passes S5 from npm.
+- [ ] **S9 — Mods as TUI plugins (optional).** `context-band`, `run-lot-pane`, `knowledge-pane` as `./tui` plugins (`sidebar.content`, `session.panel`), same data source (`lib/pane_file.py`).
+
+## Risks tracked
+
+- `experimental` API (`wait`, `idle`, `step`, instructions): `doctor` pins the supported OpenCode version, re-test at each upgrade.
+- Double upkeep: S8's parity checks (`hooks.json` ↔ `harness.json`, Workflow API ↔ runner) make any omission blocking.
+- Non-Claude models are less disciplined (evasion seen in the spike): guards on resolved paths, strict agent permissions.
+- Windows: out of scope until S8, to reassess.
+
+## Starting a session
+
+> Read `dev/opencode-port/PLAN.md` and `FINDINGS.md`, then do the next unticked session on the `opencode` branch. Tick it and note what changed in the plan at the end of the session.
