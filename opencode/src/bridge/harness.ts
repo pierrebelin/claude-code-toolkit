@@ -11,6 +11,8 @@ export interface ToolMap {
   extra?: string[]
   /** The permission action the tool is checked under, when it is not the tool's own name (write and patch: edit). */
   permission?: string
+  /** Allowed to every kit agent whatever its frontmatter `tools` (workflow_result: Claude Code gives StructuredOutput to any agent owing a result). */
+  always?: boolean
 }
 
 export interface Harness {

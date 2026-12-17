@@ -317,3 +317,19 @@ test("the kit's SessionStart hooks, InstructionsLoaded → context-log, Subagent
   await b.after(after)
   assert.match(String(after.result.content), /^Wrote file\n\n<system-reminder>\nReminder: no CLAUDE\.md in Catalog\/Products\/RestoreProduct — create one/)
 })
+
+test("§ private: a call on the bridge's state refused before any hook, whatever the agent; other paths untouched", async () => {
+  const { privateHit } = await import("../src/bridge/bridge.ts")
+  const at = (tool: string, input: Record<string, unknown>) => privateHit(h, toClaude(h, tool, input, DIR), DIR)
+  assert.equal(at("read", { path: ".opencode/cctoolkit/debug.jsonl" }), ".opencode/cctoolkit/debug.jsonl")
+  assert.equal(at("read", { path: "/repo/.opencode/cctoolkit/transcripts/s.jsonl" }), ".opencode/cctoolkit/transcripts/s.jsonl")
+  assert.equal(at("grep", { pattern: "x", path: ".opencode/cctoolkit" }), ".opencode/cctoolkit")
+  assert.equal(at("write", { path: ".opencode/cctoolkit/env/s.sh", content: "" }), ".opencode/cctoolkit/env/s.sh")
+  assert.equal(at("read", { path: ".opencode/opencode.json" }), null)
+  assert.equal(at("grep", { pattern: "x", path: "." }), null)
+  assert.equal(at("read", { path: "/elsewhere/.opencode/cctoolkit/x" }), null)
+  let ran = 0
+  const b = new Bridge({ harness: h, hooks: HookTable.load(KIT_DIR), env: { pluginRoot: KIT_DIR, projectDir: DIR }, parentOf: async () => null, ask: async () => {}, run: async () => { ran++; return { status: 0, stdout: "", stderr: "" } } })
+  await assert.rejects(b.before({ tool: "read", sessionID: "s", agent: "build", id: "c1", input: { path: ".opencode/cctoolkit/debug.jsonl" } }), (e: Error) => e instanceof HookDenied && /^Permission denied: \.opencode\/cctoolkit\/debug\.jsonl is private/.test(e.message))
+  assert.equal(ran, 0)
+})

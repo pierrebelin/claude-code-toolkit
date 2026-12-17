@@ -63,6 +63,17 @@
     "websearch": {
       "claude": "WebSearch",
       "input": { "query": "query" }
+    },
+    "workflow": {
+      "claude": "Workflow",
+      "input": { "name": "name", "args": "args", "scriptPath": "scriptPath" },
+      "notes": "The adapter's own tool (src/workflow/): runs a kit workflow by name, cctoolkit:<name>, or a script file, and returns what its script returns once it ends. No inline script. Hidden from workflow agents: they nest through the script's workflow(), not through this tool."
+    },
+    "workflow_result": {
+      "claude": "StructuredOutput",
+      "input": {},
+      "always": true,
+      "notes": "The adapter's own tool (src/workflow/): a workflow agent's structured output. An empty input map: the input is the result object itself, handed to the hooks whole as StructuredOutput's tool_input. Allowed to every kit agent (always); offered only to a session that owes a result, with that session's schema as its input schema (the context hook)."
     }
   },
   "agents": {

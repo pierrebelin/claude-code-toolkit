@@ -27,6 +27,8 @@ export const toClaude = (h: Harness, tool: string, input: Input, dir: string): C
   const map = h.tools[tool]
   if (!map) return [{ tool_name: tool, tool_input: { ...input } }]
   if (tool === "patch") return splitPatch(String(input.patchText ?? ""), dir)
+  // An empty input map: the input is the Claude input as is (workflow_result → StructuredOutput).
+  if (!Object.keys(map.input).length) return [{ tool_name: map.claude, tool_input: { ...input } }]
 
   const out: Input = {}
   for (const [claude, oc] of Object.entries(map.input)) if (input[oc] !== undefined) out[claude] = input[oc]
@@ -48,6 +50,7 @@ export const fromClaude = (h: Harness, tool: string, input: Input, sent: Input, 
   const map = h.tools[tool]
   if (!map) return { ...updated }
   if (tool === "patch") return null
+  if (!Object.keys(map.input).length) return { ...updated }
 
   const out: Input = { ...input }
   for (const [claude, value] of Object.entries(updated)) {

@@ -1,6 +1,8 @@
 // cctoolkit adapter for OpenCode V2. The kit itself (hooks/, skills/, agents/, workflows/) is the directory above this one.
 // The hook bridge (src/bridge/): every event of hooks/hooks.json — tool calls and the session lifecycle.
 // The catalog (src/catalog/): the kit's skills, agents and commands, translated on load.
+// The workflow runner (src/workflow/): the `workflow` tool runs the kit's Workflow scripts, `workflow_result` takes
+// their agents' structured outputs.
 import { appendFileSync, mkdirSync } from "node:fs"
 import { delimiter, join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
@@ -8,12 +10,17 @@ import { Bridge, HookDenied } from "./src/bridge/bridge.ts"
 import { KIT_DIR, loadHarness } from "./src/bridge/harness.ts"
 import { HookTable } from "./src/bridge/hooks.ts"
 import { Transcripts } from "./src/bridge/transcript.ts"
-import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, permissions, type Permission } from "./src/catalog/catalog.ts"
+import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, loadWorkflowSkills, permissions, type Permission } from "./src/catalog/catalog.ts"
 import { configModels, resolveModels } from "./src/catalog/models.ts"
+import { host, refuseNested, RESULT_DESCRIPTION, RESULT_TOOL, WORKFLOW_DESCRIPTION, type SessionApi } from "./src/workflow/opencode.ts"
+import { Results, Run, type AgentSpec } from "./src/workflow/runner.ts"
 
 export { KIT_DIR }
 
 const BULK_READ = "cctoolkit:bulk-read"
+
+/** What a tool's execute reads of its call context. */
+type ToolCall = { sessionID: string; signal: AbortSignal; progress: (m: Record<string, unknown>) => Promise<void> }
 
 // Debug log, on only when CCTOOLKIT_OPENCODE_DEBUG is set: <repo>/.opencode/cctoolkit/debug.jsonl.
 // It sits under .opencode/, which the kit's agents are kept out of (FINDINGS § Gotchas).
@@ -59,10 +66,11 @@ const plugin: Plugin.Plugin = {
     const skills = loadSkills(KIT_DIR, lx)
     const agents = loadAgents(KIT_DIR, lx, models)
     const repoSkills = loadRepoSkills(root, lx)
-    log?.({ kind: "catalog", skills: [...skills, ...repoSkills].map((s) => s.id), agents: agents.map((a) => ({ id: a.id, model: a.model, steps: a.steps })), models })
+    const workflowSkills = loadWorkflowSkills(KIT_DIR, lx)
+    log?.({ kind: "catalog", skills: [...skills, ...workflowSkills, ...repoSkills].map((s) => s.id), agents: agents.map((a) => ({ id: a.id, model: a.model, steps: a.steps })), models })
 
     await ctx.skill.transform((ed) => {
-      for (const s of [...skills, ...repoSkills]) {
+      for (const s of [...skills, ...workflowSkills, ...repoSkills]) {
         if (ed.get(s.id)) ed.remove(s.id)
         ed.add({ id: s.id, name: s.name, description: s.description, autoinvoke: s.autoinvoke, path: s.path, content: s.content } as never)
       }
@@ -93,7 +101,7 @@ const plugin: Plugin.Plugin = {
     })
 
     await ctx.command.transform((ed) => {
-      for (const s of skills) {
+      for (const s of [...skills, ...workflowSkills]) {
         ed.add({
           name: s.id,
           description: s.description,
@@ -106,6 +114,74 @@ const plugin: Plugin.Plugin = {
     })
 
     const state = join(root, ".opencode", "cctoolkit")
+
+    // The workflow runner. Every agent() is a child session of the session calling `workflow`; `workflow_result`
+    // takes its structured output, checked against the schema the runner registered for that session.
+    const results = new Results()
+    const workflowAgents = new Map<string, AgentSpec>()
+    const agentModels = Object.fromEntries(agents.map((a) => [a.id, a.model]))
+    let modelList: Promise<unknown[]> | undefined
+    const variants = async (m: { providerID: string; id: string }) => {
+      modelList ??= (ctx.model.list() as Promise<unknown>).then((r) => (Array.isArray(r) ? r : ((r as { data?: unknown[] })?.data ?? [])), () => [])
+      const info = (await modelList).find((x) => { const i = x as { providerID?: string; id?: string }; return i.providerID === m.providerID && i.id === m.id }) as { variants?: Array<{ id: string }> } | undefined
+      return (info?.variants ?? []).map((v) => v.id)
+    }
+    let runs = 0
+    await ctx.tool.transform((ed) => {
+      ed.add({
+        name: "workflow",
+        description: WORKFLOW_DESCRIPTION,
+        input: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "The workflow: cctoolkit:<name> (run-lot, run-plan, run-change, run-merge, run-sync, run-audit)." },
+            args: { description: "The value the script reads as `args`, verbatim: the argument text as given, or a JSON value." },
+            scriptPath: { type: "string", description: "A script file to run instead of a named workflow, relative to the repo." },
+          },
+        },
+        execute: async (input: unknown, tc: ToolCall) => {
+          const i = input as { name?: string; args?: unknown; scriptPath?: string }
+          const ref = i.scriptPath ? { scriptPath: i.scriptPath } : String(i.name ?? "")
+          const n = ++runs
+          const dir = join(state, "workflows")
+          mkdirSync(dir, { recursive: true })
+          const file = join(dir, `${tc.sessionID}-${n}.jsonl`)
+          const run = new Run({
+            host: host({
+              session: ctx.session as unknown as SessionApi,
+              harness,
+              models,
+              agentModels,
+              variants,
+              projectDir: root,
+              parentID: tc.sessionID,
+              created: (sid, spec) => workflowAgents.set(sid, spec),
+              log,
+            }),
+            results,
+            kitDir: KIT_DIR,
+            projectDir: root,
+            journal: (o) => appendFileSync(file, JSON.stringify({ t: Date.now(), ...o }) + "\n"),
+            progress: (line) => void tc.progress({ title: line }).catch(() => {}),
+            signal: tc.signal,
+          })
+          const out = await run.workflow(ref, i.args)
+          return { content: JSON.stringify(out ?? null, null, 2) }
+        },
+      } as never)
+      ed.add({
+        name: RESULT_TOOL,
+        description: RESULT_DESCRIPTION,
+        input: { type: "object", additionalProperties: true },
+        execute: async (input: unknown, tc: ToolCall) => {
+          const err = results.submit(tc.sessionID, input)
+          if (err) throw new Error(`Result rejected: ${err}. Fix it and call ${RESULT_TOOL} again.`)
+          return { content: "Result accepted. Stop now." }
+        },
+        // Listed whole in Code Mode, no search first (FINDINGS § S6).
+        options: { codemode: { pinned: true } },
+      } as never)
+    })
     const bridge = new Bridge({
       harness,
       transcripts: new Transcripts(join(state, "transcripts"), harness),
@@ -138,6 +214,9 @@ const plugin: Plugin.Plugin = {
 
     await ctx.tool.hook("execute.before", async (e) => {
       log?.({ kind: "before", tool: e.tool, agent: e.agent, sessionID: e.sessionID, codemode: e.codemode, input: e.input })
+      // Code Mode still offers a tool the context hook took out of the request: a workflow agent's launch is refused here.
+      const nested = refuseNested(e.tool, workflowAgents.has(e.sessionID))
+      if (nested) throw new Error(nested)
       try {
         await bridge.before(e)
       } catch (err) {
@@ -158,6 +237,11 @@ const plugin: Plugin.Plugin = {
         log({ kind: "context", sessionID: e.sessionID, agent: e.agent, system: e.system.map((p) => ({ type: p.type, metadata: (p as { metadata?: unknown }).metadata })), messages: e.messages.length })
       }
       for (const text of await bridge.context(e as never)) e.system.push({ type: "text", text } as never)
+      // workflow_result only where a result is owed, its input schema that session's; no `workflow` in a workflow agent.
+      const schema = results.schemaOf(e.sessionID)
+      if (schema && e.tools[RESULT_TOOL]) e.tools[RESULT_TOOL] = { ...e.tools[RESULT_TOOL], input: schema as never }
+      else delete e.tools[RESULT_TOOL]
+      if (workflowAgents.has(e.sessionID)) delete e.tools.workflow
     })
   },
 }

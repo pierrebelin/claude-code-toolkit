@@ -4,7 +4,7 @@ import { decide, merge, type Decision } from "./decision.ts"
 import type { Harness } from "./harness.ts"
 import type { HookTable } from "./hooks.ts"
 import { existsSync, mkdirSync, statSync } from "node:fs"
-import { isAbsolute, join, resolve } from "node:path"
+import { isAbsolute, join, relative, resolve, sep } from "node:path"
 import { runHook, type HookEnv } from "./run.ts"
 import { claudeName, fromClaude, shellQuote, toClaude, type ClaudeCall } from "./payload.ts"
 import type { RequestMessage, Transcripts } from "./transcript.ts"
@@ -160,6 +160,10 @@ export class Bridge {
     const input = asInput(e.input)
     const id = await this.identity(e.sessionID, e.agent)
     this.d.transcripts?.call(e.sessionID, id.session_id, { messageID: e.messageID ?? e.id, id: e.id, tool: e.tool, input })
+    // OpenCode checks permissions after execute.before: a hook's refusal would quote a § private file (read-bounds'
+    // outline) before the deny rule is reached. The bridge refuses such a call first, without running a hook.
+    const hit = privateHit(this.d.harness, toClaude(this.d.harness, e.tool, input, this.d.env.projectDir), this.d.env.projectDir)
+    if (hit) throw new HookDenied(`Permission denied: ${hit} is private to the cctoolkit plugin.`)
     await this.preToolUse(e, input, id)
     // The hooks judged the alias the kit's texts name (`model: haiku`); OpenCode runs the model it stands for.
     if (e.tool === "subagent") {
@@ -220,6 +224,30 @@ export class Bridge {
     this.queue.delete(sessionID)
     return q
   }
+}
+
+/** A glob of § private (`**` any depth, `*` within a segment) as a regex on a repo-relative `/` path. */
+const globRe = (g: string) =>
+  new RegExp("^" + g.split("**").map((p) => p.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")).join(".*") + "$")
+
+/**
+ * The first path a call touches under a § private glob (a file_path, or a Glob/Grep path at or inside it), repo-relative;
+ * null when none. Shell commands are not parsed: OpenCode's own deny rules and the agent permissions cover them.
+ */
+export const privateHit = (h: Harness, calls: ClaudeCall[], projectDir: string): string | null => {
+  const res = (h.private ?? []).map(globRe)
+  if (!res.length) return null
+  for (const c of calls) {
+    for (const k of ["file_path", "path"]) {
+      const v = c.tool_input[k]
+      if (typeof v !== "string" || !v) continue
+      const rel = relative(projectDir, isAbsolute(v) ? v : resolve(projectDir, v)).split(sep).join("/")
+      if (rel.startsWith("..")) continue
+      // A search rooted at a private folder, or above nothing but it, reaches inside: test the path and a child of it.
+      if (res.some((r) => r.test(rel) || r.test(rel + "/x"))) return rel
+    }
+  }
+  return null
 }
 
 const nonEmpty = (f: string) => { try { return existsSync(f) && statSync(f).size > 0 } catch { return false } }

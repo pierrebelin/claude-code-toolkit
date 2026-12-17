@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdtempSync, mkdirSync, readdirSync, writeFileSync 
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { KIT_DIR, loadHarness } from "../src/bridge/harness.ts"
-import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, permissions } from "../src/catalog/catalog.ts"
+import { commandText, lexicon, loadAgents, loadRepoSkills, loadSkills, loadWorkflowSkills, permissions } from "../src/catalog/catalog.ts"
 import { parse } from "../src/catalog/frontmatter.ts"
 import { configModels, resolveModels, subagentModel } from "../src/catalog/models.ts"
 import { glossary, translate, untranslated } from "../src/catalog/vocabulary.ts"
@@ -44,8 +44,8 @@ test("vocabulary: tool names where they name the tool, verbs left alone", () => 
 })
 
 test("every kit skill and agent: no Claude tool, agent or field name left in the loaded text", () => {
-  const all = [...loadSkills(KIT_DIR, lx).map((s) => [s.id, s.content]), ...loadAgents(KIT_DIR, lx, {}).map((a) => [a.id, a.system])]
-  assert.ok(all.length >= 15)
+  const all = [...loadSkills(KIT_DIR, lx), ...loadWorkflowSkills(KIT_DIR, lx)].map((s) => [s.id, s.content]).concat(loadAgents(KIT_DIR, lx, {}).map((a) => [a.id, a.system]))
+  assert.ok(all.length >= 21)
   for (const [id, text] of all) {
     assert.ok(text.startsWith(glossary(lx)), id)
     assert.deepEqual(untranslated(body(text), lx), [], id)
@@ -102,6 +102,7 @@ test("permissions: OpenCode defaults, all denied, the agent's tools allowed (pat
     { action: "shell", resource: "*", effect: "allow" },
     { action: "glob", resource: "*", effect: "allow" },
     { action: "grep", resource: "*", effect: "allow" },
+    { action: "workflow_result", resource: "*", effect: "allow" },
     { action: "read", resource: "*.env", effect: "ask" },
     { action: "external_directory", resource: "*", effect: "allow" },
     { action: "read", resource: ".opencode/cctoolkit/**", effect: "deny" },
@@ -110,7 +111,7 @@ test("permissions: OpenCode defaults, all denied, the agent's tools allowed (pat
   const rw = permissions(h, ["Edit", "Skill"], base).map((p) => p.action)
   assert.ok(rw.includes("edit") && rw.includes("patch") && rw.includes("skill") && !rw.includes("write") && !rw.includes("external_directory"))
   const wo = permissions(h, ["Write"], base).filter((p) => p.effect === "allow" && p.resource === "*").map((p) => p.action)
-  assert.deepEqual(wo.slice(1), ["write", "edit", "patch"])
+  assert.deepEqual(wo.slice(1), ["write", "edit", "patch", "workflow_result"])
 })
 
 test("models: kit.config.json opencode.models over harness.json, subagent alias set or dropped", () => {
