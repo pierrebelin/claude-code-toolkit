@@ -4,6 +4,14 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.0.1 — 2026-12-22
+
+- `cctoolkit` `run-plan`: a batch of the plan's other repository (`Repo` column) passes its RED checkpoint. Each cycle was refused with "no `cctoolkit:tdd-cycle` agent known to the TDD scope hook", because the agent's record was looked up in that repository and not in the session's; `cctoolkit tdd-scope restore` failed there the same way.
+- `cctoolkit` `run-lot`: the failures kept for a cycle's retry (`failures/<cycle>.txt`) are written where the batch reads them when it runs in another repository or in a worktree. The retry found no file there.
+- `cctoolkit` `run-plan`: relaunching a plan keeps the saved cycles and the snapshot of a batch set aside in another repository. They were dropped, and the batch started over.
+- `cctoolkit` `run-plan`: setting a batch aside leaves a clean tree when files were checked out in LF under `core.autocrlf=true`. Git kept listing the restored files as modified, with an empty diff; the next run then refused to put the work back and took those files for the user's own changes. A file whose line endings alone changed no longer counts as modified.
+- `cctoolkit` `opencode-config` and `doctor`: a `file://` plugin entry naming the kit is recognised on Windows (`file:///C:/…`) and when its path holds an escaped character (`%20`). `opencode-config` kept it beside the new entry, and `doctor` reported the plugin as not enabled.
+
 ## 3.0.0 — 2026-12-17
 
 - `cctoolkit` under OpenCode (new): the kit runs under OpenCode V2. From Claude Code, `/cctoolkit:kit-init` writes your repo's `opencode.json` when you pick OpenCode; or add `git+https://github.com/pierrebelin/claude-code-toolkit.git#cctoolkit--v3.0.0` to its `plugins` by hand, start OpenCode, run `/cctoolkit:kit-init` ([INSTALL.md § OpenCode](INSTALL.md#opencode)). OpenCode installs the kit from this repository at the release tag, no npm. The same hooks, unchanged bash, fed Claude Code's payloads (TDD scope, read bounds, git guard, rtk rewrite, explore guard, the rule-sheet reminder, the session and subagent hooks); the same skills and agents, translated on load, under the same names (`/cctoolkit:<name>`, `cctoolkit:<agent>`); the workflows run by the adapter's own runner (`run-lot`, `run-plan`, `run-change`, `run-merge`, `run-sync`, `run-audit`), in the background as under Claude Code, resumable, stoppable. Claude's `haiku`/`sonnet`/`opus` run on your session's model unless `kit.config.json` `opencode.models` maps them. What still differs: `opencode/README.md`. Tested with OpenCode 2.5.1; the package has the kit's version.

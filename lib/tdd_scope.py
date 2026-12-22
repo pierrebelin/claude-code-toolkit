@@ -21,13 +21,16 @@ the hook saves both as the cycle's `cycle` line of the run work file, from the p
                                     from `stubs`, a test failing on the stub once rerun) run at the
                                     checkpoint, `cctoolkit tdd-scope red`
 
-State: `work_file.tmp_dir("tdd-scope")` of the main worktree, shared by its linked worktrees; swept of
-agents older than two days at start; `evidence.jsonl` there is printed by `cctoolkit tdd-scope evidence`.
+State: `work_file.tmp_dir("tdd-scope")` of the session's main worktree, shared by its linked worktrees; swept
+of agents older than two days at start. `evidence.jsonl` lies in the state folder of the tree judged, where
+`cctoolkit tdd-scope evidence`, run from that tree, prints it.
 
 Tree: the session's checkout, unless the agent works in a linked worktree of it (a batch run beside
-another, run-lot's `root`): its first Edit or Write of a file there, or its first Bash call opening with
-`cd <worktree> &&`, moves its record to that worktree — snapshot taken again there, before any write —
-and every later check reads that tree.
+another, run-lot's `root`) or in another repository of the plan: its first Edit or Write of a file there, or
+its first Bash call opening with `cd <tree> &&`, moves its record to that tree — snapshot taken again there,
+before any write — and every later check reads that tree. The record itself stays in the session's state
+folder; for another repository a pointer `<agent>.at` in that repository's state folder leads the CLI, run
+from there, back to it (`locate`).
 """
 import difflib
 import glob
@@ -65,11 +68,33 @@ def role(agent_type):
     return t if t == CYCLE else None
 
 
-def state_dir():
+# The state folder `locate` found an agent's record in, when it is not the project's own.
+_LOCATED = None
+
+
+def state_dir(root=None):
+    """The state folder of `root`, by default the project's — or the one `locate` moved to."""
+    if root is None and _LOCATED:
+        return _LOCATED
     # Keyed on the main worktree: the CLI, run from a linked worktree, finds the records the hook wrote.
-    d = work_file.tmp_dir("tdd-scope", kit_config.main_worktree(kit_config.project_root()))
+    d = work_file.tmp_dir("tdd-scope", kit_config.main_worktree(root or kit_config.project_root()))
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
+
+
+def locate(agent_id):
+    """The CLI of an agent working in another repository runs with that repository as project, its record in the
+    session's state folder: follow the pointer `follow` left, for every state file of this process."""
+    global _LOCATED
+    if os.path.isfile(_record_path(agent_id)):
+        return
+    try:
+        with open(os.path.join(state_dir(), f"{agent_id}.at"), encoding="utf-8") as fh:
+            home = fh.read().strip()
+    except OSError:
+        return
+    if os.path.isfile(os.path.join(home, f"{agent_id}.json")):
+        _LOCATED = home
 
 
 def deny(reason, event="PreToolUse"):
@@ -141,9 +166,9 @@ def _append(agent_id, kind, line):
         fh.write(line.replace("\n", " ") + "\n")
 
 
-def sweep():
+def sweep(folder=None):
     now = time.time()
-    for f in glob.glob(os.path.join(state_dir(), "*")):
+    for f in glob.glob(os.path.join(folder or state_dir(), "*")):
         try:
             if now - os.path.getmtime(f) > KEPT_SECONDS:
                 shutil.rmtree(f) if os.path.isdir(f) else os.remove(f)
@@ -201,8 +226,8 @@ CD = re.compile(r"""^\s*cd\s+('[^']+'|"[^"]+"|[^\s;&|]+)\s*&&""")
 
 
 def worktree_named(d, event):
-    """The project's linked worktree this event points at — the file an Edit or Write targets, the folder a
-    Bash call opens with `cd <folder> &&` — or None."""
+    """The project's linked worktree, or other repository of its run, this event points at — the file an
+    Edit or Write targets, the folder a Bash call opens with `cd <folder> &&` — or None."""
     if event == "edit":
         ti = d.get("tool_input") or {}
         return kit_config.worktree_of(ti.get("file_path") or ti.get("notebook_path") or "")
@@ -213,7 +238,7 @@ def worktree_named(d, event):
 
 
 def tree_config(cfg, record):
-    """The Config of the tree the record follows: its linked worktree, else `cfg`."""
+    """The Config of the tree the record follows: its linked worktree or other repository, else `cfg`."""
     if not (record or {}).get("root"):
         return cfg
     try:
@@ -223,8 +248,8 @@ def tree_config(cfg, record):
 
 
 def follow(cfg, d, event, record):
-    """`cfg`, or the Config of the linked worktree the agent turns out to work in: on its first event pointing
-    there, the record moves to it — snapshot taken again in that tree, before the write the event announces."""
+    """`cfg`, or the Config of the linked worktree or other repository the agent turns out to work in: on
+    its first event pointing there, the record moves to it — snapshot taken again in that tree, before the write the event announces."""
     if record is None or record.get("root"):
         return tree_config(cfg, record)
     top = worktree_named(d, event)
@@ -238,6 +263,11 @@ def follow(cfg, d, event, record):
     copies = os.path.join(state_dir(), f"{agent_id}.tree")
     record.update({"root": top, "start": time.time(), "snapshot": snapshot(tree_cfg, copies), "copies": copies})
     save_record(agent_id, record)
+    home, there = state_dir(), state_dir(top)
+    if there != home:
+        sweep(there)
+        with open(os.path.join(there, f"{agent_id}.at"), "w", encoding="utf-8") as fh:
+            fh.write(home)
     return tree_cfg
 
 
@@ -582,8 +612,8 @@ def contract_refusal(cfg, prompt, report):
     return None
 
 
-def evidence(entry):
-    work_file_path = os.path.join(state_dir(), "evidence.jsonl")
+def evidence(cfg, entry):
+    work_file_path = os.path.join(state_dir(cfg.root), "evidence.jsonl")
     entry["at"] = time.time()
     with open(work_file_path, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -676,7 +706,7 @@ def record_test_edits(cfg, agent_id, record, transcript_path):
         if work:
             work_file.append(os.path.join(cfg.root, kit_config._native(work.group(1).strip("`"))), {**base, **e})
         else:
-            evidence({**base, **e})
+            evidence(cfg, {**base, **e})
     record["testEdits"] = edits
     save_record(agent_id, record)
 
@@ -706,7 +736,7 @@ def red_refusal(cfg, agent_id, record, transcript_path, ti):
         for f in sources:
             lines = [l.strip() for l in added(cfg, agent_id, record, f) if re.search(logic_rx, l)]
             if lines:
-                evidence({"kind": "stub-logic", "agent": agent_id, "file": f, "lines": lines[:5]})
+                evidence(cfg, {"kind": "stub-logic", "agent": agent_id, "file": f, "lines": lines[:5]})
     if status != "RED" or not (cfg.data.get("tdd", {}) or {}).get("stubFailure"):
         return None
     ran = rerun(cfg, agent_id)
@@ -764,7 +794,8 @@ def failure_excerpt(cfg, output):
 
 def save_failure(cfg, agent_id, prompt, phase):
     """A run-lot cycle ending on a failing GREEN or a BLOCKED RED: its last test command rerun, the failures
-    appended to `failures/<cycle>.txt` of the batch's tmp folder, the whole output in `<cycle>.log` — what
+    appended to `failures/<cycle>.txt` of the batch's tmp folder in the agent's tree (where run-lot, run from
+    that tree, reads it), the whole output in `<cycle>.log` — what
     run-lot's retry and diagnosis read instead of a bare exit code (docs/FROZEN-LITERALS.md)."""
     batch, cycle = BATCH.search(prompt or ""), CYCLE_OF.search(prompt or "")
     if not batch or not cycle:
@@ -774,7 +805,7 @@ def save_failure(cfg, agent_id, prompt, phase):
         return
     seg, code, out = ran
     try:
-        folder = work_file.tmp_dir(batch.group(1)) / "failures"
+        folder = work_file.tmp_dir(batch.group(1), cfg.root) / "failures"
         folder.mkdir(parents=True, exist_ok=True)
         with open(folder / f"{cycle.group(1)}.log", "w", encoding="utf-8") as fh:
             fh.write(out)
@@ -828,6 +859,7 @@ def final(cfg, d, kind):
 def checkpoint(cfg, agent_id, transcript_path, report):
     """(accepted, message). The author's final checks on the RED report; accepted, the agent turns implementer:
     a new snapshot from now on, a test file changed after it recorded for the audit."""
+    locate(agent_id)
     record = load_record(agent_id)
     if record is None or role(record.get("type")) != CYCLE:
         return False, f"no `{CYCLE}` agent `{agent_id}` known to the TDD scope hook: the checkpoint closes a cycle agent's RED"
@@ -850,13 +882,33 @@ def checkpoint(cfg, agent_id, transcript_path, report):
 
 
 # --- restore (cctoolkit tdd-scope restore) ----------------------------------------------
+def refresh_index(root, paths):
+    """Tell git the files just written with HEAD's content are clean. A file checked out in LF under
+    core.autocrlf comes back in CRLF: its size differs from the index entry's, and `git status` calls it modified
+    — with an empty diff — until the entry is refreshed. Its blob stays HEAD's: nothing gets staged."""
+    if not paths:
+        return
+    names = "\0".join(paths).encode("utf-8")
+    for wait in (0, 0.2, 0.5, 1):  # another git command may hold index.lock
+        time.sleep(wait)
+        try:
+            done = subprocess.run(["git", "--literal-pathspecs", "add", "-u", "--pathspec-from-file=-", "--pathspec-file-nul"],
+                                  input=names, cwd=root, capture_output=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            return
+        if done.returncode == 0:
+            return
+
+
 def restore(cfg, agent_id, paths):
+    locate(agent_id)
     record = load_record(agent_id)
     if record is None:
         print(f"no snapshot for agent {agent_id}", file=sys.stderr)
         return 2
     cfg = tree_config(cfg, record)
     allowed = set(changed(cfg, agent_id, record))
+    clean = []
     for path in paths:
         rel = cfg.rel(path)
         if rel not in allowed:
@@ -873,9 +925,11 @@ def restore(cfg, agent_id, paths):
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with open(dst, "wb") as fh:
                 fh.write(head_blob(cfg, rel))
+            clean.append(rel)
         elif os.path.exists(dst):
             os.remove(dst)
         print(f"{rel}: restored")
+    refresh_index(cfg.root, clean)
     return 0
 
 

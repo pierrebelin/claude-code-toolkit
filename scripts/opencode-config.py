@@ -25,6 +25,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 KIT = Path(__file__).resolve().parent.parent
@@ -130,6 +131,14 @@ def default_spec():
     return Path(KIT / "opencode").as_uri()
 
 
+def file_path(uri):
+    """The path of a `file://` entry: escapes decoded, and on Windows `/C:/x` (a URI) or `/c/x` (Git Bash) as `C:/x`."""
+    path = urllib.parse.unquote(uri[len("file://"):])
+    if os.name == "nt":
+        path = kit_config._native(re.sub(r"^/(?=[A-Za-z]:)", "", path))
+    return Path(path)
+
+
 def is_kit_plugin(entry):
     spec = entry if isinstance(entry, str) else (entry or {}).get("package", "")
     if not isinstance(spec, str):
@@ -137,7 +146,7 @@ def is_kit_plugin(entry):
     if "cctoolkit" in spec:
         return True
     if spec.startswith("file://"):
-        p = Path(re.sub(r"^file://", "", spec))
+        p = file_path(spec)
         # The checkout's adapter directory, or an installed package's root (the adapter under opencode/).
         return any((d / "harness.json").is_file() and (d.parent / "hooks" / "hooks.json").is_file() for d in (p, p / "opencode"))
     return False

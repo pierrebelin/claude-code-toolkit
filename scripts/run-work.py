@@ -29,7 +29,8 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
           the `preexisting` line only in that second case; a batch set aside (an
           `aside-FX.patch` newer than its report and its lines) keeps its `cycle`,
           `preexisting`, `test-edit` and `closing` lines while its work waits under
-          `refs/cctoolkit/aside/<plan folder>/FX` (`batch-baseline resume` puts it back),
+          `refs/cctoolkit/aside/<plan folder>/FX` of the repository its `Repo` column names
+          (`batch-baseline resume` puts it back),
           and loses every line without that ref;
         - the 3 most recent runs (`<stamp>.md`, `<stamp>/`, `<stamp>-aside-FX.patch`),
           <stamp> counted among them; the patch of a batch done since and an empty
@@ -37,6 +38,9 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
         - the temp folder of the repo removed. An empty work file is removed.
 Exit 0, 2 on usage error.
 """
+import contextlib
+import importlib.util
+import io
 import json
 import re
 import shutil
@@ -141,10 +145,28 @@ def batch_state(run: Path, batch: str, records: list[dict]) -> str:
     return "done" if done else "open"
 
 
-def saved(run: Path, work: Path, batch: str) -> bool:
-    """The work of a set-aside batch waits under its ref, for `batch-baseline resume`."""
+def repos(run: Path) -> dict[str, Path]:
+    """{batch: its repository} of the batches the plan's `Repo` column sends elsewhere than the plan's own."""
+    spec = importlib.util.spec_from_file_location("plan_next_batch", HERE / "scripts" / "plan-next-batch.py")
+    plans = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(plans)
+    out = {}
+    for plan in run.resolve().parent.glob("*-PLAN.md"):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                batches, _ = plans.parse(plan)
+        except (SystemExit, IndexError, OSError):  # no readable table: every batch in the plan's repository
+            continue
+        root = plans.default_root(plan)
+        out.update({b["id"]: (root / b["repo"]).resolve() for b in batches if b["repo"] != "."})
+    return out
+
+
+def saved(work: Path, batch: str, repo: Path) -> bool:
+    """The work of a set-aside batch waits under its ref in its repository, for `batch-baseline resume`."""
     ref = work_file.aside_ref(work, batch)
-    return subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True, cwd=run).returncode == 0
+    return repo.is_dir() and subprocess.run(["git", "rev-parse", "--verify", "-q", ref], capture_output=True,
+                                            cwd=repo).returncode == 0
 
 
 def rotate(run: Path, stamp: str | None) -> list[str]:
@@ -167,8 +189,9 @@ def purge(run: Path, stamp: str | None) -> int:
     work = work_file.work_path(run)
     records = work_file.read(work)
     states = {b: batch_state(run, b, records) for b in {r.get("batch") for r in records if r.get("batch")}}
+    elsewhere = repos(run) if "aside" in states.values() else {}
     for batch, state in states.items():
-        if state == "aside" and saved(run, work, batch):
+        if state == "aside" and saved(work, batch, elsewhere.get(batch, run)):
             states[batch] = "saved"
 
     def kept(r: dict) -> bool:

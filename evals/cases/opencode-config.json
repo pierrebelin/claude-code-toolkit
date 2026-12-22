@@ -60,10 +60,21 @@
       "env": {
         "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
       },
-      "cmd": "R={{FIX}}/occ-{{SID}}\nP={{FIX}}/ocp-{{SID}}\nmkdir -p $R $P/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks $P/\ncp {{KIT}}/opencode/harness.json $P/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\",\"repository\":{\"url\":\"git+https://example.invalid/k.git\"}}' > $P/package.json\nmkdir $P/.git\npython3 $P/scripts/opencode-config.py --write | grep -c '^+ plugin file://'\njq -r '.plugins[]' $R/opencode.json | sed \"s#^file://$P/#<kit>/#\"",
+      "cmd": "R={{FIX}}/occ-{{SID}}\nP={{FIX}}/ocp-{{SID}}\nmkdir -p $R $P/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks $P/\ncp {{KIT}}/opencode/harness.json $P/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\",\"repository\":{\"url\":\"git+https://example.invalid/k.git\"}}' > $P/package.json\nmkdir $P/.git\npython3 $P/scripts/opencode-config.py --write | grep -c '^+ plugin file://'\nU=$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' $P)\njq -r '.plugins[]' $R/opencode.json | sed \"s#^$U/#<kit>/#\"",
       "expect": {
         "exit": 0,
         "stdout": "1\n<kit>/opencode"
+      }
+    },
+    {
+      "name": "a file:// entry written as a URI (`file:///C:/…` on Windows, a space as %20) naming the kit is recognised and replaced, never kept beside the new one",
+      "env": {
+        "CLAUDE_PROJECT_DIR": "{{FIX}}/occ-{{SID}}"
+      },
+      "cmd": "R={{FIX}}/occ-{{SID}}\nP=\"{{FIX}}/ocp {{SID}}\"\nmkdir -p $R \"$P\"/opencode\ncp -R {{KIT}}/scripts {{KIT}}/lib {{KIT}}/templates {{KIT}}/hooks \"$P\"/\ncp {{KIT}}/opencode/harness.json \"$P\"/opencode/\nprintf '%s' '{\"name\":\"cctoolkit-opencode\",\"version\":\"9.9.9\",\"repository\":{\"url\":\"git+https://example.invalid/k.git\"}}' > \"$P\"/package.json\nU=$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' \"$P\")\nprintf '{\"plugins\":[\"%s\"]}' \"$U\" > $R/opencode.json\npython3 \"$P\"/scripts/opencode-config.py --write | grep '^~ plugin'\njq -c .plugins $R/opencode.json",
+      "expect": {
+        "exit": 0,
+        "stdout": "~ plugin git+https://example.invalid/k.git#cctoolkit--v9.9.9\n[\"git+https://example.invalid/k.git#cctoolkit--v9.9.9\"]"
       }
     }
   ]

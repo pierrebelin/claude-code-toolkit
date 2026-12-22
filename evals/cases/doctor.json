@@ -209,6 +209,17 @@
       }
     },
     {
+      "name": "under OpenCode a file:// plugin written as a URI (`file:///C:/…` on Windows, a space as %20) is the kit",
+      "env": {
+        "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",
+        "CCTOOLKIT_HARNESS": "opencode"
+      },
+      "cmd": "R={{FIX}}/doc-{{SID}}\nP=\"{{FIX}}/dop {{SID}}\"\nmkdir -p $R/.claude \"$P\"/opencode \"$P\"/hooks\ncp {{KIT}}/opencode/harness.json \"$P\"/opencode/\ncp {{KIT}}/hooks/hooks.json \"$P\"/hooks/\nU=$(python3 -c 'import pathlib, sys; print(pathlib.Path(sys.argv[1]).resolve().as_uri())' \"$P\")\nprintf '{\"plugins\":[\"%s\"]}' \"$U\" > $R/opencode.json\nbash {{KIT}}/tools/doctor --quick | grep -E '^(ok|FAIL) +plugin enabled' | awk '{print $1, $2, $3}'",
+      "expect": {
+        "stdout": "ok plugin enabled"
+      }
+    },
+    {
       "name": "under OpenCode the kit's Git repository at a release tag is the kit",
       "env": {
         "CLAUDE_DOCTOR_ROOT": "{{FIX}}/doc-{{SID}}",

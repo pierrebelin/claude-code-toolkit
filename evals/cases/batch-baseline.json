@@ -120,6 +120,22 @@
         "exit": 0,
         "stdout": "resume: 1 file(s) reapplied from refs/cctoolkit/aside/fixtures/F1|v0 batch |0|1"
       }
+    },
+    {
+      "name": "batch baseline restore of files checked out in LF under core.autocrlf true: git status is empty on them, nothing staged but what the user had staged; without its snapshot, the next run still resumes the work, and a second restore leaves none of it as modified before the batch",
+      "cmd": "R={{FIX}}/lfrest-{{SID}}; W=$R.jsonl; rm -rf $R $W $R.patch; mkdir -p $R/src/A && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && git config core.autocrlf false && printf 'a\\nb\\n' > src/A/a.cs && printf 'c\\n' > src/A/é.cs && printf 'u\\n' > src/A/u.cs && git add -A && git commit -qm init && printf 'staged\\n' > src/A/u.cs && git add src/A/u.cs && git config core.autocrlf true && export GIT_CONFIG_COUNT=0 && cd {{ROOT}} && B=\"python3 {{KIT}}/scripts/batch-baseline.py\" && $B snapshot $W F1 --root $R >/dev/null && printf 'a\\nbatch\\n' > $R/src/A/a.cs && printf 'batch\\n' > $R/src/A/é.cs && $B restore $W F1 --root $R --save $R.patch >/dev/null && s=$(git -C $R status --porcelain | tr '\\n' ' ') && rm $W && r=$($B resume $W F1 --root $R | cut -d' ' -f1-4) && again=$($B restore $W F1 --root $R --save $R.patch | cut -d, -f1-3) && echo \"$s|$r|${again%, patch*}|$(git -C $R status --porcelain | tr '\\n' ' ')\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "M  src/A/u.cs |resume: 2 file(s) reapplied|restored: 2 file(s), deleted: 0|M  src/A/u.cs "
+      }
+    },
+    {
+      "name": "batch baseline: a file git status calls modified for its line endings alone (LF at checkout, CRLF since, core.autocrlf true) is neither preexisting nor the batch's; a real change beside it, under an accented name, is",
+      "cmd": "R={{FIX}}/lfdirty-{{SID}}; W=$R.jsonl; rm -rf $R $W; mkdir -p $R/src/A && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && git config core.autocrlf false && printf 'a\\nb\\n' > src/A/a.cs && printf 'c\\n' > src/A/é.cs && git add -A && git commit -qm init && git config core.autocrlf true && export GIT_CONFIG_COUNT=0 && printf 'a\\r\\nb\\r\\n' > src/A/a.cs && printf 'user\\n' > src/A/é.cs && n=$(git status --porcelain | wc -l | tr -d ' ') && cd {{ROOT}} && python3 {{KIT}}/scripts/batch-baseline.py snapshot $W F1 --root $R >/dev/null && echo \"$n|$(python3 -c 'import json,sys; print(ascii(list(json.loads(open(sys.argv[1],encoding=\"utf-8\").readline())[\"files\"])))' $W)\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "2|['src/A/\\xe9.cs']"
+      }
     }
   ]
 }

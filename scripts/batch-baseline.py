@@ -58,6 +58,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE / "lib"))
 import kit_config  # noqa: E402
+import tdd_scope  # noqa: E402
 import work_file  # noqa: E402
 
 ROOT = Path(kit_config.project_root()).resolve()
@@ -72,9 +73,16 @@ def git(*args: str) -> str:
 
 
 def dirty() -> list[str]:
+    """Paths that differ from HEAD. `git status` alone also names a file whose line endings only moved (LF at
+    checkout, CRLF since, under core.autocrlf): `git diff` compares the contents and leaves it out."""
     out = subprocess.run(["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
                          capture_output=True, cwd=ROOT).stdout.decode("utf-8", errors="replace")
     paths = set(kit_config.porcelain_paths(out))
+    modified = {e[3:] for e in out.split("\0") if e[:3] == " M "}
+    if modified:
+        diff = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z"], capture_output=True, cwd=ROOT)
+        if diff.returncode == 0:
+            paths -= modified - set(diff.stdout.decode("utf-8", errors="replace").split("\0"))
     return sorted(p for p in paths if not (RUN_DIR and (p + "/").startswith(RUN_DIR)))
 
 
@@ -295,9 +303,11 @@ def put_back(work: Path, batch: str, paths: list[str]) -> int:
             if target.is_file():
                 target.unlink()
                 prune(target.parent)
-        elif not target.is_file() or target.read_bytes() != start:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(start)
+        else:
+            if not target.is_file() or target.read_bytes() != start:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(start)
+            tdd_scope.refresh_index(ROOT, [path])
         left = git("status", "--porcelain", "--", path).strip()
         print(f"{path}: {'put back' if not left else f'still differs from HEAD ({left[:2].strip()})'}")
         still += [path] if left else []
@@ -327,6 +337,7 @@ def restore(work: Path, batch: str, patch: Path | None, sheet: Path | None = Non
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(start)
             restored += 1
+    tdd_scope.refresh_index(ROOT, [p for p in back if (ROOT / p).is_file()])
     left = [p for p in kept if in_scope(p)]
     print(f"restored: {restored} file(s), deleted: {deleted}"
           f"{f', left (modified before the batch): {', '.join(left)}' if left else ''}"

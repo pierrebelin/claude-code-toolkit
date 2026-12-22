@@ -129,6 +129,14 @@
         "exit": 0,
         "stdout": "cycle F7=1 preexisting F7=1"
       }
+    },
+    {
+      "name": "purge keeps the cycles and the snapshot of a batch set aside in the plan's other repository (`Repo` column): its ref is looked up there; a batch of that repository without a ref loses its lines",
+      "cmd": "R={{FIX}}/rwrepo-{{SID}}; O=$R-other; rm -rf $R $O; mkdir -p $R/todo/x/run $O && (cd $O && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf 'x\\n' > a.cs && git add -A && git commit -qm init && git update-ref refs/cctoolkit/aside/x/F7 HEAD) && (cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false) && N=${O##*/} && printf '# X\\n\\n### Batch execution\\n\\n| Batch | Depends on | Repo |\\n|---|---|---|\\n| F7 | — | ../%s |\\n| F8 | — | ../%s |\\n' $N $N > $R/todo/x/X-PLAN.md && printf '%s\\n' '{\"kind\":\"cycle\",\"batch\":\"F7\",\"slug\":\"s\",\"state\":{},\"at\":1}' '{\"kind\":\"preexisting\",\"batch\":\"F7\",\"files\":{},\"at\":1}' '{\"kind\":\"cycle\",\"batch\":\"F8\",\"slug\":\"s\",\"state\":{},\"at\":1}' > $R/todo/x/run/.work.jsonl && printf 'p\\n' > $R/todo/x/run/2026-10-13-0826-aside-F7.patch && printf 'p\\n' > $R/todo/x/run/2026-10-13-0826-aside-F8.patch && cd {{ROOT}} && o=$(python3 {{KIT}}/scripts/run-work.py purge $R/todo/x/run 2026-10-13-1200) && echo \"$o|$(jq -r '.kind+\" \"+.batch' $R/todo/x/run/.work.jsonl | tr -d '\\r' | tr '\\n' ' ')\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "purged: 1 line(s)|cycle F7 preexisting F7 "
+      }
     }
   ]
 }
