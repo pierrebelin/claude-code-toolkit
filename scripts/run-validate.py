@@ -2,7 +2,7 @@
 """cctoolkit run-validate — the user's answers to `## To validate`, written into the batch sheets.
 
     cctoolkit run-validate apply <work>
-        applies every answer of `run/.pane.jsonl` (lib/pane_file.py) not applied yet:
+        applies every answer of the pane files (lib/pane_file.py) not applied yet:
         - keep: nothing changes, the entry is marked applied;
         - reject / amend: the user's text goes into `decisions` of the cycles the entry names
           in the sheet's `## Cycles` block, and as a row `| Hn | <text> | user decision |` of

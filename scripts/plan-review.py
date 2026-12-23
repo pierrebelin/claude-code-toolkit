@@ -12,9 +12,10 @@ script is replaced. Its address and token live in `<git common dir>/cctoolkit-pl
 `.log` beside it.
 
 Everything is computed from the batch sheets and git, never from what an agent declares. The run's work file only
-gives progress and test cases, the batch reports only audit gaps and decisions. A message sent to a batch appends a
-`note` line to `run/.page.jsonl` of its plan (lib/pane_file.py), handed to the batch's agents at their next tool
-call; nothing else is written in the repository. Test methods are told apart in C# (xUnit) only: in another
+gives progress, times and test cases, the batch reports only why a batch is blocked, audit gaps and decisions. A message
+sent to a batch appends a `note` line to `run/.page.jsonl` of its plan (lib/pane_file.py), handed to the batch's agents
+at their next tool call; an answer to a decision of the run a `validation` line, applied by `cctoolkit run-validate`.
+Nothing else is written in the repository. Test methods are told apart in C# (xUnit) only: in another
 language a changed test file is listed whole.
 
 The page's words are in `language.docs` when `lib/plan-review.<code>.json` holds them, in English otherwise.
@@ -47,6 +48,7 @@ import pane_file  # noqa: E402
 
 PORT = 8791
 IDLE_HOURS = 4.0
+ACTIVE = 1800  # seconds without an event before a run counts as stopped
 WORDS = {}
 
 
@@ -316,22 +318,42 @@ def attach_snapshots(changes, snapshots):
 
 # --- Plan, sheets, reports --------------------------------------------------------------------------
 
+def table_batches(text):
+    """The rows of the plan's batch table, each column found by its title: `Repo` and `RM/CU` are optional."""
+    out, at = {}, None
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            if out:
+                break
+            at = None
+            continue
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if at is None:
+            titles = [kit_config.fold(c) for c in cells]
+            at = {name: next((i for i, t in enumerate(titles) if t in known), None) for name, known in COLUMNS.items()}
+            if at["id"] is None or at["deps"] is None:
+                at = {}
+        elif at and re.fullmatch(r"F\d+", cells[at["id"]] if at["id"] < len(cells) else ""):
+            row = {name: cells[i] if i is not None and i < len(cells) else "" for name, i in at.items()}
+            row["deps"] = [d for d in dict.fromkeys(re.findall(r"F\d+", row["deps"])) if d != row["id"]]
+            out.setdefault(row["id"], row)
+    return list(out.values())
+
+
+COLUMNS = {"id": {"batch", "lot"}, "intent": {"intent", "intention"}, "deps": {"depends on", "depend de"}, "repo": {"repo", "depot"}}
+
+
 def read_plan(plan):
     text = plan.read_text(encoding="utf-8")
-    batches, seen = [], {}
-    for line in text.splitlines():
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if line.startswith("|") and re.fullmatch(r"F\d+", cells[0]) and len(cells) >= 5 and cells[0] not in seen:
-            seen[cells[0]] = True
-            batches.append({"id": cells[0], "intent": cells[1], "repo": cells[4]})
+    batches = table_batches(text)
     # A batch added along the way may only have a heading, no row in the table.
-    for bid in re.findall(r"^### Batch (F\d+) — ", text, re.M):
+    seen = {b["id"] for b in batches}
+    for bid in dict.fromkeys(re.findall(r"^### (?:Batch|Lot) (F\d+) — ", text, re.M)):
         if bid not in seen:
-            seen[bid] = True
-            batches.append({"id": bid, "intent": "", "repo": ""})
+            batches.append({"id": bid, "intent": "", "repo": "", "deps": []})
     title = re.sub(r"^#\s*\S+\s*—\s*", "", text.splitlines()[0])
     for b in batches:
-        head = re.search(rf"^### Batch {b['id']} — (.*)$", text, re.M)
+        head = re.search(rf"^### (?:Batch|Lot) {b['id']} — (.*)$", text, re.M)
         b["title"] = re.sub(r"\s*—\s*[✅⬜🚧⛔❌].*$", "", head[1]) if head else b["intent"]
         b["done"] = bool(head and "✅" in head[1])
     return title, batches
@@ -373,10 +395,14 @@ def read_lines(path):
 
 
 def read_journal(run):
-    """({batch: progress of its cycles and events}, {batch: messages}) from the work file and the pane files."""
-    batches, taken, notes = {}, {}, {}
+    """({batch: progress of its cycles, events, time set aside and why}, {batch: messages}, {entry: answer of the user})
+    from the work file and the pane files."""
+    batches, taken, notes, applied = {}, {}, {}, {}
     for d in read_lines(run / ".work.jsonl"):
-        b = batches.setdefault(d.get("batch"), {"progress": {}, "events": []})
+        aside = ASIDE.match(str(d.get("text", ""))) if d.get("kind") == "journal" else None
+        b = batches.setdefault(aside[1] if aside else d.get("batch"), {"progress": {}, "events": [], "aside": (0, "")})
+        if aside:
+            b["aside"] = (d.get("at", 0), aside[2])
         kind, at, text, bad, ref, step = d.get("kind"), d.get("at", 0), None, False, "", d.get("kind")
         if kind == "cycle":
             state = d.get("state") or {}
@@ -396,13 +422,65 @@ def read_journal(run):
             text = say("Question from the run: {0}", " / ".join(q.get("question", "") for q in asked))
         elif kind == "ack" and d.get("what") == "note-taken":
             taken.setdefault(d.get("ref"), set()).add(d.get("agent"))
+        elif kind == "ack" and d.get("what") == "applied":
+            applied[d.get("ref")] = d
         if text:
             b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step})
-    said = pane_file.last_by_id(pane_file.read(run), "note").values()
+    lines, answers = pane_file.read(run), {}
+    for key, v in pane_file.last_by_id(lines, "validation").items():
+        done = applied.get(key, {})
+        done = done if done.get("at", 0) >= v.get("at", 0) else {}
+        answers[key] = {"decision": v.get("decision"), "text": v.get("text", ""), "at": v.get("at", 0),
+                        "applied": bool(done), "relaunch": done.get("relaunch", "")}
+    said = pane_file.last_by_id(lines, "note").values()
     for n in sorted(said, key=lambda x: x.get("at") or 0):
         notes.setdefault(n.get("batch"), []).append(
             {"at": n.get("at", 0), "text": n.get("text", ""), "taken": len(taken.get(n.get("id"), ()))})
-    return batches, notes
+    return batches, notes, answers
+
+
+ASIDE = re.compile(r"^(F\d+) ✗ — set aside — (.*?)(?: — patch (\S+))?$")
+
+
+def blocked(run, bid, mem):
+    """Why a batch without a commit waits for the user, "" when it does not: set aside or its report `BLOCKED`, nothing
+    recorded since. The journal line goes at the next run, the patch and the report stay."""
+    report = run / "batches" / f"{bid}.md"
+    text = report.read_text(encoding="utf-8") if report.is_file() else ""
+    stopped = re.search(r"^## (?:STATUS|STATUT) — (?:BLOCKED|BLOQUÉ)", text, re.M)
+    at = max([mem.get("aside", (0, ""))[0], report.stat().st_mtime if stopped else 0,
+              *(p.stat().st_mtime for p in run.glob(f"*-aside-{bid}.patch"))])
+    if not at or at < last_event(mem) - 1:
+        return ""
+    why = re.search(r"^(?:Reason|Raison)\s*:\s*(.+)$", text, re.M) if stopped else None
+    return mem.get("aside", (0, ""))[1] or (why[1].strip() if why else "") or say("Set aside by the run, reason not recorded.")
+
+
+def last_event(mem):
+    return max((e["at"] for e in mem.get("events", [])), default=0)
+
+
+def worked(events):
+    """Seconds between the events of a batch, a silence over `ACTIVE` left out: the run was stopped."""
+    at = sorted(e["at"] for e in events)
+    return sum(b - a for a, b in zip(at, at[1:]) if b - a <= ACTIVE)
+
+
+def entry_id(batch, step, text):
+    """The id the run-lot-pane mod gives a `## To validate` entry (`entryIdOf`): an answer given there shows here."""
+    h = 0x811C9DC5
+    for c in f"{batch}|{step}|{text}":
+        h = (h ^ ord(c)) * 0x01000193 & 0xFFFFFFFF
+    return f"v-{h:08x}"
+
+
+def entry_of(batch, bullet):
+    """A bullet `<step> — <text> (<why>)`, cut as the mod's `toValidateOf` does."""
+    step, dash, body = bullet.partition(" — ")
+    step, body = (step.strip(), body.strip()) if dash else ("Entry", bullet)
+    why = re.search(r"\s\(([^()]+)\)$", body)
+    text = body[:why.start()].strip() if why else body
+    return {"id": entry_id(batch, step, text), "step": step, "text": text, "why": why[1] if why else ""}
 
 
 def read_report(path):
@@ -410,21 +488,36 @@ def read_report(path):
         return None
     text = path.read_text(encoding="utf-8")
 
-    def section(name):
-        m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
-        return [x.strip()[2:] for x in (m[1].splitlines() if m else []) if x.strip().startswith("- ")]
+    def section(*names):
+        m = re.search(rf"^## (?:{'|'.join(names)})\b[^\n]*\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+        lines = [x.strip()[2:].strip() for x in (m[1].splitlines() if m else []) if re.match(r"\s*[-*] ", x)]
+        return [x for x in lines if not re.match(r"(?:None|Aucune?)\b", x)]
 
-    gaps = []
+    status = re.search(r"^## (?:STATUS|STATUT) — (\w+)", text, re.M)
+    entries = [entry_of(path.stem, x) for x in section("To validate", "À valider")]
+    for x in section("Irreversible choices"):
+        e = entry_of(path.stem, x)
+        known = next((k for k in entries if k["id"] == e["id"]), None)
+        if not known:
+            entries.append(known := e)
+        known["irreversible"] = True
+    kept = "fix objection, gap left as it was: "  # frozen literal, written by run-lot
+    gaps, objections = [], []
     for g in section("Audit gaps"):
         body = g.split(" (evidence:")[0]
         gaps.append({"text": body, "open": "; not applied" in g, "full": g})
-    status = re.search(r"^## STATUS — (\w+)", text, re.M)
-    notes = [n for n in section("To validate") if not n.startswith("Audit — Blocking") and not n.startswith("Audit — Major")]
-    kept = "Audit — fix objection, gap left as it was: "  # frozen literal, written by run-lot
-    return {"status": status[1] if status else "?", "gaps": gaps,
-            "objections": [n[len(kept):] for n in notes if n.startswith(kept)],
-            "decisions": [n for n in notes if n.startswith("Cycle ")],
-            "notes": [n for n in notes if not n.startswith(("Cycle ", kept))]}
+    for e in [e for e in entries if e["step"] == "Audit"]:
+        # The same gap, listed again to be answered: one line on the page.
+        gap = next((g for g in gaps if e["text"].startswith(g["text"])), None)
+        if gap:
+            gap["entry"] = e["id"]
+        elif e["text"].startswith(kept):
+            objections.append({"text": e["text"][len(kept):], "entry": e["id"]})
+        else:
+            continue
+        e["shown"] = True
+    return {"status": status[1] if status else "?", "gaps": gaps, "objections": objections, "entries": entries,
+            "alone": section("Decided alone")}
 
 
 LOG = "%H%x1f%s%x1f%(trailers:key=Kit-Batch,valueonly,separator=%x2C)%x1f%ad"
@@ -498,6 +591,49 @@ def assign(changes, sheet, sheet_text, cases, exists):
     return behaviours, unexpected, neutral, missing
 
 
+def batch_tree(repo, bid):
+    """The worktree where run-plan runs the batch beside another one, None when it runs in the checkout."""
+    tree = Path(kit_config.main_worktree(Path(repo).as_posix())) / ".claude" / "worktrees" / f"cctoolkit-batch-{bid}"
+    return tree if (tree / ".git").exists() else None
+
+
+def tree_changes(repo, tree):
+    """`diff_tests` of a working tree; a batch worktree from where it left the checkout, its own commit included."""
+    base = git(tree, "merge-base", "HEAD", git(repo, "rev-parse", "HEAD").strip(), check=False).strip() if tree != repo else ""
+    changes, support, production, snapshots = diff_tests(tree, base or "HEAD", None)
+    attach_snapshots(changes, snapshots)
+    return changes, support, production, []
+
+
+def owners(batches, batch_repo, sheets, mem, why):
+    """({batch: changes of its working tree}, [(repository, changes of no batch)]).
+
+    A checkout's changes go to one batch without a commit: the one whose sheet names a changed test, the latest at work
+    first; else the one that just recorded something, never a blocked one, whose tree was put back."""
+    mine, free = {}, {}
+    for b in batches:
+        repo = batch_repo[b["id"]]
+        if not repo.is_dir():
+            continue
+        tree = batch_tree(repo, b["id"])
+        active = time.time() - last_event(mem(b)) < ACTIVE
+        if tree and active and not why[b["id"]]:
+            mine[b["id"]] = tree_changes(repo, tree)
+        else:
+            free.setdefault(repo, []).append((b["id"], active))
+    loose = []
+    for repo, waiting in free.items():
+        parts = tree_changes(repo, repo)
+        order = sorted(waiting, key=lambda x: -last_event(mem({"id": x[0]})))
+        owner = next((i for i, _ in order if any(cites(sheets[i][1], c["test"]) for c in parts[0])), None)
+        owner = owner or next((i for i, active in order if active and not why[i]), None)
+        if owner:
+            mine[owner] = parts
+        elif parts[0] or parts[2]:
+            loose.append((repo, parts))  # nothing of a batch: a fix made beside the plan
+    return mine, loose
+
+
 def worktrees(folder):
     """[(path, branch)] of the repository, the main checkout first; without the kit's batch worktrees, which serve a plan of another."""
     out = []
@@ -521,7 +657,8 @@ def repo_of(root, cell):
 
 
 def build(plan):
-    root = Path(git(plan.parent, "rev-parse", "--show-toplevel").strip())
+    plan = plan.resolve()
+    root = Path(git(plan.parent, "rev-parse", "--show-toplevel").strip()).resolve()
     code, folder = plan.parent.name, plan.parent
     title, batches = read_plan(plan)
     cases = read_cases(folder / "run")
@@ -532,21 +669,24 @@ def build(plan):
     batch_repo = {b["id"]: repo_of(root, b["repo"]) for b in batches}
     logs = {r: git(r, "log", "--date=short", f"--format={LOG}", "-3000") for r in set(batch_repo.values()) if r.is_dir()}
     heads = {r: git(r, "rev-parse", "HEAD").strip() for r in logs}
-    journal, notes = read_journal(folder / "run")
+    run = folder / "run"
+    journal, notes, answers = read_journal(run)
     commits_of = {b["id"]: find_commits(logs.get(batch_repo[b["id"]], ""), code, b["id"]) for b in batches}
-    working = {}  # repository -> first batch without a commit: the working tree is its own
-    for b in batches:
-        if not commits_of[b["id"]]:
-            working.setdefault(batch_repo[b["id"]], b["id"])
+    sheets = {b["id"]: read_sheet(folder / f"{plan.stem}-{b['id']}.md") for b in batches}
+    waiting = [b for b in batches if not commits_of[b["id"]]]
 
-    loose = []
+    def mem_of(b):
+        return journal.get(b["id"], {"progress": {}, "events": []})
+
+    why = {b["id"]: "" if b["done"] else blocked(run, b["id"], mem_of(b)) for b in waiting}
+    mine, loose = owners(waiting, batch_repo, sheets, mem_of, why)
 
     def fill(b):
         repo = batch_repo[b["id"]]
         b["repoName"] = repo.name
-        sheet, sheet_text = read_sheet(folder / f"{plan.stem}-{b['id']}.md")
+        sheet, sheet_text = sheets[b["id"]]
         b["done"] = b["done"] or "✅" in sheet_text.split("\n", 1)[0]
-        report = read_report(folder / "run" / "batches" / f"{b['id']}.md")
+        report = read_report(run / "batches" / f"{b['id']}.md")
         commits = commits_of[b["id"]]
         changes, support, production, snapshots, rev = [], [], [], [], heads.get(repo)
         b["state"] = "done" if commits else "todo"
@@ -556,42 +696,43 @@ def build(plan):
                 parts = commit_tests(repo, sha)
                 for acc, part in zip((changes, support, production, snapshots), parts):
                     acc += part
-        elif repo.is_dir() and working.get(repo) == b["id"]:
-            parts = diff_tests(repo, "HEAD", None)
-            attach_snapshots(parts[0], parts[3])
-            last = max((e["at"] for e in journal.get(b["id"], {}).get("events", [])), default=0)
-            mine = any(cites(sheet_text, c["test"]) for c in parts[0]) or time.time() - last < 1800
-            if not mine and (parts[0] or parts[2]):
-                loose.append((repo, parts))  # nothing of this batch: a fix made beside the plan
-            elif mine:
-                parts = (*parts[:3], [])
-                changes, support, production, snapshots = parts
-                b["state"], rev = "running", None
-        attach_snapshots(changes, snapshots)
+            attach_snapshots(changes, snapshots)
+        else:
+            if b["id"] in mine:
+                changes, support, production, _ = mine[b["id"]]
+                repo, rev = batch_tree(repo, b["id"]) or repo, None
+            b["blocked"] = why[b["id"]]
+            recent = time.time() - last_event(mem_of(b)) < ACTIVE
+            b["state"] = "blocked" if b["blocked"] else "running" if b["id"] in mine or recent else "todo"
 
         def exists(test, repo=repo, rev=rev, state=b["state"]):
             if not rev or (repo, rev, test) not in _FOUND:
                 _FOUND[repo, rev, test] = git(repo, "grep", "-lw", test.split(".")[1], *([rev] if rev else []),
-                                              "--", *roots(repo)[1], check=False)
+                                              "--", *sum(roots(repo), ()), check=False)
             found = _FOUND[repo, rev, test]
             cls = test.split(".")[0]
-            here = any(Path(x.split(":")[-1]).stem == cls for x in found.splitlines())
+            # Rust keeps unit tests in the source file, a module named by its file or its folder (`<module>/mod.rs`).
+            here = any(p.stem == cls or p.stem == "mod" and p.parent.name == cls
+                       for p in (Path(x.split(":")[-1]) for x in found.splitlines()))
             return "unchanged" if here else "missing" if state == "done" else "todo"
 
         b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
             changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
-        mem = journal.get(b["id"], {"progress": {}, "events": []})
+        mem = mem_of(b)
         for x in b["behaviours"]:
             x["progress"] = mem["progress"].get(x["text"], "todo")
         texts = {x["id"]: x["text"] for x in b["behaviours"]}
         b["events"] = [{**e, "ref": texts.get(e["ref"], e["ref"])} for e in mem["events"][-200:]]
         b["notes"] = notes.get(b["id"], [])
+        b["worked"], b["lastAt"] = round(worked(mem["events"])), last_event(mem)
         b["hasSheet"] = bool(sheet_text)
         b["support"] = support
         b["offSheet"] = sorted({p for p in production if p not in sheet_text and Path(p).name not in sheet_text
                                 and Path(p).stem not in sheet_text})
         b["production"] = len(set(production))
         b["report"] = report
+        for e in report["entries"] if report else []:
+            e["answer"] = answers.get(e["id"])
         b["stale"] = bool(report and commits and report["status"] != "DONE")
         b["commits"] = [{"sha": s[:9], "date": d} for s, d in commits]
         if b["done"] and not commits:
@@ -601,11 +742,13 @@ def build(plan):
         list(pool.map(fill, batches))
     for repo, (changes, support, production, _) in loose:
         behaviours, unexpected, neutral, missing = assign(changes, {"cycles": []}, "", {}, None)
-        batches.append({"id": "WIP-" + repo.name, "title": say("Uncommitted changes"), "intent": "", "state": "wip",
+        batches.append({"id": "WIP-" + repo.name, "title": say("Uncommitted changes"), "intent": "", "deps": [], "state": "wip",
                         "repoName": repo.name, "behaviours": behaviours, "unexpected": unexpected, "neutral": neutral,
                         "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
-                        "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": []})
+                        "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0})
     return {"title": title, "code": code, "rules": rules, "batches": batches,
+            "relaunch": f"/cctoolkit:run-plan {plan.relative_to(root).as_posix()}",
+            "apply": f"cctoolkit run-validate apply {(run / '.work.jsonl').relative_to(root).as_posix()}",
             "generated": time.strftime("%Y-%m-%d %H:%M")}
 
 
@@ -643,9 +786,13 @@ class Live:
         for f in (*folder.glob("*.md"), folder / "run" / ".work.jsonl", *(folder / "run" / n for n in pane_file.NAMES),
                   *(folder / "run" / "batches").glob("*.md")):
             sig.append(stamp(f))
-        for r in {repo_of(self.root, b["repo"]) for b in read_plan(self.plan)[1]}:
-            if not r.is_dir():
-                continue
+        batches = read_plan(self.plan)[1]
+        repos = {repo_of(self.root, b["repo"]) for b in batches}
+        trees = {batch_tree(r, b["id"]) for b in batches for r in [repo_of(self.root, b["repo"])] if r.is_dir()} - {None}
+        # A run gone silent changes no file: its age alone turns a batch from running to paused.
+        sig += [stamp(p) for p in folder.glob("run/*-aside-*.patch")]
+        sig.append([b for b, m in read_journal(folder / "run")[0].items() if time.time() - last_event(m) < ACTIVE])
+        for r in sorted(r for r in repos | trees if r.is_dir()):
             status = git(r, "status", "--porcelain", "-uall", "--", *sum(roots(r), ()))
             sig += [git(r, "rev-parse", "HEAD"), status]
             sig += [stamp(r / x[3:].split(" -> ")[-1].strip('"')) for x in status.splitlines()]
@@ -664,18 +811,20 @@ class Live:
 
     def summary(self):
         """The plan's line on the home page: its files and its journal alone, no git."""
-        journal = self.plan.parent / "run" / ".work.jsonl"
-        mark = stamp(self.plan), stamp(journal)
+        run = self.plan.parent / "run"
+        mark = [stamp(f) for f in (self.plan, run / ".work.jsonl", *run.glob("batches/*.md"), *run.glob("*-aside-*.patch"))]
         if mark != self.brief_mark:
             title, batches = read_plan(self.plan)
-            events = read_journal(self.plan.parent / "run")[0]
+            events = read_journal(run)[0]
             seen = {b["id"]: events[b["id"]]["events"][-1] for b in batches if events.get(b["id"], {}).get("events")}
-            self.brief, self.brief_mark = (title, batches, seen), mark
-        title, batches, seen = self.brief
+            why = {b["id"]: "" if b["done"] else blocked(run, b["id"], events.get(b["id"], {})) for b in batches}
+            self.brief, self.brief_mark = (title, batches, seen, why), mark
+        title, batches, seen, why = self.brief
         now, last = time.time(), max(seen.values(), key=lambda e: e["at"], default=None)
         return {"key": self.key, "title": title, "code": self.plan.parent.name, "branch": self.branch, "where": self.root.name,
-                "batches": [{"id": b["id"], "title": b["title"], "state": "done" if b["done"] else "running"
-                             if b["id"] in seen and now - seen[b["id"]]["at"] < 1800 else "todo"} for b in batches],
+                "batches": [{"id": b["id"], "title": b["title"], "blocked": why[b["id"]],
+                             "state": "done" if b["done"] else "blocked" if why[b["id"]] else "running"
+                             if b["id"] in seen and now - seen[b["id"]]["at"] < ACTIVE else "todo"} for b in batches],
                 "at": last["at"] if last else self.plan.stat().st_mtime,
                 "last": last and {"text": last["text"], "ref": last["ref"], "bad": last["bad"]}}
 
@@ -683,17 +832,31 @@ class Live:
         self.get()
         with self.lock:
             states = {b["id"]: b["state"] for b in self.data["batches"]}
-            if states.get(batch) not in ("running", "todo"):
+            if states.get(batch) not in ("running", "blocked", "todo"):
                 raise ValueError(say("this batch is already delivered"))
-            now = time.time()
-            path = self.plan.parent / "run" / pane_file.PAGE_NAME
-            path.parent.mkdir(exist_ok=True)
-            line = json.dumps({"kind": "note", "id": f"p-{time.time_ns()}", "batch": batch, "text": text, "at": now},
-                              ensure_ascii=False)
-            glue = "\n" if path.is_file() and path.stat().st_size and not path.read_bytes().endswith(b"\n") else ""
-            with path.open("a", encoding="utf-8", newline="\n") as f:
-                f.write(glue + line + "\n")
-            self.checked = 0.0
+            self.append({"kind": "note", "id": f"p-{time.time_ns()}", "batch": batch, "text": text})
+
+    def answer(self, batch, entry, decision, text):
+        """The user's answer to an entry of the batch's report, read there again: the browser only names it."""
+        self.get()
+        with self.lock:
+            report = next((b["report"] for b in self.data["batches"] if b["id"] == batch), None)
+            e = next((e for e in report["entries"] if e["id"] == entry), None) if report else None
+            if not e or decision not in ("keep", "reject", "amend"):
+                raise ValueError(say("this decision is no longer in the batch's report"))
+            if decision != "keep" and not text:
+                raise ValueError(say("say what to do instead"))
+            sheet = self.plan.parent / f"{self.plan.stem}-{batch}.md"
+            self.append({"kind": "validation", "id": entry, "decision": decision, "text": text, "entry": {
+                "batch": batch, "step": e["step"], "text": e["text"], "sheet": sheet.as_posix()}})
+
+    def append(self, record):
+        path = self.plan.parent / "run" / pane_file.PAGE_NAME
+        path.parent.mkdir(exist_ok=True)
+        glue = "\n" if path.is_file() and path.stat().st_size and not path.read_bytes().endswith(b"\n") else ""
+        with path.open("a", encoding="utf-8", newline="\n") as f:
+            f.write(glue + json.dumps({**record, "at": time.time()}, ensure_ascii=False) + "\n")
+        self.checked = 0.0
 
 
 class Plans:
@@ -922,7 +1085,7 @@ def serve(folder, port, idle):
             return self.reply(200, json.dumps(out, ensure_ascii=False), "application/json")
 
         def do_POST(self):
-            if self.path not in ("/note", "/stop"):
+            if self.path not in ("/note", "/answer", "/stop"):
                 return self.reply(404)
             if self.refused(True):
                 return None
@@ -937,12 +1100,15 @@ def serve(folder, port, idle):
                     raise ValueError(say("empty or too long a message"))
                 body = json.loads(self.rfile.read(size))
                 text = " ".join(str(body.get("text", "")).split())
-                if not text:
+                if not text and self.path == "/note":
                     raise ValueError(say("empty or too long a message"))
                 live = plans.all().get(body.get("plan"))
                 if not live:
                     raise ValueError(say("This plan no longer exists: archived, or its worktree removed."))
-                live.note(body.get("batch"), text)
+                if self.path == "/note":
+                    live.note(body.get("batch"), text)
+                else:
+                    live.answer(body.get("batch"), body.get("id"), body.get("decision"), text)
             except (ValueError, OSError, IndexError, SystemExit) as e:
                 return self.reply(400, str(e))
             return self.reply(200, "ok")

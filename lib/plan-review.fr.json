@@ -1,6 +1,8 @@
 {
   ": ": " : ",
   "All plans": "Tous les plans",
+  "Amend": "Amender",
+  "Answer not saved: {0}": "Réponse non enregistrée : {0}",
   "Attempt {0} refused: {1} {2}": "Tentative {0} refusée : {1} {2}",
   "Audit unknown: batch finished outside the run": "Audit inconnu : lot terminé hors run",
   "Axis: {0}": "Axe : {0}",
@@ -9,11 +11,16 @@
   "Batches": "Lots",
   "Behaviour: {0}": "Comportement : {0}",
   "Behaviours": "Comportements",
+  "Blocked": "Bloqué",
   "Branch {0}": "Branche {0}",
+  "Cancel": "Annuler",
   "Cannot display: {0}": "Affichage impossible : {0}",
   "Case described by the run: {0}": "Cas décrit par le run : {0}",
   "Changed expectations the sheet does not announce": "Attendus changés que la fiche n’annonce pas",
   "Connection lost: run cctoolkit plan-review, then reload the page": "Connexion perdue : relance cctoolkit plan-review, puis recharge la page",
+  "Copied": "Copié",
+  "Copy": "Copier",
+  "Decisions taken by the run": "Décisions prises par le run",
   "Delivered": "Livré",
   "Delivered plans": "Livrés",
   "Delivered, commit not found": "Livré, commit introuvable",
@@ -27,9 +34,10 @@
   "For information": "Pour information",
   "Frozen on {0}": "Figé au {0}",
   "Frozen page: run cctoolkit plan-review without --out to write to the batch.": "Page figée : lance cctoolkit plan-review sans --out pour écrire au lot.",
-  "Gaps": "Écarts",
-  "Gaps to judge": "Écarts à juger",
+  "Gaps and decisions to judge": "Écarts et décisions à juger",
   "Green": "Vert",
+  "Held back: {0}": "Lots retenus : {0}",
+  "Keep": "Garder",
   "Last activity: {0}": "Dernière activité : {0}",
   "Live": "Suivi",
   "Live now": "En direct",
@@ -63,28 +71,48 @@
   "Question from the run: {0}": "Question du run : {0}",
   "Reading the sheets and git: up to ten seconds or so the first time.": "Lecture des fiches et de git : jusqu’à une dizaine de secondes la première fois.",
   "Received at the agents’ next action. Takes precedence over the sheet.": "Reçu à la prochaine action des agents. Prime sur la fiche.",
+  "Received when the batch runs again. Takes precedence over the sheet.": "Reçu à la relance du lot. Prime sur la fiche.",
   "Received when the batch starts. Takes precedence over the sheet.": "Reçu au démarrage du lot. Prime sur la fiche.",
   "Red test written": "Test rouge écrit",
+  "Reject": "Rejeter",
   "Reported by the fixing agent, which left it as it was.": "Signalé par l’agent de correction, qui l’a laissé en l’état.",
   "Run journal": "Journal du run",
   "Running": "En cours",
   "Same assertions, only the setup changes.": "Mêmes assertions, seule la préparation change.",
   "Send to the batch": "Envoyer au lot",
+  "Set aside by the run, reason not recorded.": "Écarté par le run, raison non enregistrée.",
+  "Settle the cause in the spec or the sheet, then run the plan again: it resumes this batch.": "Règle la cause dans la spec ou la fiche, puis relance le plan : il reprend ce lot.",
   "Shared test code": "Code de test partagé",
   "Talk to the batch without stopping it": "Parler au lot sans l’arrêter",
   "The batch is delivered: for the other behaviours, the journal did not record the green.": "Le lot est livré : pour les autres comportements, le journal n’a pas enregistré le passage au vert.",
+  "The run chose without you. Keep, reject or amend each one.": "Le run a tranché sans toi. Garde, rejette ou amende chacune.",
   "The sheet does not mention it: worth a look.": "La fiche n’en parle pas : à regarder.",
+  "This batch is blocked": "Ce lot est bloqué",
   "This plan no longer exists: archived, or its worktree removed.": "Ce plan n’existe plus : archivé, ou worktree retiré.",
   "To do": "À faire",
+  "To judge": "À juger",
   "To start or paused": "À démarrer ou en pause",
+  "Turns amber after {0} of silence: a long build, or a run that stopped.": "Passe en ambre après {0} de silence : build long, ou run arrêté.",
   "Uncommitted changes": "Modifications non commitées",
+  "Waiting for you": "En attente de toi",
+  "Waits for {0}": "Attend {0}",
+  "What to do instead": "Ce qu’il faut faire à la place",
+  "Work: {0}": "Travail : {0}",
+  "Your answers are applied when the plan is run again, or now with:": "Tes réponses s’appliquent à la relance du plan, ou tout de suite avec :",
   "agent": [
     "agent",
     "agents"
   ],
+  "amended": "amendé",
+  "applied": "appliqué",
+  "applied at the next run": "appliqué au prochain run",
   "batch": [
     "lot",
     "lots"
+  ],
+  "batch blocked": [
+    "lot bloqué",
+    "lots bloqués"
   ],
   "behaviour": [
     "comportement",
@@ -99,13 +127,13 @@
     "attendu changé non annoncé",
     "attendus changés non annoncés"
   ],
-  "decision taken by the run": [
-    "décision prise par le run",
-    "décisions prises par le run"
+  "choice of detail, nothing to answer": [
+    "choix de détail, sans réponse attendue",
+    "choix de détail, sans réponse attendue"
   ],
-  "decision taken during the run": [
-    "décision prise pendant le run",
-    "décisions prises pendant le run"
+  "decision to confirm": [
+    "décision à confirmer",
+    "décisions à confirmer"
   ],
   "detached": "détaché",
   "empty or too long a message": "message vide ou trop long",
@@ -120,6 +148,9 @@
   "green": "vert",
   "green in {0}": "vert en {0}",
   "green not recorded": "vert non enregistré",
+  "irreversible": "irréversible",
+  "just now": "à l’instant",
+  "kept": "gardé",
   "last activity {0}": "dernière activité {0}",
   "left": "laissé",
   "major": "majeur",
@@ -145,14 +176,12 @@
   ],
   "received by {0}": "reçu par {0}",
   "red test": "test rouge",
-  "remark of the run": [
-    "remarque du run",
-    "remarques du run"
-  ],
+  "rejected": "rejeté",
   "removed": [
     "supprimé",
     "supprimés"
   ],
+  "say what to do instead": "dis quoi faire à la place",
   "setup": "préparation",
   "shared": "partagé",
   "tag": "étiquette",
@@ -161,6 +190,8 @@
     "tests"
   ],
   "this batch is already delivered": "ce lot est déjà livré",
+  "this decision is no longer in the batch's report": "cette décision n’est plus dans le rapport du lot",
+  "to confirm": "à confirmer",
   "to do": "à faire",
   "to write": [
     "à écrire",
@@ -170,6 +201,8 @@
     "inchangé",
     "inchangés"
   ],
+  "{0} ago": "il y a {0}",
+  "{0} blocked": "{0} bloqué",
   "{0} of {1} batches delivered": "Lots livrés : {0} sur {1}",
   "{0} of {1} behaviours green": "Comportements verts : {0} sur {1}",
   "{0} to judge": "{0} à juger"

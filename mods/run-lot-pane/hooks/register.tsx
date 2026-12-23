@@ -1861,7 +1861,7 @@ const counted = (count: number, one: string, many = `${one}s`): string => `${cou
 
 // What the run files say beside the agents: the workflow's and its scripts' lines of
 // `run/.work.jsonl`, the user's answers of `run/.pane.jsonl` (written by this mod alone, whole),
-// the notes of `run/.page.jsonl` (written by the plan-review page alone),
+// the notes and answers of `run/.page.jsonl` (written by the plan-review page alone),
 // the `## To validate` sections of the reports. Every view below reads them, never a copy of its own.
 type Fields = Record<string, unknown>
 
@@ -1998,7 +1998,7 @@ export type Answer = { decision: Decision; text: string; at: number; applied: { 
 
 const DECISIONS: Decision[] = ['keep', 'reject', 'amend']
 
-// The last validation line of an id wins; an `ack` of what `applied`, at or after it, applied it.
+// The latest validation line of an id wins, given in this pane or on the plan-review page; an `ack` of what `applied`, at or after it, applied it.
 export const answersOf = (pane: Fields[], work: WorkLine[]): Record<string, Answer> => {
   const acks = acksOf(work).filter(ack => ack.what === 'applied')
   const answers: Record<string, Answer> = {}
@@ -2006,6 +2006,7 @@ export const answersOf = (pane: Fields[], work: WorkLine[]): Record<string, Answ
     const decision = DECISIONS.find(one => one === line.decision)
     if (line.kind !== 'validation' || textOf(line.id) === null || decision === undefined) continue
     const at = numberOf(line.at) ?? 0
+    if (at < (answers[String(line.id)]?.at ?? 0)) continue
     const ack = acks.filter(one => one.ref === line.id && (numberOf(one.at) ?? 0) >= at).pop()
     answers[String(line.id)] = { decision, text: textOf(line.text) ?? '', at, applied: ack === undefined ? null : { relaunch: textOf(ack.relaunch) } }
   }

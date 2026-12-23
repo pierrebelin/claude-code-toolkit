@@ -76,6 +76,8 @@ describe('run files', () => {
       pane(
         { kind: 'validation', id: 'v-1', entry: { batch: 'F2', step: 'Design', text: 't' }, decision: 'reject', text: 'no', at: 10 },
         { kind: 'validation', id: 'v-1', entry: { batch: 'F2', step: 'Design', text: 't' }, decision: 'amend', text: 'this way', at: 20 },
+        // An older line read later, from the page's file: the answer at 20 stays.
+        { kind: 'validation', id: 'v-1', entry: { batch: 'F2', step: 'Design', text: 't' }, decision: 'keep', text: '', at: 15 },
         { kind: 'validation', id: 'v-2', entry: { batch: 'F2', step: 'Audit', text: 'u' }, decision: 'keep', text: '', at: 10 },
         { kind: 'validation', id: 'v-3', decision: 'later', at: 10 },
       ),

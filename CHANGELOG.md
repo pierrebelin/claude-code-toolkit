@@ -4,6 +4,15 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.2.0 — 2026-12-23
+
+- `cctoolkit` `cctoolkit plan-review`: a plan whose batch table has no `Repo` column is read right. Another column was taken for the repository, so a delivered batch showed "commit not found" and a running one "to do".
+- `cctoolkit` `cctoolkit plan-review`: a batch the run set aside shows as blocked, at the top of the page, with the reason, the batches it holds back and the command that resumes it. It showed as "to do", and could hide the batch running after it.
+- `cctoolkit` `cctoolkit plan-review`: two batches run at once (`run.parallelBatches` 2) both show as running, each with its own tests. The one in a worktree stayed "to do".
+- `cctoolkit`, `run-lot-pane`: the decisions a run took without you can be kept, rejected or amended on the page, irreversible ones marked. The page and the pane share the answers, the latest one wins; they apply at the next run, or at once with `cctoolkit run-validate apply`.
+- `cctoolkit` `cctoolkit plan-review`: the overview puts what waits for you first, then the batches running, then those to come with the batch each waits for; delivered batches are folded. It gives each batch's work time and its last activity, amber after 15 minutes of silence. A red test is amber, a normal TDD step; red is kept for what is blocked, refused or missing. The browser tab names a blocked batch and says when the plan is delivered.
+- `cctoolkit` `cctoolkit plan-review`: a planned test written in the source file, as Rust unit tests are, is no longer shown as missing from the code; a `snake_case` test name reads as a plain sentence.
+
 ## 3.1.0 — 2026-12-23
 
 - `cctoolkit` `cctoolkit plan-review` (new): a page in your browser to read a plan before its run, follow its batches live and judge what they changed. It shows each batch's behaviours with their tests and diffs, the test changes no behaviour explains, the audit gaps still open, and the run's journal. You can send a message to a batch without stopping it. `cctoolkit plan-review` opens it, `--stop` ends it, `<plan> --out <file>` writes one frozen page. The page is in French when `language.docs` is `fr`, in English otherwise. Test methods are told apart in C# (xUnit) only; in another language a changed test file is listed whole.

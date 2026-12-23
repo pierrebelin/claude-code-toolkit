@@ -3,14 +3,14 @@
 
 `.pane.jsonl` belongs to the run-lot-pane mod, which reads it and writes it back whole, no lock: a line
 another program appended in between would be lost. `.page.jsonl` belongs to `cctoolkit plan-review`, which
-only appends `note` lines. Both are read as one; the scripts answer with `ack` lines in the work file.
+only appends lines. Both are read as one; the scripts answer with `ack` lines in the work file.
 
     {"kind": "note", "id": "<id>", "batch": "F3", "text": "...", "at": ...}
         a note for a batch, delivered once to each of its agents (lib/run_notes.py, `ack` what
         `note-taken`, `agent` the agent's id)
     {"kind": "validation", "id": "<id>", "entry": {"batch", "step", "text", "sheet"?},
      "decision": "keep"|"reject"|"amend", "text": "...", "at": ...}
-        the user's answer to one `## To validate` entry; the last line of an id wins;
+        the user's answer to one `## To validate` entry; the latest line of an id wins;
         applied once (`cctoolkit run-validate apply`, `ack` what `applied`)
 
 The `ack` line of the work file: `{"kind": "ack", "batch", "ref": "<id>", "what":
@@ -48,7 +48,8 @@ def acks(work) -> list[dict]:
 def last_by_id(records, kind) -> dict:
     found = {}
     for r in records:
-        if r.get("kind") == kind and r.get("id"):
+        # Two writers: the latest line wins, whichever file it is in.
+        if r.get("kind") == kind and r.get("id") and (r.get("at") or 0) >= (found.get(r["id"], {}).get("at") or 0):
             found[r["id"]] = r
     return found
 
