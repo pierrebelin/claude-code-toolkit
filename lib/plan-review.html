@@ -224,14 +224,14 @@ function overview(){const m=el('div'),real=D.batches.filter(b=>b.state!=='wip'),
  if(query&&!shown)m.append(el('p',{className:'mute',textContent:L('No result.')}));
  return m}
 const loading=(t,s)=>el('div',{className:'load',role:'status'},el('i'),el('b',{textContent:t}),s&&el('span',{className:'mute small',textContent:s}));
-function home(){const m=el('div'),kind=p=>p.batches.some(b=>b.state==='running')?0:p.batches.some(b=>b.state==='blocked')?1:p.batches.length&&p.batches.every(b=>b.state==='done')?3:2;
+function home(){const m=el('div'),sent=b=>b.state==='done'||b.state==='nocommit',kind=p=>p.batches.some(b=>b.state==='running')?0:p.batches.some(b=>b.state==='blocked')?1:p.batches.length&&p.batches.every(sent)?3:2;
  if(!PLANS)return loading(L('Looking for plans…'));
  if(!PLANS.length)return el('div',{},el('h2',{textContent:L('No plan')}),el('p',{className:'mute',textContent:L('No todo/<code>/<CODE>-PLAN.md file in this repository nor its worktrees. It will show here once written.')}));
  [L('Running'),L('Blocked'),L('To start or paused'),L('Delivered plans')].forEach((h,i)=>{const ps=PLANS.filter(p=>kind(p)===i&&match(p.title,p.code,p.branch));if(!ps.length)return;m.append(el('h2',{style:'margin:'+(m.children.length?'34px':'0')+' 0 12px',textContent:h}));
-  for(const p of ps){const on=p.batches.filter(b=>b.state==='running'),n=p.batches.filter(b=>b.state==='done').length;
+  for(const p of ps){const on=p.batches.filter(b=>b.state==='running'),n=p.batches.filter(sent).length;
    m.append(el('section',{className:'plan'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:p.title,onclick:()=>openPlan(p.key)})),el('span',{className:'n',textContent:L('{0} of {1} batches delivered',n,p.batches.length)})),
     el('div',{className:'mute small',textContent:L('Branch {0}',p.branch)+' · '+p.where+' · '+L(p.last?'last activity {0}':'plan written {0}',time(p.at))}),
-    el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} batches delivered',n,p.batches.length)},...p.batches.map(b=>el('i',{className:{done:'green',running:'run',blocked:'blocked'}[b.state]||'',title:b.id+' — '+b.title+COLON+STATE[b.state]}))),
+    el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} batches delivered',n,p.batches.length)},...p.batches.map(b=>el('i',{className:{done:'green',nocommit:'green',running:'run',blocked:'blocked'}[b.state]||'',title:b.id+' — '+b.title+COLON+STATE[b.state]}))),
     ...p.batches.filter(b=>b.state==='blocked').map(b=>el('p',{},el('button',{className:'link bad',textContent:L('{0} blocked',b.id)+COLON+b.blocked,onclick:()=>openPlan(p.key,b.id)}))),
     ...on.map(b=>el('p',{},el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>openPlan(p.key,b.id+'/live')}))),
     on.length>0&&p.last&&el('div',{className:'small '+(p.last.bad?'bad':'mute'),textContent:p.last.text+(p.last.ref?COLON+p.last.ref:'')})))}});

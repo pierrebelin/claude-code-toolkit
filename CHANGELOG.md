@@ -4,6 +4,10 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.2.2 — 2026-12-23
+
+- `cctoolkit` `cctoolkit plan-review`: the home page gives each batch the state its plan shows. A batch committed while its heading stayed `⬜` was to do there and delivered in its plan; one ticked `✅` without a commit found now says so on both, counted as delivered.
+
 ## 3.2.1 — 2026-12-23
 
 - `cctoolkit` `cctoolkit run-validate`: rejecting or amending a decision of a delivered batch now makes the next run redo the cycles it names. The batch goes back to `⬜` and only those cycles start over; the plan skipped it as done before.

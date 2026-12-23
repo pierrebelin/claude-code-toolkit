@@ -287,7 +287,7 @@ def diff_tests(repo, base, rev):
     return changes, support, production, snapshots
 
 
-_COMMITS, _FOUND = {}, {}
+_COMMITS, _FOUND, _LOGS = {}, {}, {}
 
 
 def commit_tests(repo, sha):
@@ -457,6 +457,20 @@ def blocked(run, bid, mem):
     return mem.get("aside", (0, ""))[1] or (why[1].strip() if why else "") or say("Set aside by the run, reason not recorded.")
 
 
+def shipped(b, commits, mem):
+    """Delivered: committed, whatever its heading says, unless an answer of the user reopened it: its commit stays, its
+    work is to come until `✅ DONE` is back."""
+    return bool(commits) and (b["done"] or not mem.get("reopened"))
+
+
+def state_of(b, commits, delivered, why, working):
+    """The state of a batch, the same on the home page and in its plan; `delivered` is `shipped`, read before the sheet's
+    own `✅` counts in `done`."""
+    if delivered:
+        return "done"
+    return "blocked" if why else "running" if working else "nocommit" if b["done"] and not commits else "todo"
+
+
 def last_event(mem):
     return max((e["at"] for e in mem.get("events", [])), default=0)
 
@@ -527,10 +541,20 @@ LOG = "%H%x1f%s%x1f%(trailers:key=Kit-Batch,valueonly,separator=%x2C)%x1f%ad"
 def find_commits(log, code, bid):
     out = []
     for line in log.splitlines():
+        if code not in line:
+            continue
         sha, subject, trailer, date = line.split("\x1f")
         if trailer.strip() == f"{code}/{bid}" or re.match(rf"\w+\({re.escape(code)}\): batch {bid}\b", subject):
             out.append((sha, date))
     return out[::-1]
+
+
+def log_of(repo):
+    """(HEAD, its log) of a repository, the log read again only when HEAD moved; empty without a commit or a folder."""
+    head = git(repo, "rev-parse", "-q", "--verify", "HEAD", check=False).strip() if repo.is_dir() else ""
+    if head and _LOGS.get(repo, ("",))[0] != head:
+        _LOGS[repo] = head, git(repo, "log", "--date=short", f"--format={LOG}", "-3000", head)
+    return _LOGS[repo] if head else ("", "")
 
 
 # --- Assembly ---------------------------------------------------------------------------------------
@@ -668,20 +692,16 @@ def build(plan):
         for m in re.finditer(r"^### ([A-Z]+-(?:RM|CU)-\d+) — (.*?)\s*(?:<!--.*)?$", spec.read_text(encoding="utf-8"), re.M):
             rules[m[1]] = m[2]
     batch_repo = {b["id"]: repo_of(root, b["repo"]) for b in batches}
-    logs = {r: git(r, "log", "--date=short", f"--format={LOG}", "-3000") for r in set(batch_repo.values()) if r.is_dir()}
-    heads = {r: git(r, "rev-parse", "HEAD").strip() for r in logs}
+    logs = {r: log_of(r) for r in set(batch_repo.values())}
     run = folder / "run"
     journal, notes, answers = read_journal(run)
-    commits_of = {b["id"]: find_commits(logs.get(batch_repo[b["id"]], ""), code, b["id"]) for b in batches}
+    commits_of = {b["id"]: find_commits(logs[batch_repo[b["id"]]][1], code, b["id"]) for b in batches}
     sheets = {b["id"]: read_sheet(folder / f"{plan.stem}-{b['id']}.md") for b in batches}
 
     def mem_of(b):
         return journal.get(b["id"], {"progress": {}, "events": []})
 
-    # A delivered batch an answer of the user reopened: its commit stays, its work is to come until `✅ DONE` is back.
-    again = {b["id"] for b in batches if not b["done"] and mem_of(b).get("reopened")}
-    waiting = [b for b in batches if not commits_of[b["id"]] or b["id"] in again]
-
+    waiting = [b for b in batches if not shipped(b, commits_of[b["id"]], mem_of(b))]
     why = {b["id"]: "" if b["done"] else blocked(run, b["id"], mem_of(b)) for b in waiting}
     mine, loose = owners(waiting, batch_repo, sheets, mem_of, why)
 
@@ -692,9 +712,9 @@ def build(plan):
         b["done"] = b["done"] or "✅" in sheet_text.split("\n", 1)[0]
         report = read_report(run / "batches" / f"{b['id']}.md")
         commits = commits_of[b["id"]]
-        changes, support, production, snapshots, rev = [], [], [], [], heads.get(repo)
-        b["state"] = "done" if commits and b["id"] not in again else "todo"
-        if b["state"] == "done":
+        changes, support, production, snapshots, rev = [], [], [], [], logs[repo][0]
+        if b["id"] not in why:
+            b["state"] = "done"
             rev = commits[-1][0]
             for sha, _ in commits:
                 parts = commit_tests(repo, sha)
@@ -707,7 +727,7 @@ def build(plan):
                 repo, rev = batch_tree(repo, b["id"]) or repo, None
             b["blocked"] = why[b["id"]]
             recent = time.time() - last_event(mem_of(b)) < ACTIVE
-            b["state"] = "blocked" if b["blocked"] else "running" if b["id"] in mine or recent else "todo"
+            b["state"] = state_of(b, commits, False, b["blocked"], b["id"] in mine or recent)
 
         def exists(test, repo=repo, rev=rev, state=b["state"]):
             if not rev or (repo, rev, test) not in _FOUND:
@@ -739,8 +759,6 @@ def build(plan):
             e["answer"] = answers.get(e["id"])
         b["stale"] = bool(report and commits and report["status"] != "DONE")
         b["commits"] = [{"sha": s[:9], "date": d} for s, d in commits]
-        if b["done"] and not commits:
-            b["state"] = "nocommit" if b["state"] == "todo" else b["state"]
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(fill, batches))
@@ -782,7 +800,7 @@ class Live:
     def __init__(self, plan, root, branch):
         self.plan, self.root, self.branch = plan, root, branch
         self.lock, self.mark, self.data, self.checked = threading.Lock(), None, None, 0.0
-        self.brief_mark, self.brief = None, None
+        self.brief_files, self.brief_mark, self.brief, self.repos = None, None, None, {}
         self.key = plan.parent.name + "~" + hashlib.sha1(str(plan).lower().encode()).hexdigest()[:6]
 
     def signature(self):
@@ -813,22 +831,35 @@ class Live:
                 self.checked = time.time()
             return self.data
 
-    def summary(self):
-        """The plan's line on the home page: its files and its journal alone, no git."""
-        run = self.plan.parent / "run"
-        mark = [stamp(f) for f in (self.plan, run / ".work.jsonl", *run.glob("batches/*.md"), *run.glob("*-aside-*.patch"))]
+    def summary(self, logs):
+        """The plan's line on the home page: its files, its journal and the commits, no diff. `logs` serves every plan of
+        one pass: HEAD is read once per repository."""
+        folder, run = self.plan.parent, self.plan.parent / "run"
+        files = [stamp(f) for f in (*folder.glob("*.md"), run / ".work.jsonl", *run.glob("batches/*.md"), *run.glob("*-aside-*.patch"))]
+        if files != self.brief_files:
+            self.repos = {b["id"]: repo_of(self.root, b["repo"]) for b in read_plan(self.plan)[1]}
+            self.brief_files = files
+        for r in set(self.repos.values()) - set(logs):
+            logs[r] = log_of(r)
+        mark = files, {r: logs[r][0] for r in self.repos.values()}
         if mark != self.brief_mark:
             title, batches = read_plan(self.plan)
             events = read_journal(run)[0]
             seen = {b["id"]: events[b["id"]]["events"][-1] for b in batches if events.get(b["id"], {}).get("events")}
-            why = {b["id"]: "" if b["done"] else blocked(run, b["id"], events.get(b["id"], {})) for b in batches}
-            self.brief, self.brief_mark = (title, batches, seen, why), mark
-        title, batches, seen, why = self.brief
+            of, why = {}, {}
+            for b in batches:
+                mem, commits = events.get(b["id"], {}), find_commits(logs[self.repos[b["id"]]][1], folder.name, b["id"])
+                of[b["id"]] = commits, shipped(b, commits, mem)
+                why[b["id"]] = "" if b["done"] or of[b["id"]][1] else blocked(run, b["id"], mem)
+                sheet = folder / f"{self.plan.stem}-{b['id']}.md"
+                b["done"] = b["done"] or sheet.is_file() and "✅" in sheet.read_text(encoding="utf-8").split("\n", 1)[0]
+            self.brief, self.brief_mark = (title, batches, seen, why, of), mark
+        title, batches, seen, why, of = self.brief
         now, last = time.time(), max(seen.values(), key=lambda e: e["at"], default=None)
         return {"key": self.key, "title": title, "code": self.plan.parent.name, "branch": self.branch, "where": self.root.name,
                 "batches": [{"id": b["id"], "title": b["title"], "blocked": why[b["id"]],
-                             "state": "done" if b["done"] else "blocked" if why[b["id"]] else "running"
-                             if b["id"] in seen and now - seen[b["id"]]["at"] < ACTIVE else "todo"} for b in batches],
+                             "state": state_of(b, *of[b["id"]], why[b["id"]], b["id"] in seen and now - seen[b["id"]]["at"] < ACTIVE)}
+                            for b in batches],
                 "at": last["at"] if last else self.plan.stat().st_mtime,
                 "last": last and {"text": last["text"], "ref": last["ref"], "bad": last["bad"]}}
 
@@ -889,11 +920,11 @@ class Plans:
             return dict(self.live)
 
     def summaries(self):
-        out = []
+        out, logs = [], {}
         for live in self.all().values():
             try:
-                out.append(live.summary())
-            except (OSError, ValueError, IndexError):
+                out.append(live.summary(logs))
+            except (SystemExit, OSError, ValueError, IndexError):
                 pass  # plan being written: back at the next pass
         return sorted(out, key=lambda p: -p["at"])
 
