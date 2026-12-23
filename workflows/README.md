@@ -18,7 +18,7 @@ flowchart TB
   QZ --> P0
   subgraph RP["run-plan"]
     direction TB
-    P0["Preflight · haiku<br/>plan check, doctor, docker, build green, run stamp"] --> P1
+    P0["Preflight · haiku<br/>plan check, doctor, docker, build green, run stamp,<br/>plan-review page started"] --> P1
     P1["Batch: plan-next-batch, then run-lot with commit:false<br/>run.parallelBatches 2: a second batch in its own worktree"] --> P2
     P2{"Gate · haiku<br/>report status, build green, one repair"}
     P2 -->|DONE| P3["batch-baseline commit, journal"]
@@ -62,7 +62,7 @@ flowchart TB
   K -.->|cycle line| WF
   F -.->|"cycle, test-edit lines"| WF
   RT -.->|attempt line| WF
-  PANE[/"run/.pane.jsonl — written by the run-lot-pane mod"/] -.->|"run-validate apply; a note → the agents, ack line"| WF
+  PANE[/"run/.pane.jsonl — written by the run-lot-pane mod<br/>run/.page.jsonl — written by the plan-review page"/] -.->|"run-validate apply; a note → the agents, ack line"| WF
 ```
 
 Sources: `run-lot.js` — `meta.phases`, the `resume state` agent, `runCycles` (order and parallelism), `runCycle` (attempts, `diagnose`, `LAST_MODEL`), `cycleContract` and `redContract`, the `report` agent; `scripts/sheet-cycles.py` (`--index` relays `redContract`); `lib/tdd_scope.py` (`checkpoint`, `final`, `save_cycle_state`, `save_failure`, which keeps a failing run in `failures/<cycle>.txt` of the batch's tmp folder); `lib/work_file.py` (line kinds); `lib/run-notes.sh` (notes). Hooks on the way: the RED checkpoint and the output check are `tdd-scope-guard.sh`; `guard-tdd-scope.sh` refuses a `tdd-cycle` write through Bash; `guard-git.sh` lets only `batch-baseline commit` commit.

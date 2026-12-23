@@ -4,6 +4,13 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.1.0 — 2026-12-23
+
+- `cctoolkit` `cctoolkit plan-review` (new): a page in your browser to read a plan before its run, follow its batches live and judge what they changed. It shows each batch's behaviours with their tests and diffs, the test changes no behaviour explains, the audit gaps still open, and the run's journal. You can send a message to a batch without stopping it. `cctoolkit plan-review` opens it, `--stop` ends it, `<plan> --out <file>` writes one frozen page. The page is in French when `language.docs` is `fr`, in English otherwise. Test methods are told apart in C# (xUnit) only; in another language a changed test file is listed whole.
+- `cctoolkit` `cctoolkit plan-review`: one server per repository, shared by its worktrees and sessions. It listens on this machine only, and stops after 4 hours with no page open and no plan moving.
+- `cctoolkit` `/cctoolkit:plan-implementation` and `run-plan` start the page when it is not running and give its address. When it cannot start, the plan and the run go on without it.
+- `cctoolkit`, `run-lot-pane`: the messages sent from the page have their own file, `run/.page.jsonl`. The pane rewrites `run/.pane.jsonl` whole, so a line another program added meanwhile could be lost. Agents receive the messages of both files, and the pane lists both.
+
 ## 3.0.1 — 2026-12-22
 
 - `cctoolkit` `run-plan`: a batch of the plan's other repository (`Repo` column) passes its RED checkpoint. Each cycle was refused with "no `cctoolkit:tdd-cycle` agent known to the TDD scope hook", because the agent's record was looked up in that repository and not in the session's; `cctoolkit tdd-scope restore` failed there the same way.

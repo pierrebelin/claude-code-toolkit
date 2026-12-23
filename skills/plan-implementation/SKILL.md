@@ -135,4 +135,6 @@ In plan: every "new" element justifies why existing insufficient. Weak justifica
 
 ## Next step
 
+Plan and sheets written → one call: `cctoolkit plan-review todo/[code-kebab-case]/[CODE]-PLAN.md --no-open`. It prints `page=<address>`: give it as `→ Plan page: <address>` (the plan to read before its run, then its batches live). `page=down — …` → leave the line out, go on.
+
 End with: `→ Manual plan validation required. Once validated: /cctoolkit:run-plan todo/[code-kebab-case]/[CODE]-PLAN.md (whole plan) or /cctoolkit:run-lot todo/[code-kebab-case]/[CODE]-PLAN-F1.md (one batch)`.

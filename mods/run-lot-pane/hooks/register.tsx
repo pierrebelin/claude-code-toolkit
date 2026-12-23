@@ -60,6 +60,8 @@ const CYCLES_SECTION = '## Cycles'
 // The tests view's grouping, kept in the navigation's toggles: by rule when present, by batch otherwise.
 const BY_RULE = 'tests:by-rule'
 const PANE_FILE = '.pane.jsonl'
+// The notes of `cctoolkit plan-review`: its own file, read here and never written (lib/pane_file.py).
+const PAGE_FILE = '.page.jsonl'
 const FEED_KINDS = ['audit-round', 'attempt', 'breaker', 'ack', 'journal']
 const STEP_PHASES = ['Global green', 'Closing']
 const ASIDE_LINE = /^(F\d+) ✗ — set aside — (.*?)(?: — patch (\S+))?$/
@@ -1859,12 +1861,15 @@ const counted = (count: number, one: string, many = `${one}s`): string => `${cou
 
 // What the run files say beside the agents: the workflow's and its scripts' lines of
 // `run/.work.jsonl`, the user's answers of `run/.pane.jsonl` (written by this mod alone, whole),
+// the notes of `run/.page.jsonl` (written by the plan-review page alone),
 // the `## To validate` sections of the reports. Every view below reads them, never a copy of its own.
 type Fields = Record<string, unknown>
 
 const recordsOf = (lines: WorkLine[]): Fields[] => lines as Fields[]
 
 export const paneFileOf = (root: string): string => `${root}/${PANE_FILE}`
+
+export const pageFileOf = (root: string): string => `${root}/${PAGE_FILE}`
 
 export const runRootOfRun = (run: WorkflowRun): string | null => {
   const sheet = run.plan ?? sheetPathOf(run.argument)
@@ -2077,7 +2082,7 @@ export type FeedView = {
 
 export const feedViewOf = (feed: RunFeed | null): FeedView => {
   const work = workLinesOf(feed?.work ?? '')
-  const pane = paneLinesOf(feed?.pane ?? '')
+  const pane = paneLinesOf(`${feed?.pane ?? ''}\n${feed?.page ?? ''}`)
   return {
     work, pane, breaker: breakerOf(work), asides: asidesOf(work),
     notes: notesOf(pane, work), answers: answersOf(pane, work),
@@ -3235,12 +3240,13 @@ async function refreshFeed($: EngineInterface, run: WorkflowRun): Promise<void> 
   }
   const work = (await fresh(`${runRoot}/.work.jsonl`, before?.work, feedWorkOf)) ?? ''
   const pane = (await fresh(paneFileOf(runRoot), before?.pane, text => text)) ?? ''
+  const page = (await fresh(pageFileOf(runRoot), before?.page, text => text)) ?? ''
   const reports: Record<string, string> = {}
   for (const path of feedPathsOf(run, runRoot, workLinesOf(work))) {
     const text = await fresh(path, before?.reports[path], keptSections)
     if (text !== undefined && text !== '') reports[path] = text
   }
-  const next: RunFeed = { runId: run.runId, root: runRoot, work, pane, reports }
+  const next: RunFeed = { runId: run.runId, root: runRoot, work, pane, page, reports }
   if (before !== null && JSON.stringify(before) === JSON.stringify(next)) return
   await update($, feed, () => next)
 }

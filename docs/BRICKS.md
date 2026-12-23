@@ -71,6 +71,7 @@ holds and count each `tool_use` once: their counts of calls, reads, greps and re
 | Use case without its rule sheet | a handler whose rules are written nowhere | `handler-claude-md-check.sh` | 148 reminders in 30 days to 2026-11-27, one repo (`hexagonal`, kit 2.13), all `no CLAUDE.md in use_cases`: use cases as flat files, the folder taken for one use case, the sheet never created — noise there (`dev/brick-usage.py`) | 2027-01-31 |
 | Quality drifting unseen | coverage, hotspots, suppressions that move with no one looking | `quality-report` | not measured | — |
 | A run that cannot be corrected without stopping it | the user sees a wrong turn and can only kill the batch | `run-lot-pane` mod, the note delivered at the agent's next Bash, Edit or Write by `bash-dispatch.sh` and `tdd-scope-guard.sh` (`lib/run-notes.sh`) | not measured | — |
+| Plan validated and judged from raw files | the user reads sheets of 20 KB to validate a plan, then finds after the run which tests changed and which audit gaps stayed open by opening reports and commits one by one | `cctoolkit plan-review`, started by `plan-implementation` and `run-plan` | not measured | — |
 | Broken install disabling the kit silently | a plugin not enabled, a config key wrong, hooks that never fire | `tools/doctor` at `SessionStart` | not measured | — |
 
 Plumbing, no failure of its own: `session-cleanup.sh`, `windows-env.sh`, `lib/platform.sh`,

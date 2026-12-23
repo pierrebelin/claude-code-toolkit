@@ -48,7 +48,7 @@ const obj = (properties, optional = []) => ({
 })
 
 const REPO = obj({ repo: str, checkout: bool, batches: arr(str), pack: arr(str), use: arr(str) })
-const PREFLIGHT = obj({ ok: bool, failure: str, plan: str, root: str, kit: str, runRoot: str, stamp: str, parallel: int, repos: arr(REPO), feed: str }, ['parallel', 'repos', 'feed'])
+const PREFLIGHT = obj({ ok: bool, failure: str, plan: str, root: str, kit: str, runRoot: str, stamp: str, parallel: int, repos: arr(REPO), feed: str, page: str }, ['parallel', 'repos', 'feed', 'page'])
 const NEXT = obj({
   kind: { type: 'string', enum: ['END', 'WAITING', 'BATCHES', 'ERROR'] },
   line: str,
@@ -180,11 +180,15 @@ const pre = await agent(
     '   Then one call, from `root` (timeout 600000): the printed build command run literally, never through `eval` (the Bash guards read the command text) — `f=$(mktemp); <printed command> > "$f" 2>&1; echo "build=$?"; grep -m1 -iE \'(^|[^a-z])error([^a-z]|$)\' "$f"; rm -f "$f"`, nothing printed → `echo build=none` in its place —, followed by `; cctoolkit docker-up --wait 120`.',
     '3. `--check` exit ≠ 0, a doctor `FAIL` line, a `docker=` line other than `docker=ready…` or `docker=absent`, or `build` neither 0 nor `none` → `ok: false`, `failure` = the failing line verbatim (for the build: `build=<code>` followed by the first error line, the working tree must compile before any batch starts), `runRoot` and `stamp` empty, stop. No test suite runs here: each batch runs the tests its diff reaches, in its own global green.',
     `4. Otherwise \`stamp\` = \`$(date +%Y-%m-%d-%H%M)\`, \`runRoot\` = \`<plan folder>/run\` (absolute). One call: \`cctoolkit batch-repo prune >/dev/null; cctoolkit run-work purge <runRoot> <stamp> && cctoolkit run-validate apply <runRoot>/.work.jsonl && cctoolkit run-work journal <runRoot>/.work.jsonl <stamp> "start $(date '+%Y-%m-%d %H:%M') — plan <plan> — scope ${scope || 'whole plan'}"\` (batch-repo prune: a plan folder a stopped run left in another repo brought back; purge: older layouts migrated, lines no run needs dropped, the 3 most recent runs kept; run-validate: the answers given in the run-lot-pane mod written into the sheets). \`ok: true\`, \`failure\` empty.`,
+    '5. Last, one call: `cctoolkit plan-review <plan> --no-open || true` → `page` = what follows `page=` when it is an `http` address, empty otherwise. The page is a convenience: its failure never changes `ok`.',
   ].join('\n'),
   { schema: PREFLIGHT, phase: 'Preflight', label: 'preflight', ...SHELL },
 )
 if (!pre) throw new Error('preflight agent without result')
 if (!pre.ok) return { status: BLOCKED, reason: pre.failure, batches: [] }
+
+const planPage = /^http:\/\/127\.0\.0\.1:\d+\/\S*$/.test(pre.page || '') ? pre.page : ''
+if (planPage) log(`plan page: ${planPage}`)
 
 const runRoot = slashed(pre.runRoot).replace(/\/$/, '')
 const reportFile = `${runRoot}/${pre.stamp}.md`
@@ -835,6 +839,8 @@ const RESTART = `A blocked batch never ends the plan: its partial work is kept u
 return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
+  // Archived, the plan has left todo/: the page no longer lists it.
+  ...(planPage && !archivedTo ? { page: planPage } : {}),
   irreversible,
   // Archived, the run folder is gone with its report: the result carries what it said.
   report: rep && !archivedTo ? rep.path : null,

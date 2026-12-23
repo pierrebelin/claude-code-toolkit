@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""The pane file — `<plan folder>/run/.pane.jsonl`, what the user said through the run-lot-pane mod.
+"""The pane files — what the user said to a run, one file per writer, under `<plan folder>/run/`.
 
-The mod is the only writer (whole-file, no lock); the scripts answer with `ack` lines in the work file.
+`.pane.jsonl` belongs to the run-lot-pane mod, which reads it and writes it back whole, no lock: a line
+another program appended in between would be lost. `.page.jsonl` belongs to `cctoolkit plan-review`, which
+only appends `note` lines. Both are read as one; the scripts answer with `ack` lines in the work file.
 
     {"kind": "note", "id": "<id>", "batch": "F3", "text": "...", "at": ...}
         a note for a batch, delivered once to each of its agents (lib/run_notes.py, `ack` what
@@ -20,24 +22,22 @@ from pathlib import Path
 import work_file
 
 NAME = ".pane.jsonl"
-
-
-def pane_path(run_root) -> Path:
-    return Path(run_root) / NAME
+PAGE_NAME = ".page.jsonl"
+NAMES = (NAME, PAGE_NAME)
 
 
 def read(run_root) -> list[dict]:
-    path = pane_path(run_root)
-    if not path.is_file():
-        return []
     out = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        try:
-            record = json.loads(line)
-        except json.JSONDecodeError:
+    for path in (Path(run_root) / name for name in NAMES):
+        if not path.is_file():
             continue
-        if isinstance(record, dict) and record.get("kind") in ("note", "validation"):
-            out.append(record)
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                record = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(record, dict) and record.get("kind") in ("note", "validation"):
+                out.append(record)
     return out
 
 

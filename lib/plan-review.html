@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="__LANG__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+:root{--bg:#f7f8f8;--panel:#fff;--ink:#1c2526;--mute:#5d6b6d;--line:#d9dfdf;--accent:#0b6b74;--soft:#e3f0f0;
+--add:#1d7a44;--addbg:#e6f4ea;--del:#b3372f;--delbg:#fbe9e7;--chg:#8a5a00;--chgbg:#fdf1d8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#141a1b;--panel:#1c2425;--ink:#e3e9e9;--mute:#9aa9ab;--line:#334042;
+--accent:#6cc4cc;--soft:#21393c;--add:#7fd19c;--addbg:#1b3325;--del:#f09a92;--delbg:#3d2321;--chg:#e8bd68;--chgbg:#3a2e17;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center;justify-content:space-between;padding:12px 28px;border-bottom:1px solid var(--line);background:var(--panel)}
+h1{font-size:16px;margin:0;text-wrap:balance}h2{font-size:21px;line-height:1.3;margin:0;text-wrap:balance}h3{font-size:15px;margin:28px 0 4px}
+p{margin:0}ul{margin:6px 0;padding-left:20px}li{margin:6px 0;overflow-wrap:anywhere}
+.mute{color:var(--mute)}.small{font-size:13px}.bad{color:var(--del)}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:calc(100vh - 62px)}
+nav{border-right:1px solid var(--line);padding:12px 0;background:var(--panel)}
+button{font:inherit;color:inherit;cursor:pointer}
+nav button{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:6px;width:100%;text-align:left;border:0;background:none;padding:7px 14px;border-left:3px solid transparent}
+nav button:hover,summary:hover{background:var(--soft)}nav button[aria-current=true]{background:var(--soft);border-left-color:var(--accent)}
+nav i{font-style:normal;font-size:13px;color:var(--mute)}
+main{padding:24px 32px 80px;min-width:0;max-width:980px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+[role=tablist]{display:flex;flex-wrap:wrap;gap:4px 22px;border-bottom:1px solid var(--line);margin:20px 0 12px}
+[role=tab]{border:0;background:none;padding:8px 0;border-bottom:3px solid transparent;color:var(--mute)}
+[role=tab][aria-selected=true]{color:var(--ink);font-weight:600;border-bottom-color:var(--accent)}
+summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}
+.row{border-bottom:1px solid var(--line)}.row>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px;padding:12px 6px}
+.row[open]>summary{font-weight:600}.row>.in{padding:0 6px 16px 18px}
+.n{color:var(--mute);font-size:13px;font-weight:400;white-space:nowrap;padding-top:2px}
+.t>summary{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:5px 4px}
+.k{font-size:12px;border-radius:3px;padding:1px 6px;justify-self:start;align-self:start;margin-top:2px;white-space:nowrap;color:var(--mute);background:var(--soft)}
+.k.added,.k.green{color:var(--add);background:var(--addbg)}.k.removed,.k.missing,.k.red{color:var(--del);background:var(--delbg)}.k.assert,.k.snapshot,.k.warn{color:var(--chg);background:var(--chgbg)}
+.sub>summary{color:var(--accent);padding:6px 4px;font-size:14px}
+pre{margin:4px 0 14px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:auto;max-height:480px;font:12.5px/1.5 "Cascadia Code",Consolas,monospace}
+pre span{display:block;min-height:1.5em;width:max-content;min-width:100%}pre .p{color:var(--add);background:var(--addbg)}pre .m{color:var(--del);background:var(--delbg)}pre .h{color:var(--mute)}
+.path{overflow-wrap:anywhere;padding-left:4px}
+input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
+input[type=search]{width:min(300px,100%)}textarea{width:100%;min-height:74px;margin:8px 0;resize:vertical}
+.send{background:var(--accent);color:var(--panel);border:0;border-radius:4px;padding:7px 16px}.send:disabled{opacity:.5;cursor:default}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px}.live.on{background:var(--add)}.live.off{background:var(--del)}
+.link{border:0;background:none;padding:0;text-align:left;font-weight:inherit}.link:hover{color:var(--accent);text-decoration:underline}
+.lh{display:flex;flex-wrap:wrap;gap:2px 16px;align-items:baseline;justify-content:space-between}.lh h3{margin:0;font-size:16px;flex:1 1 320px}
+.flags{display:flex;flex-wrap:wrap;gap:2px 16px;font-size:13px}.warn{color:var(--chg)}
+select{font-weight:600;max-width:min(640px,100%);text-overflow:ellipsis}.home{grid-template-columns:minmax(0,1fr)}.home #nav{display:none}.home main{margin:0 auto;width:100%}
+.load{display:grid;justify-items:center;gap:14px;padding:18vh 16px;text-align:center}.load i{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:tour .9s linear infinite}
+@keyframes tour{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.load i{animation-duration:4s}}
+.bar .run{background:var(--accent)}.plan{padding:16px 0;border-top:1px solid var(--line)}.plan p{margin-top:8px;overflow-wrap:anywhere}
+.lot{padding:16px 0;border-top:1px solid var(--line)}.lot ul{margin:6px 0 0}.lot li{margin:3px 0}
+.judge{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 18px 14px;margin:18px 0 34px}
+.judge h3{margin:16px 0 2px;font-size:14px}.g:not([open])>summary>span+span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.t>summary>span+span{overflow-wrap:anywhere}.t>.path{padding:2px 4px 6px 98px}
+.bar{display:flex;gap:3px;margin:8px 0 0}.bar i{flex:1;height:8px;border-radius:2px;background:var(--line)}.bar .green{background:var(--add)}.bar .red{background:var(--del)}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 18px;margin:16px 0}.box h3{margin:0 0 2px}
+.foot{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.msg{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;overflow-wrap:anywhere}
+.day{margin:20px 0 6px;font-size:13px;font-weight:600;color:var(--mute)}
+.ev{display:grid;grid-template-columns:44px 11px minmax(0,1fr) auto;gap:0 12px;overflow-wrap:anywhere}
+.ev>.small{padding-top:1px}.ev>i{position:relative;border-left:2px solid var(--line);margin-left:5px}
+.ev>i::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--mute);border:2px solid var(--bg)}
+.ev>i.green::before{background:var(--add)}.ev>i.red::before{background:var(--del)}.ev>div{padding-bottom:16px}.ev p{margin-top:2px}
+@media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}nav{display:flex;overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--line);padding:0}nav button{display:flex;flex:none;width:auto;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}nav button[aria-current=true]{border-bottom-color:var(--accent)}nav span{display:none}.t>.path{padding-left:4px}.judge,.box{padding-left:12px;padding-right:12px}main{padding:18px 16px}header{padding:12px 16px}}
+</style></head><body>
+<header><h1 id="title"></h1><select id="plans" aria-label="Plan shown" hidden></select><span class="small mute" id="fresh" role="status"></span>
+<input type="search" id="q" aria-label="Filter"></header>
+<div class="shell" id="shell"><nav id="nav" aria-label="Batches"></nav><main id="main"></main></div>
+<script type="application/json" id="words">__WORDS__</script>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+let D=JSON.parse(document.getElementById('data').textContent);
+const TOKEN='__TOKEN__',LIVE=!!TOKEN,$=id=>document.getElementById(id);
+// The page's words: English here, `lib/plan-review.<lang>.json` for another language; [one, many] where a count goes with them.
+const LANG=document.documentElement.lang,W=JSON.parse($('words').textContent),ONE=new Intl.PluralRules(LANG),LOCALE=LANG==='en'?'en-GB':LANG;
+const L=(s,...a)=>[].concat(W[s]||s)[0].replace(/\{(\d)\}/g,(_,i)=>a[i]);
+const pl=(n,s,p)=>{const many=ONE.select(n)!=='one',w=W[s];return n+' '+(Array.isArray(w)?w[+many]:many?p||s+'s':s)};
+const COLON=L(': ');for(const e of document.querySelectorAll('[aria-label]'))e.ariaLabel=L(e.ariaLabel);
+const KIND={added:L('new'),removed:L('removed'),assert:L('changed'),snapshot:L('changed'),setup:L('setup'),trait:L('tag'),unchanged:L('unchanged'),missing:L('missing'),todo:L('to write')};
+const STATE={done:L('Delivered'),running:L('Running'),todo:L('To do'),nocommit:L('Delivered, commit not found'),wip:L('Not committed')};
+const PROG={red:L('red test'),green:L('green'),todo:L('to do')};
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null&&k!==false));return e};
+let pk,cur,tab,PLANS=null,error='';
+const where=()=>{const h=decodeURIComponent(location.hash.slice(1)).split('/'),k=LIVE?h.shift():'-';if(k!==pk&&LIVE)D=null;pk=k||'';cur=h[0]||'plan';tab=h[1]||'beh'};where();
+let query='',draft='',sent='';
+const opened=new Set();
+const fold=(key,cls,summary,fill,dflt)=>{const d=el('details',{className:cls},el('summary',{},...summary)),k=pk+'|'+cur+'|'+key;let filled=false;
+ const put=()=>{if(!filled){filled=true;d.append(...[].concat(fill()))}};
+ if(opened.has(k)||(dflt&&!opened.has('!'+k))){d.open=true;put()}
+ d.ontoggle=()=>{if(d.open){put();opened.add(k);opened.delete('!'+k)}else{opened.delete(k);opened.add('!'+k)}};return d};
+const words=s=>s.replace(/([a-z0-9])([A-Z])/g,'$1 $2').replace(/([A-Z])([A-Z][a-z])/g,'$1 $2').replace(/_/g,' — ').split(' ').map(w=>/^[A-Z]{2,}$/.test(w)?w:w.toLowerCase()).join(' ');
+const phrase=t=>{const m=words(t.test.split('.')[1]||t.test);return m[0].toUpperCase()+m.slice(1)};
+const small=t=>el('p',{className:'path mute small',textContent:t});
+const diff=s=>{const p=el('pre',{tabIndex:0});for(const l of s.split('\n'))p.append(el('span',{className:l.startsWith('@@')?'h':l[0]==='+'?'p':l[0]==='-'?'m':'',textContent:l}));return p};
+const test=t=>fold('t:'+t.test+t.path,'t',[el('span',{className:'k '+t.kind,textContent:KIND[t.kind]}),el('span',{textContent:phrase(t)})],()=>[small(t.test),t.case&&small(L('Case described by the run: {0}',t.case)),t.path&&small(t.path),t.diff&&diff(t.diff)].filter(Boolean));
+const match=(...s)=>!query||s.join(' ').toLowerCase().includes(query),hit=t=>match(t.test,phrase(t),t.case||'',t.path);
+const SEV={Blocking:[L('blocking'),'missing'],Major:[L('major'),'warn']};
+// What is left to judge: a planned test missing, an audit gap not fixed, a gap the fix contested and left.
+const gaps=b=>{const r=b.stale?null:b.report;return[
+ ...b.missing.map(t=>{const x=b.behaviours.find(x=>x.tests.some(y=>y.test===t));return{chip:L('missing'),cls:'missing',text:L('Planned test, missing from the code: {0}',phrase({test:t})),more:[t,x&&L('Behaviour: {0}',x.text)]}}),
+ ...(r?r.gaps.filter(g=>g.open):[]).map(g=>{const[a,axis,...x]=g.text.split(' — '),v=SEV[a];return{chip:v?v[0]:L('gap'),cls:v?v[1]:'warn',text:v?x.join(' — '):g.text,more:[v&&L('Axis: {0}',axis),g.full.includes(' (evidence:')&&L('Evidence and proposed fix: {0}',g.full.slice(g.text.length+1))]}}),
+ ...(r?r.objections:[]).map(o=>({chip:L('left'),cls:'warn',text:o,more:[L('Reported by the fixing agent, which left it as it was.')]}))]};
+const issues=b=>gaps(b).length,blind=b=>!b.report||b.stale;
+const gapRows=b=>gaps(b).filter(g=>match(b.title,g.text)).map(g=>fold('g:'+b.id+g.text,'t g',[el('span',{className:'k '+g.cls,textContent:g.chip}),el('span',{textContent:g.text})],()=>g.more.filter(Boolean).map(small)));
+const surprise=b=>b.state==='wip'?[]:[...b.behaviours.flatMap(x=>x.tests),...b.unexpected].filter(t=>!t.planned&&['assert','snapshot','removed'].includes(t.kind));
+const tests=b=>b.behaviours.flatMap(x=>x.tests);
+const others=b=>b.unexpected.length+b.neutral.length;
+const tally=ts=>{const c=k=>ts.filter(t=>k.includes(t.kind)).length;return[[c(['added']),'new','new'],[c(['assert','snapshot','setup','trait']),'changed','changed'],[c(['removed']),'removed','removed'],[c(['todo']),'to write','to write'],[c(['unchanged']),'unchanged','unchanged'],[c(['missing']),'missing','missing']].filter(x=>x[0]).map(x=>pl(...x)).join(', ')};
+const ul=a=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
+const time=s=>{const d=new Date(s*1000),j=d.toDateString()===new Date().toDateString();return(j?'':d.toLocaleDateString(LOCALE,{day:'2-digit',month:'2-digit'})+' ')+d.toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'})};
+
+function vBeh(b){const out=[];
+ for(const x of b.behaviours){const h=match(x.text,x.ids.join(' ')),ts=x.tests.filter(t=>h||hit(t));if(!h&&!ts.length)continue;
+  const plan=ts.filter(t=>t.planned),off=ts.filter(t=>!t.planned);
+  out.push(fold('b:'+x.id,'row',[el('span',{textContent:x.text}),el('span',{className:'n'},b.state==='running'?el('span',{className:'k '+x.progress,textContent:PROG[x.progress]}):tally(ts)||L('no test'))],()=>[
+   ...x.ids.map(i=>small(i+(D.rules[i]?' — '+D.rules[i]:''))),...plan.map(test),
+   ...(off.length?[fold('o:'+x.id,'sub',[pl(off.length,'other test touched, not announced by the sheet','other tests touched, not announced by the sheet')+COLON+tally(off)],()=>off.map(test),!!query)]:[])],!!query))}
+ return out.length?out:[el('p',{className:'mute',textContent:query?L('No result.'):L('No behaviour described: these changes follow no sheet.')})]}
+function vOther(b){const out=[],sec=(h,p,a)=>{if(a.length)out.push(el('h3',{textContent:h+' ('+a.length+')'}),el('p',{className:'mute small',textContent:p}),...a)};
+ sec(L('No change of behaviour'),L('Same assertions, only the setup changes.'),b.neutral.filter(hit).map(test));
+ sec(L('Expectation changed, tied to no behaviour'),L('The sheet does not mention it: worth a look.'),b.unexpected.filter(hit).map(test));
+ const su=b.support.filter(s=>match(s.path));
+ if(su.length)out.push(el('h3',{textContent:L('Shared test code')}),fold('su','sub',[pl(su.length,'fixture or double changed','fixtures and doubles changed')],()=>su.map(s=>fold('s:'+s.path,'t',[el('span',{className:'k',textContent:L('shared')}),el('span',{textContent:s.path.split('/').at(-1)})],()=>[el('p',{className:'path mute small',textContent:s.path}),diff(s.diff)])),!!query));
+ return out.length?out:[el('p',{className:'mute',textContent:L('No other test touched.')})]}
+function vCheck(b){const out=[],r=b.report,su=surprise(b).filter(hit);
+ if(issues(b))out.push(el('div',{style:'margin-top:14px'},...gapRows(b)));else out.push(el('p',{textContent:L('No open gap known.')}));
+ if(b.stale)out.push(el('p',{className:'mute small',textContent:L('Batch finished outside the run: its report stayed on {0} and does not describe the delivered code.',r.status)}));
+ else if(!r)out.push(el('p',{className:'mute small',textContent:L('No run report for this batch, so no audit known.')}));
+ if(su.length)out.push(el('h3',{textContent:L('Changed expectations the sheet does not announce')+' ('+su.length+')'}),...su.map(test));
+ const more=[['d','decision taken during the run','decisions taken during the run',r?r.decisions:[]],['n','remark of the run','remarks of the run',r?r.notes:[]],['f','production file the sheet does not name','production files the sheet does not name',b.offSheet]].filter(x=>x[3].length);
+ if(more.length)out.push(el('h3',{textContent:L('For information')}),...more.map(([k,s,p,a])=>fold(k,'sub',[pl(a.length,s,p)],()=>ul(a))));
+ return out}
+const clock=s=>new Date(s*1000).toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'});
+const dayOf=s=>new Date(s*1000).toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'});
+const lasted=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
+const bar=b=>el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} behaviours green',b.behaviours.filter(x=>x.progress==='green').length,b.behaviours.length)},...b.behaviours.map(x=>el('i',{className:x.progress,title:x.text+COLON+PROG[x.progress]})));
+// One pass per behaviour, from red test to green; a new red after a green opens another pass.
+function passes(b){const out=[],last=new Map();for(const e of b.events){let g=e.ref&&last.get(e.ref);
+  if(!g||(e.step==='red'&&g.green)){g={ref:e.ref,at:e.at,red:0,green:0,lines:[],title:e.ref||e.text,bad:e.bad};out.push(g);if(e.ref)last.set(e.ref,g);else continue}
+  if(e.step==='red')g.red=g.red||e.at;else if(e.step==='green')g.green=e.at;else if(!g.lines.some(l=>l.text===e.text))g.lines.push(e)}
+ return out.reverse()}
+function vLive(b){const out=[],can=b.state==='running'||b.state==='todo',end=b.events.at(-1);
+ if(b.behaviours.length&&(b.events.length||can)){const n=k=>b.behaviours.filter(x=>x.progress===k).length;
+  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small',textContent:end?L('Last activity: {0}',time(end.at)):L('No activity')})),bar(b),
+   n('green')<b.behaviours.length&&b.state==='done'&&el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered: for the other behaviours, the journal did not record the green.')})))}
+ if(can||b.notes.length){const box=el('div',{className:'box'});
+  if(can){const ta=el('textarea',{id:'note',value:draft,placeholder:L('E.g. a product not found must give null, not an empty string.'),ariaLabel:L('Message to the batch')}),bt=el('button',{className:'send',textContent:L('Send to the batch'),disabled:!LIVE});
+   ta.oninput=()=>{draft=ta.value};
+   bt.onclick=async()=>{const text=ta.value.trim();if(!text)return;bt.disabled=true;
+    try{const r=await fetch('/note',{method:'POST',headers:{'Content-Type':'application/json','X-Token':TOKEN},body:JSON.stringify({plan:pk,batch:b.id,text})});if(!r.ok)throw Error(await r.text());draft='';sent='';await poll(true)}catch(e){sent=L('Message not sent: {0}',e.message);render()}};
+   box.append(el('h3',{textContent:L('Talk to the batch without stopping it')}),ta,el('div',{className:'foot'},el('span',{className:'mute small',textContent:!LIVE?L('Frozen page: run cctoolkit plan-review without --out to write to the batch.'):b.state==='running'?L('Received at the agents’ next action. Takes precedence over the sheet.'):L('Received when the batch starts. Takes precedence over the sheet.')}),bt));
+   if(sent)box.append(el('p',{className:'bad small',role:'alert',textContent:sent}))}
+  else box.append(el('h3',{textContent:L('Messages sent to the batch')}));
+  for(const n of b.notes.toReversed())box.append(el('div',{className:'msg'},el('div',{textContent:n.text}),el('div',{className:'small '+(n.taken?'mute':'warn'),textContent:time(n.at)+' · '+(n.taken?L('received by {0}',pl(n.taken,'agent')):L('not received yet'))})));
+  out.push(box)}
+ out.push(el('h3',{textContent:L('Run journal')}));let day='';
+ for(const g of passes(b)){const d=dayOf(g.at);if(d!==day){day=d;out.push(el('div',{className:'day',textContent:d}))}
+  const st=!g.ref?'':g.green?'green':'red';
+  out.push(el('div',{className:'ev'},el('span',{className:'mute small',textContent:clock(g.at)}),el('i',{className:g.bad?'red':st}),
+   el('div',{},el('span',{className:g.bad&&!g.ref?'bad':'',textContent:g.title}),...g.lines.map(l=>el('p',{className:'small '+(l.bad?'bad':'warn'),textContent:clock(l.at)+' · '+l.text}))),
+   el('span',{className:'mute small',textContent:!g.ref?'':g.green?(g.red?L('green in {0}',lasted(g.green-g.red)):PROG.green):b.state==='running'?PROG.red:L('green not recorded')})))}
+ if(!b.events.length)out.push(el('p',{className:'mute',textContent:L('Nothing recorded for this batch.')}));
+ return out}
+function batch(b){
+ const defs=[['beh',L('Behaviours'),b.behaviours.length,vBeh],['oth',L('Other tests'),others(b),vOther],['chk',L('Gaps'),issues(b),vCheck],['live',L('Live'),null,vLive]].filter(d=>!(b.state==='wip'&&d[0]!=='oth')&&!(b.state==='todo'&&(d[0]==='oth'||d[0]==='chk')));
+ const on=defs.find(d=>d[0]===tab)||defs[0],m=el('div');
+ m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('p',{className:'mute small',textContent:[STATE[b.state],b.commits.map(c=>c.sha).join(', '),b.repoName].filter(Boolean).join(' · ')}));
+ const tl=el('div',{role:'tablist'});
+ for(const d of defs){const t=el('button',{role:'tab',textContent:d[1]+(d[2]===null?'':' ('+d[2]+')')});t.setAttribute('aria-selected',d===on);if(d[0]==='chk'&&d[2])t.classList.add('bad');t.onclick=()=>{const y=scrollY;go(b.id,d[0]);scrollTo(0,y)};tl.append(t)}
+ m.append(tl,el('div',{role:'tabpanel'},...on[3](b)));return m}
+function overview(){const m=el('div'),real=D.batches.filter(b=>b.state!=='wip'),done=real.filter(b=>b.state==='done'||b.state==='nocommit'),n=real.reduce((a,b)=>a+issues(b),0),dark=done.filter(blind).map(b=>b.id);
+ m.append(el('h2',{textContent:!done.length&&!real.some(b=>b.state==='running')?L('Plan not started yet: {0}, {1}',pl(real.length,'batch','batches'),pl(real.reduce((a,b)=>a+b.behaviours.length,0),'behaviour')):L('{0} of {1} batches delivered',done.length,real.length)+', '+(n?L('{0} to judge',pl(n,'gap')):L('no open gap known'))}));
+ if(dark.length)m.append(el('p',{className:'mute small',textContent:L('No audit known (batch finished outside the run): {0}',dark.join(', '))}));
+ const rows=real.map(b=>[b,gapRows(b)]).filter(x=>x[1].length);
+ if(rows.length)m.append(el('section',{className:'judge',ariaLabel:L('Gaps to judge')},...rows.flatMap(([b,g])=>[el('h3',{},el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>go(b.id,'chk')})),...g])));else m.append(el('div',{style:'height:18px'}));
+ let shown=0;
+ for(const b of D.batches){const all=match(b.title,b.id),bs=b.behaviours.filter(x=>all||match(x.text,...x.ids)||x.tests.some(hit));if(query&&!all&&!bs.length&&!b.unexpected.some(hit)&&!b.neutral.some(hit))continue;shown++;
+  const ts=b.state==='wip'?others(b):tests(b).length+others(b),flag=(k,t,cls,to)=>k>0&&el('button',{className:'link '+cls,textContent:t,onclick:()=>go(b.id,to)}),su=surprise(b).length,dec=b.report&&!b.stale?b.report.decisions.length:0;
+  m.append(el('section',{className:'lot'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:(b.state==='wip'?'':b.id+' — ')+b.title,onclick:()=>go(b.id)})),el('span',{className:'n',textContent:STATE[b.state]+' · '+pl(ts,'test')})),
+   el('div',{className:'flags'},flag(issues(b),pl(issues(b),'gap'),'bad','chk'),flag(su,pl(su,'changed expectation not announced','changed expectations not announced'),'warn','chk'),flag(dec,pl(dec,'decision taken by the run','decisions taken by the run'),'mute','chk')),
+   b.state==='running'&&bar(b),b.state==='todo'&&b.intent&&b.intent!==b.title&&el('p',{className:'mute',textContent:b.intent}),
+   bs.length?el('ul',{},...bs.map(x=>el('li',{},x.text,b.state==='running'&&el('span',{className:'k '+x.progress,style:'margin-left:8px',textContent:PROG[x.progress]})))):b.state!=='wip'&&el('p',{className:'mute small',textContent:b.hasSheet?L('No behaviour in the sheet.'):L('No sheet: the behaviours changed are not described.')})))}
+ if(query&&!shown)m.append(el('p',{className:'mute',textContent:L('No result.')}));
+ return m}
+const loading=(t,s)=>el('div',{className:'load',role:'status'},el('i'),el('b',{textContent:t}),s&&el('span',{className:'mute small',textContent:s}));
+function home(){const m=el('div'),kind=p=>p.batches.some(b=>b.state==='running')?0:p.batches.length&&p.batches.every(b=>b.state==='done')?2:1;
+ if(!PLANS)return loading(L('Looking for plans…'));
+ if(!PLANS.length)return el('div',{},el('h2',{textContent:L('No plan')}),el('p',{className:'mute',textContent:L('No todo/<code>/<CODE>-PLAN.md file in this repository nor its worktrees. It will show here once written.')}));
+ [L('Running'),L('To start or paused'),L('Delivered plans')].forEach((h,i)=>{const ps=PLANS.filter(p=>kind(p)===i&&match(p.title,p.code,p.branch));if(!ps.length)return;m.append(el('h2',{style:'margin:'+(m.children.length?'34px':'0')+' 0 12px',textContent:h}));
+  for(const p of ps){const on=p.batches.filter(b=>b.state==='running'),n=p.batches.filter(b=>b.state==='done').length;
+   m.append(el('section',{className:'plan'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:p.title,onclick:()=>openPlan(p.key)})),el('span',{className:'n',textContent:L('{0} of {1} batches delivered',n,p.batches.length)})),
+    el('div',{className:'mute small',textContent:L('Branch {0}',p.branch)+' · '+p.where+' · '+L(p.last?'last activity {0}':'plan written {0}',time(p.at))}),
+    el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} batches delivered',n,p.batches.length)},...p.batches.map(b=>el('i',{className:{done:'green',running:'run'}[b.state]||'',title:b.id+' — '+b.title+COLON+STATE[b.state]}))),
+    ...on.map(b=>el('p',{},el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>openPlan(p.key,b.id+'/live')}))),
+    on.length>0&&p.last&&el('div',{className:'small '+(p.last.bad?'bad':'mute'),textContent:p.last.text+(p.last.ref?COLON+p.last.ref:'')})))}});
+ return m}
+const put=h=>{if('#'+h!==location.hash)history.pushState(null,'','#'+h)};
+function openPlan(k,to){put(k+(to?'/'+to:''));query=$('q').value=draft=sent=error='';where();render();scrollTo(0,0);poll()}
+function go(id,t){if(id!==cur)draft=sent='';cur=id;tab=t||'beh';put(pk+'/'+id+'/'+tab);render();scrollTo(0,0);const n=$('nav').querySelector('[aria-current=true]');if(n)$('nav').scrollLeft=n.offsetLeft-$('nav').clientWidth/2+n.offsetWidth/2}
+function render(){try{draw()}catch(e){$('main').replaceChildren(el('p',{className:'bad',role:'alert',textContent:L('Cannot display: {0}',e.message)}));console.error(e)}}
+function draw(){
+ const a=document.activeElement,f=a&&a.id==='note'?[a.selectionStart,a.selectionEnd]:null,isHome=LIVE&&!pk;
+ $('shell').classList.toggle('home',!D);$('q').placeholder=isHome?L('Filter a plan…'):L('Filter a test, a rule…');
+ if(LIVE&&PLANS){const s=$('plans'),opts=[['',L('All plans')],...PLANS.map(p=>[p.key,p.title+' — '+p.branch])],sig=JSON.stringify(opts);
+  if(s.dataset.sig!==sig){s.dataset.sig=sig;s.replaceChildren(...opts.map(([v,t])=>el('option',{value:v,textContent:t})))}
+  s.value=pk;s.hidden=false}
+ $('title').textContent=LIVE?'':D.title;$('title').hidden=LIVE;document.title=D?D.title+' — '+L('Plans'):L('Plans');
+ if(!D){$('nav').replaceChildren();$('main').replaceChildren(isHome?home():error?el('p',{className:'bad',role:'alert',textContent:error}):loading(L('Loading the plan…'),L('Reading the sheets and git: up to ten seconds or so the first time.')));return}
+ const item=(id,a,s,i)=>{const b=el('button',{},el('b',{textContent:a}),el('span',{className:'small',textContent:s}),i);b.setAttribute('aria-current',cur===id);b.onclick=()=>go(id);return b};
+ $('nav').replaceChildren(item('plan','Plan',L('Overview')),...D.batches.map(b=>item(b.id,b.state==='wip'?'…':b.id,b.title,el('i',{className:issues(b)?'bad':'',title:issues(b)?L('{0} to judge',pl(issues(b),'gap')):b.state==='done'&&blind(b)?L('Audit unknown: batch finished outside the run'):'',textContent:issues(b)?String(issues(b)):b.state==='done'?(blind(b)?'?':'✓'):b.state==='running'?'●':''}))));
+ const b=D.batches.find(x=>x.id===cur);$('main').replaceChildren(b?batch(b):overview());
+ if(f&&$('note')){$('note').focus();$('note').setSelectionRange(...f)}}
+const status=(cls,t)=>$('fresh').replaceChildren(LIVE?el('span',{className:'live '+cls}):'',t);
+const keys=s=>(JSON.parse(s)||[]).map(p=>p.key+p.branch).join();
+async function poll(force){const k=pk;try{const r=await fetch('/data?plan='+encodeURIComponent(k)+'&v='+(D&&!force?D.version:''),{headers:{'X-Token':TOKEN}});if(r.status===403&&!draft)return location.reload();if(!r.ok)throw Error();
+  const j=await r.json();if(k!==pk)return;const seen=JSON.stringify(PLANS),was=error;if(j.plans)PLANS=j.plans;error=j.error||'';if(j.data)D=j.data;
+  if(j.data||error!==was||!$('plans').dataset.sig||(!pk||!D?seen!==JSON.stringify(PLANS):keys(seen)!==keys(JSON.stringify(PLANS))))render();
+  status(error?'off':'on',error&&D?error:D?L('Live · last change {0}',D.generated.slice(11)):L('Live now'))}catch{if(k===pk)status('off',L('Connection lost: run cctoolkit plan-review, then reload the page'))}}
+$('q').oninput=e=>{query=e.target.value.trim().toLowerCase();render()};
+$('plans').onchange=e=>openPlan(e.target.value);
+onpopstate=()=>{where();render();if(LIVE)poll()};
+render();status('on',LIVE?L('Live now'):L('Frozen on {0}',D.generated));
+if(LIVE)(async()=>{for(;;){if(!document.hidden)await poll();await new Promise(r=>setTimeout(r,2500))}})();
+</script></body></html>

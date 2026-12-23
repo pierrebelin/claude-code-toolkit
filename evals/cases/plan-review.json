@@ -1,0 +1,38 @@
+{
+  "serial": true,
+  "fixtures": [],
+  "cases": [
+    {
+      "name": "plan-review: one server per repository — a second call, from a worktree too, gives the same address; --stop ends it and removes its state",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/pr-{{SID}}-a; rm -rf $R; mkdir -p $R/.claude $R/todo/cat $R/tests/T && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf '{\"language\": {\"docs\": \"en\"}}' > .claude/kit.config.json && printf '# CAT — Archive\\n\\n| Batch | Intent | Depends on | State | Repo |\\n|---|---|---|---|---|\\n| F1 | Archive | — | ⬜ | — |\\n\\n### Batch F1 — Archive a product — ⬜\\n' > todo/cat/CAT-PLAN.md && printf '# CAT-PLAN-F1 — Archive\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"Archive a product\", \"methods\": [\"ArchiveTests.Should_Archive\"]}]}\\n```\\n' > todo/cat/CAT-PLAN-F1.md && git add -A && git commit -qm init && export CLAUDE_PROJECT_DIR=$R && P=\"python3 {{KIT}}/scripts/plan-review.py\"; a=$($P todo/cat/CAT-PLAN.md --no-open --port 18791); git worktree add -q $R/wt 2>/dev/null; b=$($P todo/cat/CAT-PLAN.md --no-open); c=$(cd wt && CLAUDE_PROJECT_DIR=$R/wt $P --no-open); [ \"$a\" = \"$b\" ] && echo same; [ \"${a%%#*}\" = \"$c\" ] && echo shared; case \"$a\" in page=http://127.0.0.1:*/#cat~*) echo address ;; *) echo \"$a\" ;; esac; $P --stop; $P --stop; ls .git/cctoolkit-plan-review.json 2>/dev/null; true",
+      "expect": {
+        "exit": 0,
+        "stdout": "same\nshared\naddress\nplan-review: stopped\nplan-review: not running"
+      }
+    },
+    {
+      "name": "plan-review: a message goes to run/.page.jsonl, never to the mod's file; without the token, refused",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/pr-{{SID}}-b; rm -rf $R; mkdir -p $R/.claude $R/todo/cat $R/tests/T && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf '{\"language\": {\"docs\": \"en\"}}' > .claude/kit.config.json && printf '# CAT — Archive\\n\\n| Batch | Intent | Depends on | State | Repo |\\n|---|---|---|---|---|\\n| F1 | Archive | — | ⬜ | — |\\n\\n### Batch F1 — Archive a product — ⬜\\n' > todo/cat/CAT-PLAN.md && printf '# CAT-PLAN-F1 — Archive\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"Archive a product\", \"methods\": [\"ArchiveTests.Should_Archive\"]}]}\\n```\\n' > todo/cat/CAT-PLAN-F1.md && git add -A && git commit -qm init && export CLAUDE_PROJECT_DIR=$R && P=\"python3 {{KIT}}/scripts/plan-review.py\"; req() { python3 -c 'import http.client,json,sys\ns=json.load(open(\".git/cctoolkit-plan-review.json\")); c=http.client.HTTPConnection(\"127.0.0.1\",s[\"port\"]); m,p,t,b=sys.argv[1:5]\nc.request(m,\"/\"+p,b.encode() or None,{\"X-Token\":s[\"token\"] if t==\"token\" else \"x\"}); r=c.getresponse(); d=r.read().decode(); print(r.status, d if len(sys.argv)<6 else sys.argv[5] in d)' \"$@\"; }; $P --no-open --port 18791 >/dev/null; k=$($P todo/cat/CAT-PLAN.md --no-open); k=${k#*#}; req GET \"data?plan=$k\" none ''; req GET \"data?plan=$k\" token '' 'Archive a product'; req POST note none \"{\\\"plan\\\":\\\"$k\\\",\\\"batch\\\":\\\"F1\\\",\\\"text\\\":\\\"mind the lock\\\"}\"; req POST note token \"{\\\"plan\\\":\\\"$k\\\",\\\"batch\\\":\\\"F1\\\",\\\"text\\\":\\\"mind the lock\\\"}\"; jq -r '.kind + \" \" + .batch + \" \" + .text' todo/cat/run/.page.jsonl; ls todo/cat/run/.pane.jsonl 2>/dev/null; $P --stop",
+      "expect": {
+        "exit": 0,
+        "stdout": "403 refused\n200 True\n403 refused\n200 ok\nnote F1 mind the lock\nplan-review: stopped"
+      }
+    },
+    {
+      "name": "plan-review: the server stops by itself once idle, no page open and no plan moving",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/pr-{{SID}}-c; rm -rf $R; mkdir -p $R/.claude $R/todo/cat $R/tests/T && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf '{\"language\": {\"docs\": \"en\"}}' > .claude/kit.config.json && printf '# CAT — Archive\\n\\n| Batch | Intent | Depends on | State | Repo |\\n|---|---|---|---|---|\\n| F1 | Archive | — | ⬜ | — |\\n\\n### Batch F1 — Archive a product — ⬜\\n' > todo/cat/CAT-PLAN.md && printf '# CAT-PLAN-F1 — Archive\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"Archive a product\", \"methods\": [\"ArchiveTests.Should_Archive\"]}]}\\n```\\n' > todo/cat/CAT-PLAN-F1.md && git add -A && git commit -qm init && export CLAUDE_PROJECT_DIR=$R && P=\"python3 {{KIT}}/scripts/plan-review.py\"; touch -t 202601010000 todo/cat/CAT-PLAN.md; $P --no-open --port 18791 --idle 0.0003 >/dev/null; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f .git/cctoolkit-plan-review.json ] || break; sleep 0.5; done; $P --stop",
+      "expect": {
+        "exit": 0,
+        "stdout": "plan-review: not running"
+      }
+    },
+    {
+      "name": "plan-review --out: the page in the words of language.docs, English without a word file",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/pr-{{SID}}-d; rm -rf $R; mkdir -p $R/.claude $R/todo/cat $R/tests/T && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf '{\"language\": {\"docs\": \"fr\"}}' > .claude/kit.config.json && printf '# CAT — Archive\\n\\n| Batch | Intent | Depends on | State | Repo |\\n|---|---|---|---|---|\\n| F1 | Archive | — | ⬜ | — |\\n\\n### Batch F1 — Archive a product — ⬜\\n' > todo/cat/CAT-PLAN.md && printf '# CAT-PLAN-F1 — Archive\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"Archive a product\", \"methods\": [\"ArchiveTests.Should_Archive\"]}]}\\n```\\n' > todo/cat/CAT-PLAN-F1.md && git add -A && git commit -qm init && export CLAUDE_PROJECT_DIR=$R && P=\"python3 {{KIT}}/scripts/plan-review.py\"; $P todo/cat/CAT-PLAN.md --out a.html >/dev/null; grep -c 'lang=\"fr\"' a.html; grep -c 'Vue d’ensemble' a.html; printf '{\"language\": {\"docs\": \"de\"}}' > .claude/kit.config.json; $P todo/cat/CAT-PLAN.md --out b.html >/dev/null; grep -c 'lang=\"en\"' b.html; grep -c 'Vue d’ensemble' b.html || true",
+      "expect": {
+        "exit": 0,
+        "stdout": "1\n1\n1\n0"
+      }
+    }
+  ]
+}

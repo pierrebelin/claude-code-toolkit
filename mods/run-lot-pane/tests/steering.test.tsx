@@ -496,6 +496,11 @@ test('a real run-plan: run files read from disk, the breaker stop, answers and n
   touch(work, `${files[work]}\n${JSON.stringify({ kind: 'ack', batch: 'F2', ref: note.id, what: 'note-taken', at: note.at + 1 })}`)
   await clock.advance(2_000)
   expect(await ui.find({ type: 'Text', text: /✓ F2 {2}mind the lock · consumed/ })).toBeDefined()
+
+  // A note sent from the plan-review page shows beside the mod's own, and the mod never writes that file.
+  touch('/repo/todo/cat/run/.page.jsonl', `${JSON.stringify({ kind: 'note', id: 'p-1', batch: 'F2', text: 'from the page', at: note.at + 2 })}\n`)
+  await clock.advance(2_000)
+  expect(await ui.find({ type: 'Text', text: /F2 {2}from the page/ })).toBeDefined()
   expect(writes.every(path => path === paneFile)).toBe(true)
   await ui.unmount()
 })

@@ -1,0 +1,176 @@
+{
+  ": ": " : ",
+  "All plans": "Tous les plans",
+  "Attempt {0} refused: {1} {2}": "Tentative {0} refusée : {1} {2}",
+  "Audit unknown: batch finished outside the run": "Audit inconnu : lot terminé hors run",
+  "Axis: {0}": "Axe : {0}",
+  "Batch closing": "Clôture du lot",
+  "Batch finished outside the run: its report stayed on {0} and does not describe the delivered code.": "Lot terminé hors run : son rapport est resté sur {0} et ne décrit pas le code livré.",
+  "Batches": "Lots",
+  "Behaviour: {0}": "Comportement : {0}",
+  "Behaviours": "Comportements",
+  "Branch {0}": "Branche {0}",
+  "Cannot display: {0}": "Affichage impossible : {0}",
+  "Case described by the run: {0}": "Cas décrit par le run : {0}",
+  "Changed expectations the sheet does not announce": "Attendus changés que la fiche n’annonce pas",
+  "Connection lost: run cctoolkit plan-review, then reload the page": "Connexion perdue : relance cctoolkit plan-review, puis recharge la page",
+  "Delivered": "Livré",
+  "Delivered plans": "Livrés",
+  "Delivered, commit not found": "Livré, commit introuvable",
+  "E.g. a product not found must give null, not an empty string.": "Ex. : un produit introuvable doit rendre null, pas une chaîne vide.",
+  "Evidence and proposed fix: {0}": "Preuve et correction proposée : {0}",
+  "Expectation changed after the red test: {0}": "Attendu modifié après le rouge : {0}",
+  "Expectation changed, tied to no behaviour": "Attendu changé, sans comportement rattaché",
+  "Filter": "Filtrer",
+  "Filter a plan…": "Filtrer un plan…",
+  "Filter a test, a rule…": "Filtrer un test, une règle…",
+  "For information": "Pour information",
+  "Frozen on {0}": "Figé au {0}",
+  "Frozen page: run cctoolkit plan-review without --out to write to the batch.": "Page figée : lance cctoolkit plan-review sans --out pour écrire au lot.",
+  "Gaps": "Écarts",
+  "Gaps to judge": "Écarts à juger",
+  "Green": "Vert",
+  "Last activity: {0}": "Dernière activité : {0}",
+  "Live": "Suivi",
+  "Live now": "En direct",
+  "Live · last change {0}": "En direct · dernier changement {0}",
+  "Loading the plan…": "Chargement du plan…",
+  "Looking for plans…": "Recherche des plans…",
+  "Message not sent: {0}": "Message non envoyé : {0}",
+  "Message to the batch": "Message au lot",
+  "Messages sent to the batch": "Messages envoyés au lot",
+  "No activity": "Aucune activité",
+  "No audit known (batch finished outside the run): {0}": "Sans audit connu (lot terminé hors run) : {0}",
+  "No behaviour described: these changes follow no sheet.": "Aucun comportement décrit : ces modifications ne suivent aucune fiche.",
+  "No behaviour in the sheet.": "Aucun comportement dans la fiche.",
+  "No change of behaviour": "Sans changement de comportement",
+  "No open gap known.": "Aucun écart ouvert connu.",
+  "No other test touched.": "Aucun autre test touché.",
+  "No plan": "Aucun plan",
+  "No result.": "Aucun résultat.",
+  "No run report for this batch, so no audit known.": "Pas de rapport de run pour ce lot, donc pas d’audit connu.",
+  "No sheet: the behaviours changed are not described.": "Pas de fiche : les comportements changés ne sont pas décrits.",
+  "No todo/<code>/<CODE>-PLAN.md file in this repository nor its worktrees. It will show here once written.": "Aucun fichier todo/<code>/<CODE>-PLAN.md dans ce dépôt ni dans ses worktrees. Il apparaîtra ici dès sa création.",
+  "Not committed": "Non commité",
+  "Nothing recorded for this batch.": "Rien d’enregistré pour ce lot.",
+  "Other tests": "Autres tests",
+  "Overview": "Vue d’ensemble",
+  "Plan not started yet: {0}, {1}": "Plan pas encore démarré : {0}, {1}",
+  "Plan shown": "Plan affiché",
+  "Plan unreadable for now, trying again: {0}": "Plan illisible pour l’instant, nouvel essai en cours : {0}",
+  "Planned test, missing from the code: {0}": "Test prévu, absent du code : {0}",
+  "Plans": "Plans",
+  "Question from the run: {0}": "Question du run : {0}",
+  "Reading the sheets and git: up to ten seconds or so the first time.": "Lecture des fiches et de git : jusqu’à une dizaine de secondes la première fois.",
+  "Received at the agents’ next action. Takes precedence over the sheet.": "Reçu à la prochaine action des agents. Prime sur la fiche.",
+  "Received when the batch starts. Takes precedence over the sheet.": "Reçu au démarrage du lot. Prime sur la fiche.",
+  "Red test written": "Test rouge écrit",
+  "Reported by the fixing agent, which left it as it was.": "Signalé par l’agent de correction, qui l’a laissé en l’état.",
+  "Run journal": "Journal du run",
+  "Running": "En cours",
+  "Same assertions, only the setup changes.": "Mêmes assertions, seule la préparation change.",
+  "Send to the batch": "Envoyer au lot",
+  "Shared test code": "Code de test partagé",
+  "Talk to the batch without stopping it": "Parler au lot sans l’arrêter",
+  "The batch is delivered: for the other behaviours, the journal did not record the green.": "Le lot est livré : pour les autres comportements, le journal n’a pas enregistré le passage au vert.",
+  "The sheet does not mention it: worth a look.": "La fiche n’en parle pas : à regarder.",
+  "This plan no longer exists: archived, or its worktree removed.": "Ce plan n’existe plus : archivé, ou worktree retiré.",
+  "To do": "À faire",
+  "To start or paused": "À démarrer ou en pause",
+  "Uncommitted changes": "Modifications non commitées",
+  "agent": [
+    "agent",
+    "agents"
+  ],
+  "batch": [
+    "lot",
+    "lots"
+  ],
+  "behaviour": [
+    "comportement",
+    "comportements"
+  ],
+  "blocking": "bloquant",
+  "changed": [
+    "modifié",
+    "modifiés"
+  ],
+  "changed expectation not announced": [
+    "attendu changé non annoncé",
+    "attendus changés non annoncés"
+  ],
+  "decision taken by the run": [
+    "décision prise par le run",
+    "décisions prises par le run"
+  ],
+  "decision taken during the run": [
+    "décision prise pendant le run",
+    "décisions prises pendant le run"
+  ],
+  "detached": "détaché",
+  "empty or too long a message": "message vide ou trop long",
+  "fixture or double changed": [
+    "fixture ou double modifié",
+    "fixtures et doubles modifiés"
+  ],
+  "gap": [
+    "écart",
+    "écarts"
+  ],
+  "green": "vert",
+  "green in {0}": "vert en {0}",
+  "green not recorded": "vert non enregistré",
+  "last activity {0}": "dernière activité {0}",
+  "left": "laissé",
+  "major": "majeur",
+  "missing": [
+    "absent",
+    "absents"
+  ],
+  "new": [
+    "nouveau",
+    "nouveaux"
+  ],
+  "no open gap known": "aucun écart ouvert connu",
+  "no test": "aucun test",
+  "not received yet": "pas encore reçu",
+  "other test touched, not announced by the sheet": [
+    "autre test touché, non annoncé par la fiche",
+    "autres tests touchés, non annoncés par la fiche"
+  ],
+  "plan written {0}": "plan écrit {0}",
+  "production file the sheet does not name": [
+    "fichier de production non cité par la fiche",
+    "fichiers de production non cités par la fiche"
+  ],
+  "received by {0}": "reçu par {0}",
+  "red test": "test rouge",
+  "remark of the run": [
+    "remarque du run",
+    "remarques du run"
+  ],
+  "removed": [
+    "supprimé",
+    "supprimés"
+  ],
+  "setup": "préparation",
+  "shared": "partagé",
+  "tag": "étiquette",
+  "test": [
+    "test",
+    "tests"
+  ],
+  "this batch is already delivered": "ce lot est déjà livré",
+  "to do": "à faire",
+  "to write": [
+    "à écrire",
+    "à écrire"
+  ],
+  "unchanged": [
+    "inchangé",
+    "inchangés"
+  ],
+  "{0} of {1} batches delivered": "Lots livrés : {0} sur {1}",
+  "{0} of {1} behaviours green": "Comportements verts : {0} sur {1}",
+  "{0} to judge": "{0} à juger"
+}

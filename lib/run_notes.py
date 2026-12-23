@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A note the user leaves for a batch in the run-lot-pane mod, delivered to the batch's agents while they work.
+"""A note the user leaves for a batch in the run-lot-pane mod or the plan-review page, delivered to the batch's agents while they work.
 
 Why: a user watching a batch in the pane sees a wrong turn; without a note the only correction is to kill the
 run. Called by `lib/run-notes.sh` at a subagent's PreToolUse Bash (`hooks/bash-dispatch.sh`) and Edit|Write
@@ -8,7 +8,7 @@ never on a refusal. Those two hooks already run in the batch's agents: the PostT
 replaces cost ~42 000 bash processes in 53 days for 2 notes delivered (docs/BRICKS.md).
 
 The agent's first prompt opens on run-lot's frame, `Workflow run-lot, batch FX. … Run work file: <path>.`:
-every note of FX in `run/.pane.jsonl` this agent has not received is printed as plain text, which the calling
+every note of FX in the pane files (lib/pane_file.py) this agent has not received is printed as plain text, which the calling
 hook grafts onto its answer as additional context, then one `ack` line per note (`what` `note-taken`, `agent`
 its id) records it. Every agent of the batch, those running and those to come, gets every note once, at its
 next Bash, Edit or Write call.

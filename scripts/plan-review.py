@@ -1,0 +1,1034 @@
+#!/usr/bin/env python3
+"""The plan page: a plan read before its run, its batches followed live, its gaps and tests judged, in a browser.
+
+    cctoolkit plan-review [PLAN | FOLDER] [--no-open] [--port N] [--idle H]   # address of the page, server started if needed
+    cctoolkit plan-review --stop                                              # stop the repository's server
+    cctoolkit plan-review PLAN --out FILE.html                                # one frozen page, no server
+
+One server per repository, its worktrees included: it lists every `todo/*/*-PLAN.md`; a plan given opens on it.
+Prints `page=<address>`, or `page=down — <why>` and exit 1. The server runs detached on 127.0.0.1, and stops after
+`--idle` hours (4) with no page asking for data and no plan moving. A server started by another version of this
+script is replaced. Its address and token live in `<git common dir>/cctoolkit-plan-review.json`, its errors in the
+`.log` beside it.
+
+Everything is computed from the batch sheets and git, never from what an agent declares. The run's work file only
+gives progress and test cases, the batch reports only audit gaps and decisions. A message sent to a batch appends a
+`note` line to `run/.page.jsonl` of its plan (lib/pane_file.py), handed to the batch's agents at their next tool
+call; nothing else is written in the repository. Test methods are told apart in C# (xUnit) only: in another
+language a changed test file is listed whole.
+
+The page's words are in `language.docs` when `lib/plan-review.<code>.json` holds them, in English otherwise.
+"""
+import argparse
+import copy
+import difflib
+import hashlib
+import html
+import http.client
+import json
+import os
+import re
+import secrets
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+LIB = Path(__file__).resolve().parent.parent / "lib"
+sys.path.insert(0, str(LIB))
+import kit_config  # noqa: E402
+import pane_file  # noqa: E402
+
+PORT = 8791
+IDLE_HOURS = 4.0
+WORDS = {}
+
+
+def say(text, *args):
+    """`text` in the page's language, `{0}`… filled in."""
+    word = WORDS.get(text, text)
+    return (word if isinstance(word, str) else word[0]).format(*args)
+
+
+def load_words(root):
+    """(language, words) of the repository's `language.docs`."""
+    try:
+        lang = kit_config.load(str(root)).data.get("language", {}).get("docs", "en")
+    except (kit_config.KitConfigError, AttributeError):
+        lang = "en"
+    f = LIB / f"plan-review.{lang}.json"
+    if not re.fullmatch(r"[A-Za-z-]{2,10}", str(lang)) or not f.is_file():
+        return "en", {}
+    return lang, json.loads(f.read_text(encoding="utf-8"))
+
+
+@lru_cache(maxsize=64)
+def _roots(repo, _stamp):
+    try:
+        config = kit_config.load(repo)
+        return tuple(config.source_roots), tuple(config.test_roots)
+    except kit_config.KitConfigError:
+        return ("src",), ("tests",)
+
+
+def roots(repo):
+    """(source roots, test roots) of a repository, segment globs."""
+    return _roots(str(repo), stamp(Path(kit_config.config_path(str(repo)))))
+
+
+def under(path, globs):
+    return any(re.match(kit_config.glob_to_ere(g) + "/", path) for g in globs)
+
+
+ASSERT = re.compile(r"\b(?:Assert\w*|Verify\w*)\s*[.(<]")
+TEST_ATTR = re.compile(r"^[ \t]*\[(?:\w*Fact|\w*Theory)\b", re.M)
+SIGNATURE = re.compile(r"\b(?:public|internal)\s+(?:async\s+)?[\w<>\[\],.? ]+?\s+(\w+)\s*\(")
+CLASS = re.compile(r"^[ \t]*(?:(?:public|internal|sealed|abstract|partial|file)\s+)*class\s+(\w+)", re.M)
+
+
+def git(repo, *args, check=True):
+    p = subprocess.run(["git", "--no-optional-locks", "-c", "core.quotepath=off", "-C", str(repo), *args], capture_output=True)
+    if check and p.returncode:
+        raise SystemExit(f"git {' '.join(args)} ({repo}): {p.stderr.decode('utf-8', 'replace').strip()}")
+    return p.stdout.decode("utf-8", "replace") if not p.returncode else ""
+
+
+def blobs(repo, specs):
+    """{`rev:path`: text} in one git process; a missing object is ''."""
+    specs = list(dict.fromkeys(specs))
+    if not specs:
+        return {}
+    raw = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], capture_output=True,
+                         input="".join(x + "\n" for x in specs).encode("utf-8")).stdout
+    out, i = {}, 0
+    for spec in specs:
+        n = raw.index(b"\n", i)
+        head, i = raw[i:n].split(b" "), n + 1
+        if head[-1] == b"missing":
+            out[spec] = ""
+            continue
+        size = int(head[-1])
+        out[spec] = raw[i:i + size].decode("utf-8", "replace").lstrip("\ufeff").replace("\r\n", "\n")
+        i += size + 1
+    return out
+
+
+# --- C#: test methods told apart -------------------------------------------------------------------
+
+def skip_literal(s, i):
+    """Index after the comment or literal starting at i; i when none does."""
+    if s.startswith("//", i):
+        n = s.find("\n", i)
+        return len(s) if n < 0 else n
+    if s.startswith("/*", i):
+        n = s.find("*/", i)
+        return len(s) if n < 0 else n + 2
+    raw = re.compile(r'\$*("{3,})').match(s, i)
+    if raw:
+        n = s.find(raw[1], raw.end())
+        return len(s) if n < 0 else n + len(raw[1])
+    verbatim = re.compile(r'(?:@\$?|\$@)"').match(s, i)
+    if verbatim:
+        m = re.compile(r'(?:[^"]|"")*"').match(s, verbatim.end())
+        return m.end() if m else len(s)
+    m = re.compile(r'\$?"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])+\'').match(s, i)
+    return m.end() if m else i
+
+
+def matching(s, i):
+    """Index after the end of the block opened at i."""
+    depth = 0
+    while i < len(s):
+        j = skip_literal(s, i)
+        if j > i:
+            i = j
+            continue
+        if s[i] in "({[":
+            depth += 1
+        elif s[i] in ")}]":
+            depth -= 1
+            if not depth:
+                return i + 1
+        i += 1
+    return len(s)
+
+
+def body_end(s, i):
+    """End of the body of a method whose parameter list ends at i."""
+    while i < len(s):
+        j = skip_literal(s, i)
+        if j > i:
+            i = j
+        elif s[i] == "{":
+            return matching(s, i)
+        elif s.startswith("=>", i):
+            i += 2
+            while i < len(s) and s[i] != ";":
+                j = skip_literal(s, i)
+                i = j if j > i else matching(s, i) if s[i] in "({[" else i + 1
+            return i + 1
+        else:
+            i += 1
+    return len(s)
+
+
+def parse_tests(src):
+    """({Class.Method: text}, the rest of the file without its tests)."""
+    tests, rest, pos = {}, [], 0
+    for m in TEST_ATTR.finditer(src):
+        if m.start() < pos:
+            continue
+        start = m.start()
+        while start:
+            prev = src.rfind("\n", 0, start - 1) + 1
+            if not src[prev:start].strip().startswith("["):
+                break
+            start = prev
+        sig = SIGNATURE.search(src, m.end())
+        if not sig:
+            continue
+        end = body_end(src, matching(src, sig.end() - 1))
+        owner = [c for c in CLASS.finditer(src, 0, start)]
+        cls = owner[-1][1] if owner else "?"
+        tests[f"{cls}.{sig[1]}"] = dedent(src[start:end])
+        rest.append(src[pos:start])
+        pos = end
+    rest.append(src[pos:])
+    return tests, "".join(rest)
+
+
+def dedent(text):
+    lines = text.strip("\n").split("\n")
+    pad = min((len(x) - len(x.lstrip()) for x in lines if x.strip()), default=0)
+    return "\n".join(x[pad:].rstrip() for x in lines)
+
+
+def squash(text):
+    text = re.sub(r"^\s*//.*$", "", text, flags=re.M)
+    return re.sub(r"\s+", "", text)
+
+
+def assertions(text):
+    """What the test demands: its assertions and its data rows."""
+    cases = [squash(x) for x in re.findall(r"^\s*\[(?:InlineData|MemberData|ClassData)\b.*$", text, re.M)]
+    return sorted(cases + [squash(x) for x in text.split(";") if ASSERT.search(x)])
+
+
+def udiff(old, new):
+    return "\n".join(list(difflib.unified_diff(old.split("\n"), new.split("\n"), lineterm="", n=4))[2:])
+
+
+# --- Changes of a batch -----------------------------------------------------------------------------
+
+def changed_files(repo, base, rev):
+    """[(status, old path, new path)]; rev None = the working tree."""
+    raw = git(repo, "diff", "-M", "--name-status", base, *([rev] if rev else []))
+    out = []
+    for line in raw.splitlines():
+        p = line.split("\t")
+        if len(p) >= 2:
+            out.append((p[0][0], p[1], p[-1]))
+    if not rev:
+        extra = git(repo, "ls-files", "--others", "--exclude-standard", "--", *sum(roots(repo), ()))
+        out += [("A", p, p) for p in extra.splitlines()]
+    return out
+
+
+def read_disk(repo, path):
+    f = Path(repo) / path
+    return f.read_text(encoding="utf-8-sig", errors="replace").replace("\r\n", "\n") if f.is_file() else ""
+
+
+def diff_tests(repo, base, rev):
+    changes, support, production, snapshots = [], [], [], []
+    files = changed_files(repo, base, rev)
+    source, testing = roots(repo)
+    texts = blobs(repo, [f"{base}:{old}" for s, old, new in files if s != "A" and under(old, testing)]
+                  + [f"{rev}:{new}" for s, old, new in files if rev and s != "D" and under(new, testing)])
+    for status, old, new in files:
+        if under(new, source) or under(old, source):
+            production.append(new)
+            continue
+        if not (under(new, testing) or under(old, testing)):
+            continue
+        a = "" if status == "A" else texts.get(f"{base}:{old}", "")
+        b = "" if status == "D" else texts.get(f"{rev}:{new}", "") if rev else read_disk(repo, new)
+        if ".verified." in new:
+            if a != b:
+                snapshots.append({"path": new, "diff": udiff(a, b)})
+            continue
+        if not new.endswith(".cs"):
+            support.append({"path": new, "diff": udiff(a, b)})
+            continue
+        ta, ra = parse_tests(a)
+        tb, rb = parse_tests(b)
+        gone, born = [k for k in ta if k not in tb], [k for k in tb if k not in ta]
+        for k in tb.keys() & ta.keys():
+            if squash(ta[k]) != squash(tb[k]):
+                kind = "assert" if assertions(ta[k]) != assertions(tb[k]) else "setup"
+                if kind == "setup" and squash(re.sub(r"\[Trait\(.*?\)\]", "", ta[k])) == squash(
+                        re.sub(r"\[Trait\(.*?\)\]", "", tb[k])):
+                    kind = "trait"
+                changes.append({"test": k, "kind": kind, "path": new, "diff": udiff(ta[k], tb[k])})
+        changes += [{"test": k, "kind": "added", "path": new, "diff": udiff("", tb[k])} for k in born]
+        changes += [{"test": k, "kind": "removed", "path": new, "diff": udiff(ta[k], "")} for k in gone]
+        if (ta or tb) and not (set(ta) ^ set(tb)) and squash(ra) == squash(rb):
+            continue
+        if squash(ra) != squash(rb):
+            support.append({"path": new, "diff": udiff(ra, rb)})
+    return changes, support, production, snapshots
+
+
+_COMMITS, _FOUND = {}, {}
+
+
+def commit_tests(repo, sha):
+    """`diff_tests` of a commit: it never changes, read once per process."""
+    if (repo, sha) not in _COMMITS:
+        _COMMITS[repo, sha] = diff_tests(repo, f"{sha}^", sha)
+    return copy.deepcopy(_COMMITS[repo, sha])
+
+
+def attach_snapshots(changes, snapshots):
+    """A changed snapshot is a changed assertion of the test reading it (prefix `Class.Method`)."""
+    by_name = {c["test"]: c for c in changes}
+    for s in snapshots:
+        stem = Path(s["path"]).name.split(".verified.")[0]
+        m = re.match(r"(\w+\.\w+)", stem)
+        full = m[1] if m else stem
+        name = next((k for k in sorted(by_name, key=len, reverse=True) if full.startswith(k)), None)
+        if not name:
+            name = re.match(r"(\w+\.[A-Za-z0-9]+(?:_When[A-Za-z0-9]+)?)", full)[1] if m else stem
+            by_name[name] = {"test": name, "kind": "snapshot", "path": s["path"], "diff": ""}
+            changes.append(by_name[name])
+        c = by_name[name]
+        c["snapshot"] = True
+        if c["kind"] in ("setup", "trait"):
+            c["kind"] = "snapshot"
+        c["diff"] += ("\n\n" if c["diff"] else "") + f"@@ snapshot {Path(s['path']).name}\n{s['diff']}"
+
+
+# --- Plan, sheets, reports --------------------------------------------------------------------------
+
+def read_plan(plan):
+    text = plan.read_text(encoding="utf-8")
+    batches, seen = [], {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and re.fullmatch(r"F\d+", cells[0]) and len(cells) >= 5 and cells[0] not in seen:
+            seen[cells[0]] = True
+            batches.append({"id": cells[0], "intent": cells[1], "repo": cells[4]})
+    # A batch added along the way may only have a heading, no row in the table.
+    for bid in re.findall(r"^### Batch (F\d+) — ", text, re.M):
+        if bid not in seen:
+            seen[bid] = True
+            batches.append({"id": bid, "intent": "", "repo": ""})
+    title = re.sub(r"^#\s*\S+\s*—\s*", "", text.splitlines()[0])
+    for b in batches:
+        head = re.search(rf"^### Batch {b['id']} — (.*)$", text, re.M)
+        b["title"] = re.sub(r"\s*—\s*[✅⬜🚧⛔❌].*$", "", head[1]) if head else b["intent"]
+        b["done"] = bool(head and "✅" in head[1])
+    return title, batches
+
+
+def read_sheet(path):
+    if not path.is_file():
+        return {"cycles": [], "declaratives": []}, ""
+    text = path.read_text(encoding="utf-8")
+    section = text.split("\n## Cycles", 1)
+    m = re.search(r"```json\n(.*?)```", section[1], re.S) if len(section) > 1 else None
+    return (json.loads(m[1]) if m else {"cycles": [], "declaratives": []}), text
+
+
+def read_cases(run):
+    """{batch: {Class.Method: case}} from the run work file, last state of each cycle."""
+    cases, journal = {}, run / ".work.jsonl"
+    if journal.is_file():
+        for line in journal.read_text(encoding="utf-8").splitlines():
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if d.get("kind") == "cycle":
+                state = d.get("state") or {}
+                for row in (state.get("red") or {}).get("table") or []:
+                    cases.setdefault(d["batch"], {})[row.get("test", "")] = (row.get("case", ""), state.get("behaviour"))
+    return cases
+
+
+def read_lines(path):
+    out = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines() if path.is_file() else []:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            pass  # line being written
+    return [d for d in out if isinstance(d, dict)]
+
+
+def read_journal(run):
+    """({batch: progress of its cycles and events}, {batch: messages}) from the work file and the pane files."""
+    batches, taken, notes = {}, {}, {}
+    for d in read_lines(run / ".work.jsonl"):
+        b = batches.setdefault(d.get("batch"), {"progress": {}, "events": []})
+        kind, at, text, bad, ref, step = d.get("kind"), d.get("at", 0), None, False, "", d.get("kind")
+        if kind == "cycle":
+            state = d.get("state") or {}
+            name, green = state.get("behaviour", ""), bool((state.get("green") or {}).get("status") == "GREEN")
+            b["progress"][name] = "green" if green else "red"
+            text, ref, step = say("Green") if green else say("Red test written"), name, "green" if green else "red"
+        elif kind == "attempt":
+            text, bad = say("Attempt {0} refused: {1} {2}", d.get("n", "?"), d.get("step", ""), d.get("reason", ""))[:420], True
+            ref = (re.search(r"\bC\d+\b", d.get("step", "")) or [""])[0]
+        elif kind == "test-edit" and (d.get("removed") or d.get("added")):
+            text = say("Expectation changed after the red test: {0}", Path(d.get("file", "")).name)
+            ref = d.get("cycle") or ""
+        elif kind == "closing":
+            text = say("Batch closing")
+        elif kind == "question":
+            asked = (d.get("payload") or d).get("questions") or []
+            text = say("Question from the run: {0}", " / ".join(q.get("question", "") for q in asked))
+        elif kind == "ack" and d.get("what") == "note-taken":
+            taken.setdefault(d.get("ref"), set()).add(d.get("agent"))
+        if text:
+            b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step})
+    said = pane_file.last_by_id(pane_file.read(run), "note").values()
+    for n in sorted(said, key=lambda x: x.get("at") or 0):
+        notes.setdefault(n.get("batch"), []).append(
+            {"at": n.get("at", 0), "text": n.get("text", ""), "taken": len(taken.get(n.get("id"), ()))})
+    return batches, notes
+
+
+def read_report(path):
+    if not path.is_file():
+        return None
+    text = path.read_text(encoding="utf-8")
+
+    def section(name):
+        m = re.search(rf"^## {name}\n(.*?)(?=^## |\Z)", text, re.S | re.M)
+        return [x.strip()[2:] for x in (m[1].splitlines() if m else []) if x.strip().startswith("- ")]
+
+    gaps = []
+    for g in section("Audit gaps"):
+        body = g.split(" (evidence:")[0]
+        gaps.append({"text": body, "open": "; not applied" in g, "full": g})
+    status = re.search(r"^## STATUS — (\w+)", text, re.M)
+    notes = [n for n in section("To validate") if not n.startswith("Audit — Blocking") and not n.startswith("Audit — Major")]
+    kept = "Audit — fix objection, gap left as it was: "  # frozen literal, written by run-lot
+    return {"status": status[1] if status else "?", "gaps": gaps,
+            "objections": [n[len(kept):] for n in notes if n.startswith(kept)],
+            "decisions": [n for n in notes if n.startswith("Cycle ")],
+            "notes": [n for n in notes if not n.startswith(("Cycle ", kept))]}
+
+
+LOG = "%H%x1f%s%x1f%(trailers:key=Kit-Batch,valueonly,separator=%x2C)%x1f%ad"
+
+
+def find_commits(log, code, bid):
+    out = []
+    for line in log.splitlines():
+        sha, subject, trailer, date = line.split("\x1f")
+        if trailer.strip() == f"{code}/{bid}" or re.match(rf"\w+\({re.escape(code)}\): batch {bid}\b", subject):
+            out.append((sha, date))
+    return out[::-1]
+
+
+# --- Assembly ---------------------------------------------------------------------------------------
+
+def cites(text, test):
+    """The sheet names this test, `Class.Method` or the method alone."""
+    method = re.escape(test.split(".")[-1])
+    return bool(re.search(rf"\b{re.escape(test)}\b|(?<![\w.]){method}\b", text))
+
+
+def assign(changes, sheet, sheet_text, cases, exists):
+    """Files each test: under its behaviour, off the sheet, or with no change of behaviour."""
+    behaviours, by_test, by_class, cited = [], {}, {}, set()
+    for c in sheet["cycles"]:
+        ids = re.findall(r"[A-Z]+-(?:RM|CU)-\d+", c.get("rmcu", ""))
+        b = {"id": c["id"], "text": c["behaviour"], "ids": ids, "level": c.get("level", ""), "tests": []}
+        behaviours.append(b)
+        for m in c.get("methods", []):
+            by_test[m] = b
+            by_class.setdefault(m.split(".")[0], []).append(b)
+    # An existing test the sheet says it replaces, removes or adapts is planned, even outside `methods`.
+    for c, b in zip(sheet["cycles"], behaviours):
+        text = json.dumps(c, ensure_ascii=False)
+        for ch in changes:
+            if ch["test"] not in by_test and cites(text, ch["test"]):
+                by_test[ch["test"]] = b
+                cited.add(ch["test"])
+    by_text = {b["text"]: b for b in behaviours}
+    planned = set(by_test) - cited
+    for test, (_, behaviour) in cases.items():
+        if test not in by_test and behaviour in by_text:
+            by_test[test] = by_text[behaviour]
+    unexpected, neutral, seen = [], [], set()
+    for ch in sorted(changes, key=lambda x: x["test"]):
+        ch["case"] = cases.get(ch["test"], ("",))[0]
+        seen.add(ch["test"])
+        owner = by_test.get(ch["test"])
+        if owner:
+            ch["planned"] = ch["test"] in planned or ch["test"] in cited
+            owner["tests"].append(ch)
+        elif ch["kind"] in ("setup", "trait"):
+            neutral.append(ch)
+        else:
+            near = {id(b): b for b in by_class.get(ch["test"].split(".")[0], [])}
+            ch["near"] = [b["id"] for b in near.values()]
+            ch["planned"] = cites(sheet_text, ch["test"])
+            # A single cycle speaks of this class: the test reads with that behaviour.
+            (next(iter(near.values()))["tests"] if len(near) == 1 else unexpected).append(ch)
+    missing = []
+    for test in sorted(planned - seen):
+        state = exists(test)
+        entry = {"test": test, "kind": state, "path": "", "diff": "", "planned": True, "case": cases.get(test, ("",))[0]}
+        by_test[test]["tests"].append(entry)
+        if state == "missing":
+            missing.append(test)
+    order = {m: i for i, m in enumerate(m for c in sheet["cycles"] for m in c.get("methods", []))}
+    for b in behaviours:
+        b["tests"].sort(key=lambda t: (not t["planned"], order.get(t["test"], 9999), t["test"]))
+    return behaviours, unexpected, neutral, missing
+
+
+def worktrees(folder):
+    """[(path, branch)] of the repository, the main checkout first; without the kit's batch worktrees, which serve a plan of another."""
+    out = []
+    for part in git(folder, "worktree", "list", "--porcelain").split("\n\n"):
+        d = dict(x.partition(" ")[::2] for x in part.splitlines())
+        path = Path(d.get("worktree", ""))
+        if "worktree" in d and path.is_dir() and not path.name.startswith("cctoolkit-batch-"):
+            out.append((path.resolve(), d.get("branch", "").removeprefix("refs/heads/") or say("detached")))
+    return out
+
+
+def repo_of(root, cell):
+    """The repository of a batch: relative to the worktree, else to the main checkout (`../Other` from a nested worktree)."""
+    if cell in ("", "—"):
+        return root
+    here = (root / cell).resolve()
+    if here.is_dir():
+        return here
+    main = Path(git(root, "worktree", "list", "--porcelain").split("\n", 1)[0].partition(" ")[2])
+    return (main / cell).resolve()
+
+
+def build(plan):
+    root = Path(git(plan.parent, "rev-parse", "--show-toplevel").strip())
+    code, folder = plan.parent.name, plan.parent
+    title, batches = read_plan(plan)
+    cases = read_cases(folder / "run")
+    rules = {}
+    for spec in folder.glob("SPEC-*.md"):
+        for m in re.finditer(r"^### ([A-Z]+-(?:RM|CU)-\d+) — (.*?)\s*(?:<!--.*)?$", spec.read_text(encoding="utf-8"), re.M):
+            rules[m[1]] = m[2]
+    batch_repo = {b["id"]: repo_of(root, b["repo"]) for b in batches}
+    logs = {r: git(r, "log", "--date=short", f"--format={LOG}", "-3000") for r in set(batch_repo.values()) if r.is_dir()}
+    heads = {r: git(r, "rev-parse", "HEAD").strip() for r in logs}
+    journal, notes = read_journal(folder / "run")
+    commits_of = {b["id"]: find_commits(logs.get(batch_repo[b["id"]], ""), code, b["id"]) for b in batches}
+    working = {}  # repository -> first batch without a commit: the working tree is its own
+    for b in batches:
+        if not commits_of[b["id"]]:
+            working.setdefault(batch_repo[b["id"]], b["id"])
+
+    loose = []
+
+    def fill(b):
+        repo = batch_repo[b["id"]]
+        b["repoName"] = repo.name
+        sheet, sheet_text = read_sheet(folder / f"{plan.stem}-{b['id']}.md")
+        b["done"] = b["done"] or "✅" in sheet_text.split("\n", 1)[0]
+        report = read_report(folder / "run" / "batches" / f"{b['id']}.md")
+        commits = commits_of[b["id"]]
+        changes, support, production, snapshots, rev = [], [], [], [], heads.get(repo)
+        b["state"] = "done" if commits else "todo"
+        if commits:
+            rev = commits[-1][0]
+            for sha, _ in commits:
+                parts = commit_tests(repo, sha)
+                for acc, part in zip((changes, support, production, snapshots), parts):
+                    acc += part
+        elif repo.is_dir() and working.get(repo) == b["id"]:
+            parts = diff_tests(repo, "HEAD", None)
+            attach_snapshots(parts[0], parts[3])
+            last = max((e["at"] for e in journal.get(b["id"], {}).get("events", [])), default=0)
+            mine = any(cites(sheet_text, c["test"]) for c in parts[0]) or time.time() - last < 1800
+            if not mine and (parts[0] or parts[2]):
+                loose.append((repo, parts))  # nothing of this batch: a fix made beside the plan
+            elif mine:
+                parts = (*parts[:3], [])
+                changes, support, production, snapshots = parts
+                b["state"], rev = "running", None
+        attach_snapshots(changes, snapshots)
+
+        def exists(test, repo=repo, rev=rev, state=b["state"]):
+            if not rev or (repo, rev, test) not in _FOUND:
+                _FOUND[repo, rev, test] = git(repo, "grep", "-lw", test.split(".")[1], *([rev] if rev else []),
+                                              "--", *roots(repo)[1], check=False)
+            found = _FOUND[repo, rev, test]
+            cls = test.split(".")[0]
+            here = any(Path(x.split(":")[-1]).stem == cls for x in found.splitlines())
+            return "unchanged" if here else "missing" if state == "done" else "todo"
+
+        b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
+            changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
+        mem = journal.get(b["id"], {"progress": {}, "events": []})
+        for x in b["behaviours"]:
+            x["progress"] = mem["progress"].get(x["text"], "todo")
+        texts = {x["id"]: x["text"] for x in b["behaviours"]}
+        b["events"] = [{**e, "ref": texts.get(e["ref"], e["ref"])} for e in mem["events"][-200:]]
+        b["notes"] = notes.get(b["id"], [])
+        b["hasSheet"] = bool(sheet_text)
+        b["support"] = support
+        b["offSheet"] = sorted({p for p in production if p not in sheet_text and Path(p).name not in sheet_text
+                                and Path(p).stem not in sheet_text})
+        b["production"] = len(set(production))
+        b["report"] = report
+        b["stale"] = bool(report and commits and report["status"] != "DONE")
+        b["commits"] = [{"sha": s[:9], "date": d} for s, d in commits]
+        if b["done"] and not commits:
+            b["state"] = "nocommit" if b["state"] == "todo" else b["state"]
+
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(fill, batches))
+    for repo, (changes, support, production, _) in loose:
+        behaviours, unexpected, neutral, missing = assign(changes, {"cycles": []}, "", {}, None)
+        batches.append({"id": "WIP-" + repo.name, "title": say("Uncommitted changes"), "intent": "", "state": "wip",
+                        "repoName": repo.name, "behaviours": behaviours, "unexpected": unexpected, "neutral": neutral,
+                        "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
+                        "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": []})
+    return {"title": title, "code": code, "rules": rules, "batches": batches,
+            "generated": time.strftime("%Y-%m-%d %H:%M")}
+
+
+TEMPLATE = (LIB / "plan-review.html").read_text(encoding="utf-8")  # read once: never newer than this code
+
+
+def script_json(value):
+    return json.dumps(value, ensure_ascii=False).replace("</", "<\\/").replace("<!--", "<\\u0021--")
+
+
+def page(lang, data=None, token=""):
+    return (TEMPLATE.replace("__LANG__", lang).replace("__TITLE__", html.escape(data["title"] if data else say("Plans")))
+            .replace("__TOKEN__", token).replace("__WORDS__", script_json(WORDS)).replace("__DATA__", script_json(data)))
+
+
+def stamp(f):
+    try:
+        st = f.stat()
+        return str(f), st.st_mtime_ns, st.st_size
+    except OSError:
+        return str(f), 0, 0
+
+
+class Live:
+    """A plan, computed again only when a file it reads, HEAD or the working tree changed."""
+
+    def __init__(self, plan, root, branch):
+        self.plan, self.root, self.branch = plan, root, branch
+        self.lock, self.mark, self.data, self.checked = threading.Lock(), None, None, 0.0
+        self.brief_mark, self.brief = None, None
+        self.key = plan.parent.name + "~" + hashlib.sha1(str(plan).lower().encode()).hexdigest()[:6]
+
+    def signature(self):
+        folder, sig = self.plan.parent, []
+        for f in (*folder.glob("*.md"), folder / "run" / ".work.jsonl", *(folder / "run" / n for n in pane_file.NAMES),
+                  *(folder / "run" / "batches").glob("*.md")):
+            sig.append(stamp(f))
+        for r in {repo_of(self.root, b["repo"]) for b in read_plan(self.plan)[1]}:
+            if not r.is_dir():
+                continue
+            status = git(r, "status", "--porcelain", "-uall", "--", *sum(roots(r), ()))
+            sig += [git(r, "rev-parse", "HEAD"), status]
+            sig += [stamp(r / x[3:].split(" -> ")[-1].strip('"')) for x in status.splitlines()]
+        return sig
+
+    def get(self):
+        with self.lock:
+            if time.time() - self.checked > 2:
+                sig = self.signature()
+                if sig != self.mark:
+                    data = build(self.plan)
+                    data["version"] = str(time.time_ns())
+                    self.data, self.mark = data, sig
+                self.checked = time.time()
+            return self.data
+
+    def summary(self):
+        """The plan's line on the home page: its files and its journal alone, no git."""
+        journal = self.plan.parent / "run" / ".work.jsonl"
+        mark = stamp(self.plan), stamp(journal)
+        if mark != self.brief_mark:
+            title, batches = read_plan(self.plan)
+            events = read_journal(self.plan.parent / "run")[0]
+            seen = {b["id"]: events[b["id"]]["events"][-1] for b in batches if events.get(b["id"], {}).get("events")}
+            self.brief, self.brief_mark = (title, batches, seen), mark
+        title, batches, seen = self.brief
+        now, last = time.time(), max(seen.values(), key=lambda e: e["at"], default=None)
+        return {"key": self.key, "title": title, "code": self.plan.parent.name, "branch": self.branch, "where": self.root.name,
+                "batches": [{"id": b["id"], "title": b["title"], "state": "done" if b["done"] else "running"
+                             if b["id"] in seen and now - seen[b["id"]]["at"] < 1800 else "todo"} for b in batches],
+                "at": last["at"] if last else self.plan.stat().st_mtime,
+                "last": last and {"text": last["text"], "ref": last["ref"], "bad": last["bad"]}}
+
+    def note(self, batch, text):
+        self.get()
+        with self.lock:
+            states = {b["id"]: b["state"] for b in self.data["batches"]}
+            if states.get(batch) not in ("running", "todo"):
+                raise ValueError(say("this batch is already delivered"))
+            now = time.time()
+            path = self.plan.parent / "run" / pane_file.PAGE_NAME
+            path.parent.mkdir(exist_ok=True)
+            line = json.dumps({"kind": "note", "id": f"p-{time.time_ns()}", "batch": batch, "text": text, "at": now},
+                              ensure_ascii=False)
+            glue = "\n" if path.is_file() and path.stat().st_size and not path.read_bytes().endswith(b"\n") else ""
+            with path.open("a", encoding="utf-8", newline="\n") as f:
+                f.write(glue + line + "\n")
+            self.checked = 0.0
+
+
+class Plans:
+    """The plans of the repository and its worktrees, listed again every 5 s: a worktree added or removed shows by itself."""
+
+    def __init__(self, folder):
+        self.folder, self.lock, self.live, self.checked = folder, threading.Lock(), {}, 0.0
+
+    def all(self):
+        with self.lock:
+            if time.time() - self.checked > 5:
+                copies = {}
+                for root, branch in worktrees(self.folder):
+                    for plan in sorted(root.glob("todo/*/*-PLAN.md")):
+                        copies.setdefault((plan.parent.name, plan.name), []).append((plan, root, branch))
+                found = {}
+                for group in copies.values():
+                    # A worktree receives every committed plan: a copy where nothing happened is not one more plan.
+                    used = [c for c in group if len(group) == 1 or (c[0].parent / "run" / ".work.jsonl").is_file()
+                            or git(c[1], "status", "--porcelain", "--", f"todo/{c[0].parent.name}")]
+                    for plan, root, branch in used or group[:1]:
+                        live = Live(plan, root, branch)
+                        live = found[live.key] = self.live.get(live.key, live)
+                        live.branch = branch
+                self.live, self.checked = found, time.time()
+            return dict(self.live)
+
+    def summaries(self):
+        out = []
+        for live in self.all().values():
+            try:
+                out.append(live.summary())
+            except (OSError, ValueError, IndexError):
+                pass  # plan being written: back at the next pass
+        return sorted(out, key=lambda p: -p["at"])
+
+
+class Server(ThreadingHTTPServer):
+    # On Windows, address reuse would let two servers share a port: the older one would answer.
+    allow_reuse_address = os.name != "nt"
+
+
+# --- Server -----------------------------------------------------------------------------------------
+
+APP = "cctoolkit-plan-review"
+
+
+def build_id():
+    """What this code is: a server of another version is replaced."""
+    digest = hashlib.sha1()
+    for f in (Path(__file__), LIB / "pane_file.py", LIB / "kit_config.py", *sorted(LIB.glob("plan-review.*"))):
+        digest.update(f.read_bytes())
+    return digest.hexdigest()[:12]
+
+
+def common_dir(folder):
+    return (Path(folder) / git(folder, "rev-parse", "--git-common-dir").strip()).resolve()
+
+
+def read_state(folder):
+    try:
+        state = json.loads((common_dir(folder) / f"{APP}.json").read_text(encoding="utf-8"))
+        return state if isinstance(state, dict) and state.get("port") and state.get("token") else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_state(path, state):
+    tmp = path.with_name(f"{path.name}.{os.getpid()}")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(state, f)
+    os.replace(tmp, path)
+
+
+def call(state, method, path):
+    """(status, text) of one request to the server of `state`; None when nothing answers."""
+    link = http.client.HTTPConnection("127.0.0.1", state["port"], timeout=5)
+    try:
+        link.request(method, path, headers={"X-Token": state["token"]})
+        answer = link.getresponse()
+        return answer.status, answer.read().decode("utf-8", "replace")
+    except (OSError, http.client.HTTPException):
+        return None
+    finally:
+        link.close()
+
+
+def running(folder):
+    """The state of the repository's server when it answers, its `build` with it; the port may be another program's now."""
+    state = read_state(folder)
+    answer = state and call(state, "GET", "/ping")
+    if not answer or answer[0] != 200:
+        return None
+    try:
+        said = json.loads(answer[1])
+    except ValueError:
+        return None
+    return {**state, "build": said["build"]} if isinstance(said, dict) and said.get("app") == APP else None
+
+
+def stop(folder, state):
+    call(state, "POST", "/stop")
+    for _ in range(50):
+        if not running(folder):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+class Lock:
+    """One start at a time per repository: two runs launched together share one server."""
+
+    def __init__(self, path):
+        self.path = path
+
+    def __enter__(self):
+        for _ in range(300):
+            try:
+                os.close(os.open(self.path, os.O_WRONLY | os.O_CREAT | os.O_EXCL))
+                return self
+            except (FileExistsError, PermissionError):
+                try:
+                    if time.time() - self.path.stat().st_mtime > 60:  # left by a start that was killed
+                        self.path.unlink()
+                except OSError:
+                    pass
+                time.sleep(0.1)
+        raise SystemExit("another start is still under way")
+
+    def __exit__(self, *_):
+        self.path.unlink(missing_ok=True)
+
+
+def ensure(folder, port, idle):
+    """The repository's server, started when none answers."""
+    home = common_dir(folder)
+    with Lock(home / f"{APP}.lock"):
+        state = running(folder)
+        if state and state["build"] == build_id():
+            return state
+        if state:
+            port = state["port"]
+            if not stop(folder, state):
+                raise SystemExit(f"the server of another version, pid {state.get('pid')}, does not stop")
+        command = [sys.executable, str(Path(__file__).resolve()), str(folder), "--serve", "--port", str(port), "--idle", str(idle)]
+        ways = [{"start_new_session": True}]
+        if os.name == "nt":
+            # A hidden console, which every git call inherits: without one, each would open a window. Out of the
+            # caller's job object when it allows it, so that the page outlives the session.
+            quiet = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+            ways = [{"creationflags": quiet | subprocess.CREATE_BREAKAWAY_FROM_JOB}, {"creationflags": quiet}]
+        log = home / f"{APP}.log"
+        with log.open("wb") as out:
+            for n, way in enumerate(ways):
+                try:
+                    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=out, cwd=folder, **way)
+                    break
+                except OSError:
+                    if n == len(ways) - 1:
+                        raise
+        for _ in range(150):
+            state = running(folder)
+            if state and state.get("pid") == process.pid:
+                return state
+            if state is None and process.poll() is not None:
+                break
+            time.sleep(0.1)
+        said = log.read_text(encoding="utf-8", errors="replace").strip().splitlines()
+        raise SystemExit(said[-1] if said else "the server did not answer within 15 s")
+
+
+def serve(folder, port, idle):
+    plans, token, build_of_this = Plans(folder), secrets.token_urlsafe(24), build_id()
+    lang, words = load_words(folder)
+    WORDS.update(words)
+    asked = [time.time()]
+
+    class Handler(BaseHTTPRequestHandler):
+        def reply(self, code, body="", kind="text/plain"):
+            raw = body.encode("utf-8")
+            self.send_response(code)
+            self.send_header("Content-Type", f"{kind}; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Frame-Options", "DENY")
+            self.end_headers()
+            try:
+                self.wfile.write(raw)
+            except ConnectionError:
+                pass  # tab closed or reloaded meanwhile
+
+        def refused(self, need_token):
+            # A message is an instruction to agents: neither another site nor another host name may send one.
+            at = self.server.server_address[1]
+            local = self.headers.get("Host") in (f"127.0.0.1:{at}", f"localhost:{at}")
+            given = self.headers.get("X-Token", "").encode("utf-8", "replace")
+            if local and (not need_token or secrets.compare_digest(given, token.encode())):
+                return False
+            self.reply(403, "refused")
+            return True
+
+        def do_GET(self):
+            url = urlsplit(self.path)
+            if url.path not in ("/", "/data", "/ping"):
+                return self.reply(404)
+            if self.refused(url.path == "/data"):
+                return None
+            if url.path == "/ping":
+                return self.reply(200, json.dumps({"app": APP, "build": build_of_this}), "application/json")
+            asked[0] = time.time()
+            if url.path == "/":
+                return self.reply(200, page(lang, None, token), "text/html")
+            q, out = parse_qs(url.query), {}
+            key = q.get("plan", [""])[0]
+            try:
+                out["plans"] = plans.summaries()
+                live = plans.all().get(key)
+                if key and not live:
+                    out["error"] = say("This plan no longer exists: archived, or its worktree removed.")
+                elif live:
+                    data = live.get()
+                    if data["version"] != q.get("v", [""])[0]:
+                        out["data"] = data
+            except (SystemExit, OSError, ValueError, IndexError) as e:  # sheet or commit being written: tried again
+                out["error"] = say("Plan unreadable for now, trying again: {0}", e)
+            return self.reply(200, json.dumps(out, ensure_ascii=False), "application/json")
+
+        def do_POST(self):
+            if self.path not in ("/note", "/stop"):
+                return self.reply(404)
+            if self.refused(True):
+                return None
+            if self.path == "/stop":
+                self.reply(200, "ok")
+                threading.Thread(target=self.server.shutdown).start()
+                return None
+            asked[0] = time.time()
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+                if not 0 < size <= 20000:
+                    raise ValueError(say("empty or too long a message"))
+                body = json.loads(self.rfile.read(size))
+                text = " ".join(str(body.get("text", "")).split())
+                if not text:
+                    raise ValueError(say("empty or too long a message"))
+                live = plans.all().get(body.get("plan"))
+                if not live:
+                    raise ValueError(say("This plan no longer exists: archived, or its worktree removed."))
+                live.note(body.get("batch"), text)
+            except (ValueError, OSError, IndexError, SystemExit) as e:
+                return self.reply(400, str(e))
+            return self.reply(200, "ok")
+
+        def log_message(self, *args):
+            pass
+
+    for at in range(port, port + 20):
+        try:
+            server = Server(("127.0.0.1", at), Handler)
+            break
+        except OSError:
+            pass
+    else:
+        raise SystemExit(f"no free port from {port} to {port + 19}")
+
+    def watch():
+        while True:
+            time.sleep(min(60, max(0.2, idle * 900)))
+            try:
+                if time.time() - asked[0] <= idle * 3600:
+                    continue
+                moved = max((p["at"] for p in plans.summaries()), default=0)
+            except (SystemExit, OSError, ValueError):
+                moved = 0
+            if time.time() - moved > idle * 3600:
+                return server.shutdown()
+
+    state = common_dir(folder) / f"{APP}.json"
+    write_state(state, {"port": at, "pid": os.getpid(), "token": token})
+    threading.Thread(target=watch, daemon=True).start()
+    try:
+        server.serve_forever(poll_interval=0.2)
+    except KeyboardInterrupt:
+        pass
+    server.server_close()
+    mine = read_state(folder)
+    if mine and mine["token"] == token:
+        state.unlink(missing_ok=True)
+
+
+def main():
+    sys.stdout.reconfigure(encoding="utf-8")
+    ap = argparse.ArgumentParser(prog="cctoolkit plan-review", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("path", type=Path, nargs="?", default=Path("."), help="a plan, or a folder of the repository (default: the current one)")
+    ap.add_argument("--port", type=int, default=PORT, help=f"{PORT} by default, the next free one when taken")
+    ap.add_argument("--idle", type=float, default=IDLE_HOURS, help="hours without use before the server stops")
+    ap.add_argument("--no-open", action="store_true", help="print the address, open no browser")
+    ap.add_argument("--stop", action="store_true", help="stop the repository's server")
+    ap.add_argument("--serve", action="store_true", help=argparse.SUPPRESS)  # the server itself, in the foreground
+    ap.add_argument("--out", type=Path, help="write one frozen page instead")
+    a = ap.parse_args()
+    path = a.path.resolve()
+    if not path.exists():
+        raise SystemExit(f"not found: {path}")
+    plan = path if path.is_file() else None
+    top = Path(git(path.parent if plan else path, "rev-parse", "--show-toplevel").strip()).resolve()
+    if a.out:
+        if not plan:
+            raise SystemExit("--out needs a plan")
+        lang, words = load_words(top)
+        WORDS.update(words)
+        a.out.write_text(page(lang, build(plan)), encoding="utf-8", newline="\n")
+        return print(a.out.resolve().as_posix())
+    # The main checkout serves its worktrees: one of them can go without taking the server away.
+    folder = Path(kit_config.main_worktree(top.as_posix())).resolve()
+    if a.serve:
+        return serve(folder, a.port, a.idle)
+    if a.stop:
+        state = running(folder)
+        if not state:
+            return print("plan-review: not running")
+        if not stop(folder, state):
+            raise SystemExit(f"plan-review: pid {state.get('pid')} does not stop")
+        return print("plan-review: stopped")
+    try:
+        state = ensure(folder, a.port, a.idle)
+    except (SystemExit, OSError) as e:
+        print(f"page=down — {e}")
+        return sys.exit(1)
+    url = f"http://127.0.0.1:{state['port']}/" + (f"#{Live(plan, folder, '').key}" if plan else "")
+    print(f"page={url}")
+    if not a.no_open:
+        webbrowser.open(url)
+    return None
+
+
+if __name__ == "__main__":
+    main()

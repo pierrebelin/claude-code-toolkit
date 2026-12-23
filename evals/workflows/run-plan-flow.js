@@ -22,6 +22,7 @@ const agent = async (prompt, o) => {
   labels.push(o.label)
   const l = o.label
   if (l === 'preflight' && (!prompt.includes('`cctoolkit docker-up --wait 0 || true`') || !prompt.includes('; cctoolkit docker-up --wait 120`'))) console.log('WARN preflight starts or checks Docker without docker-up')
+  if (l === 'preflight' && !prompt.includes('`cctoolkit plan-review <plan> --no-open || true`')) console.log('WARN preflight does not start the plan page, or lets its failure stop the run')
   if (l === 'preflight') return { ok: true, failure: '', plan: '/r/todo/x/X-PLAN.md', root: '/r', kit: '/k', runRoot: '/r/todo/x/run', stamp: '2026-10-15-1000' }
   if (l === 'next batch') {
     const b = order[next++]

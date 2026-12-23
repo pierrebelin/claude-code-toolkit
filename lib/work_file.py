@@ -17,7 +17,7 @@ One line of JSON per event:
     {"kind": "breaker", "run": "<stamp>", "asides": [...], "decision": "stop"|"continue", "cause": "..."}
         run-plan's check of the batches set aside for a common cause
     {"kind": "ack", "batch": "F2", "ref": "<id>", "what": "note-taken"|"applied", "agent"?: "<id>"}
-        a script's answer to a line of the pane file `run/.pane.jsonl` (lib/pane_file.py)
+        a script's answer to a line of a pane file, `run/.pane.jsonl` or `run/.page.jsonl` (lib/pane_file.py)
     {"kind": "test-edit", "batch": "F2", "agent": "<id>", "cycle": "C1", "file": "<test path>", "removed": [...], "added": [...]}
         a test file a GREEN changed after the RED checkpoint, its assertion lines (`tdd.assertion`) on each
         side; written by lib/tdd_scope.py, read by `cctoolkit audit-capture`

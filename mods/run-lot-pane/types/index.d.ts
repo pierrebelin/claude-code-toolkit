@@ -211,7 +211,7 @@ export type Screen = 'run' | 'phase' | 'agent' | 'validate' | 'graph' | 'tests'
 
 export type Prompted = { kind: 'reject' | 'amend' | 'note'; target: string }
 
-export type RunFeed = { runId: string; root: string; work: string; pane: string; reports: Record<string, string> }
+export type RunFeed = { runId: string; root: string; work: string; pane: string; page?: string; reports: Record<string, string> }
 
 export type Navigation = {
   screen: Screen

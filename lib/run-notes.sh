@@ -1,8 +1,8 @@
 # Sourced by hooks/bash-dispatch.sh (PreToolUse Bash) and hooks/tdd-scope-guard.sh (PreToolUse Edit|Write):
-# a note the user leaves for a batch in the run-lot-pane mod reaches each agent of that batch at its next Bash,
+# a note the user leaves for a batch in the run-lot-pane mod or the plan-review page reaches each agent of that batch at its next Bash,
 # Edit or Write call, grafted onto the hook's own answer (lib/run_notes.py holds the why).
-# Agents only. The cached state and the pane file are read without a fork; python runs only while the agent has
-# no state yet or its batch's pane file holds a note. Never on a refusal: the note waits for the next call.
+# Agents only. The cached state and the pane files (lib/pane_file.py) are read without a fork; python runs only while the agent has
+# no state yet or one of its batch's pane files holds a note. Never on a refusal: the note waits for the next call.
 
 # run_note_ids — RN_SID, RN_AID from $HOOK_INPUT: a bash regex, jq when the payload holds either key twice.
 run_note_ids() {
@@ -23,18 +23,21 @@ run_note_ids() {
 }
 
 # run_note_due SID AID — RN_STATE set; 0 when lib/run_notes.py has something to do: no cached state yet, or the
-# batch's pane file holds a note. 1 for the main thread, an agent outside a run, a batch without a note.
+# batch's pane files hold a note. 1 for the main thread, an agent outside a run, a batch without a note.
 run_note_due() {
   RN_STATE=""
   [ -n "${2:-}" ] || return 1
   RN_STATE="/tmp/claude-runnotes-${1:-unknown}-$2"
   [ -f "$RN_STATE" ] || return 0
-  local batch="" work="" body=""
+  local batch="" work="" body="" name
   IFS=$'\t' read -r batch work <"$RN_STATE" || true
   [ "$batch" != - ] && [ -n "$work" ] || return 1
-  [ -f "${work%/*}/.pane.jsonl" ] || return 1
-  IFS= read -r -d '' body <"${work%/*}/.pane.jsonl" || true
-  case "$body" in *'"note"'*) return 0 ;; esac
+  for name in .pane.jsonl .page.jsonl; do
+    [ -f "${work%/*}/$name" ] || continue
+    body=""
+    IFS= read -r -d '' body <"${work%/*}/$name" || true
+    case "$body" in *'"note"'*) return 0 ;; esac
+  done
   return 1
 }
 
