@@ -1,6 +1,6 @@
 {
   "name": "cctoolkit-opencode",
-  "version": "3.2.2",
+  "version": "3.3.0",
   "private": true,
   "description": "cctoolkit under OpenCode V2: the kit's hooks, skills, agents and workflows, unchanged, through the adapter in opencode/. Installed by OpenCode from this Git repository at a release tag, never from npm.",
   "license": "MIT",

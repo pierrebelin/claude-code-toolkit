@@ -64,6 +64,7 @@
         "exit": 1,
         "stderr": "answers must cover exactly ['q1']"
       }
-    }
+    },
+    {"name": "a blocked batch answered on the plan page: take waits and returns the reply, once; settled keeps the saved work and the green cycle, only the cycle named is done again; the page shows it running", "cmd": "R=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}})/ans-{{SID}}; bash {{KIT}}/evals/workflows/blocked-answer-e2e.sh {{KIT}} $R 2>&1 | grep -E '^(take|page: |400|ok|settled|again|resume|class|1$|running)' | sed -e \"s#$R##g\" -e 's/ {.id.*//' | tr '\\n' ';'", "expect": {"exit": 0, "stdout": "class A{};take: PENDING;page: waiting blocked;400 this question is no longer open;ok;400 this question is no longer open;settled: no cycle C9 in /todo/cat/CAT-PLAN-F1.md;settled: work kept, cycles to do again: C2;again: PENDING;resume: 1 file(s) reapplied from refs/cctoolkit/aside/cat/F1;class A{int done;};1;running Resumed with your answer: Server None;"}}
   ]
 }

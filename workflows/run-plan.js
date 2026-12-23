@@ -6,7 +6,7 @@ export const meta = {
     { title: 'Preflight', detail: 'plan check, doctor, docker, build green, kit root, run stamp, old runs and orphan scratch folders removed; every other repo of the plan in scope (Repo column): kit.config.json, branch rule, doctor, build; a repo that packs or pins a package: its commands and the local feed' },
     { title: 'Batch', detail: 'next batch, out-of-batch check and journal in one call, run-lot; run.parallelBatches 2: an independent batch beside it, in a worktree of its own, long builds under build-lock; a batch of another repo (Repo column): that repo put on the checkout\'s branch, plan folder carried there, run there beside the batch of the checkout; a batch consuming a package (F1(package)): pinned by run-lot to its producer\'s prerelease before its first cycle' },
     { title: 'Gate', detail: 'report status, plan heading, build green, one repair, a package producer packed into the local feed, batch commit, journal; a worktree batch committed there, landed on the checkout, its build checked once landed — a conflict or a red build reruns it alone; a batch of another repo gated and committed in that repo, its plan and sheet brought back' },
-    { title: 'Aside', detail: 'blocked batch: partial work saved under a git ref (and a patch to read), its saved cycles kept, tree restored to the batch start, dependents skipped — the next run puts the work back and resumes; from the second, an arbiter looks for a cause common to the batches set aside — one stops the plan' },
+    { title: 'Aside', detail: 'blocked batch: partial work saved under a git ref (and a patch to read), its saved cycles kept, tree restored to the batch start, dependents skipped — the next run puts the work back and resumes; from the second, an arbiter looks for a cause common to the batches set aside — one stops the plan. run.answerWait: the user is asked on the plan page, the other batches go on, then the run waits; the answer is written into the sheet and the batch resumes in this run' },
     { title: 'Final check', detail: 'every test suite run whole once, integration included, after the last batch, in the checkout and in each other repo a batch was committed in: reported, never blocking' },
     { title: 'Merge', detail: 'whole plan delivered, spec written against the knowledge base: run-merge, nested — its merge drafted by knowledge-merger from the spec delta and written by the run — a refusal leaves it staged, /cctoolkit:knowledge-merge shows it and writes it on confirmation' },
     { title: 'Report', detail: 'run/<stamp>.md: every decision taken without the user first, then batches, final check and journal; run lines of run/.work.jsonl removed, notification' },
@@ -48,7 +48,8 @@ const obj = (properties, optional = []) => ({
 })
 
 const REPO = obj({ repo: str, checkout: bool, batches: arr(str), pack: arr(str), use: arr(str) })
-const PREFLIGHT = obj({ ok: bool, failure: str, plan: str, root: str, kit: str, runRoot: str, stamp: str, parallel: int, repos: arr(REPO), feed: str, page: str }, ['parallel', 'repos', 'feed', 'page'])
+const ANSWER = obj({ id: str, batch: str, text: str, sheet: str, repo: str, reason: str })
+const PREFLIGHT = obj({ ok: bool, failure: str, plan: str, root: str, kit: str, runRoot: str, stamp: str, parallel: int, repos: arr(REPO), feed: str, page: str, answerWait: int, answers: arr(ANSWER) }, ['parallel', 'repos', 'feed', 'page', 'answerWait', 'answers'])
 const NEXT = obj({
   kind: { type: 'string', enum: ['END', 'WAITING', 'BATCHES', 'ERROR'] },
   line: str,
@@ -176,10 +177,10 @@ const pre = await agent(
     `Plan argument: \`${words[0]}\`.`,
     '1. `plan` = absolute path of the plan (`realpath`; under Git Bash on Windows `cygpath -m "$(realpath <p>)"`, a `C:/…` path the Write tool reads), `root` = `git rev-parse --show-toplevel`, `kit` = `cctoolkit root`.',
     '2. First, one call: `cctoolkit docker-up --wait 0 || true` (Docker Desktop boots during the build, no wait loop).',
-    `   Then in one message, from \`root\`: \`cctoolkit plan-next-batch <plan> --check\`, \`cctoolkit plan-next-batch <plan>${scope ? ' ' + scope : ''} --repos\` (→ \`repos\` = the \`repos\` array of the JSON line it prints, each object as-is; empty when it fails), \`cctoolkit config package-feed\` (→ \`feed\`, empty when nothing printed), \`cctoolkit doctor --quiet\`, \`cctoolkit config parallel-batches\` (→ \`parallel\`, 1 when it fails) and \`cctoolkit config command build\`, the build configured by kit-init (\`commands.build\`, empty for a stack without one).`,
+    `   Then in one message, from \`root\`: \`cctoolkit plan-next-batch <plan> --check\`, \`cctoolkit plan-next-batch <plan>${scope ? ' ' + scope : ''} --repos\` (→ \`repos\` = the \`repos\` array of the JSON line it prints, each object as-is; empty when it fails), \`cctoolkit config package-feed\` (→ \`feed\`, empty when nothing printed), \`cctoolkit doctor --quiet\`, \`cctoolkit config parallel-batches\` (→ \`parallel\`, 1 when it fails), \`cctoolkit config answer-wait\` (→ \`answerWait\`, 0 when it fails) and \`cctoolkit config command build\`, the build configured by kit-init (\`commands.build\`, empty for a stack without one).`,
     '   Then one call, from `root` (timeout 600000): the printed build command run literally, never through `eval` (the Bash guards read the command text) — `f=$(mktemp); <printed command> > "$f" 2>&1; echo "build=$?"; grep -m1 -iE \'(^|[^a-z])error([^a-z]|$)\' "$f"; rm -f "$f"`, nothing printed → `echo build=none` in its place —, followed by `; cctoolkit docker-up --wait 120`.',
     '3. `--check` exit ≠ 0, a doctor `FAIL` line, a `docker=` line other than `docker=ready…` or `docker=absent`, or `build` neither 0 nor `none` → `ok: false`, `failure` = the failing line verbatim (for the build: `build=<code>` followed by the first error line, the working tree must compile before any batch starts), `runRoot` and `stamp` empty, stop. No test suite runs here: each batch runs the tests its diff reaches, in its own global green.',
-    `4. Otherwise \`stamp\` = \`$(date +%Y-%m-%d-%H%M)\`, \`runRoot\` = \`<plan folder>/run\` (absolute). One call: \`cctoolkit batch-repo prune >/dev/null; cctoolkit run-work purge <runRoot> <stamp> && cctoolkit run-validate apply <runRoot>/.work.jsonl && cctoolkit run-work journal <runRoot>/.work.jsonl <stamp> "start $(date '+%Y-%m-%d %H:%M') — plan <plan> — scope ${scope || 'whole plan'}"\` (batch-repo prune: a plan folder a stopped run left in another repo brought back; purge: older layouts migrated, lines no run needs dropped, the 3 most recent runs kept; run-validate: the answers given in the run-lot-pane mod written into the sheets). \`ok: true\`, \`failure\` empty.`,
+    `4. Otherwise \`stamp\` = \`$(date +%Y-%m-%d-%H%M)\`, \`runRoot\` = \`<plan folder>/run\` (absolute). One call: \`cctoolkit run-question take <runRoot>/.work.jsonl 2>/dev/null; cctoolkit batch-repo prune >/dev/null; cctoolkit run-work purge <runRoot> <stamp> && cctoolkit run-validate apply <runRoot>/.work.jsonl && cctoolkit run-work journal <runRoot>/.work.jsonl <stamp> "start $(date '+%Y-%m-%d %H:%M') — plan <plan> — scope ${scope || 'whole plan'}"\` (run-question take: the answers given since the last run ended, \`answers\` = the array of the JSON line it prints, each object as-is, empty on \`PENDING\`; batch-repo prune: a plan folder a stopped run left in another repo brought back; purge: older layouts migrated, lines no run needs dropped, the 3 most recent runs kept; run-validate: the answers given in the run-lot-pane mod written into the sheets). \`ok: true\`, \`failure\` empty.`,
     '5. Last, one call: `cctoolkit plan-review <plan> --no-open || true` → `page` = what follows `page=` when it is an `http` address, empty otherwise. The page is a convenience: its failure never changes `ok`.',
   ].join('\n'),
   { schema: PREFLIGHT, phase: 'Preflight', label: 'preflight', ...SHELL },
@@ -363,12 +364,21 @@ async function putAside(b, result, entry, failure, at = null) {
   // `action`: what run-lot's stop calls for, its resume command dropped — here the plan is relaunched.
   aside.push({ batch: b.batch, reason: failure, action: String(result.next || '').replace(/; then \/cctoolkit:\S+ .*$/, ''), patch: entry.patch, report: result.report || null, restored: back ? back.detail || '' : '' })
   log(`→ ${b.batch} set aside, tree restored — ${failure}`)
+  await askUser(b, aside[aside.length - 1], at)
   if (aside.length >= 2) {
     const b2 = await checkBreaker()
-    const decision = b2 && b2.commonCause ? 'stop' : 'continue'
+    const common = b2 && b2.commonCause
+    // Asked for, a shared cause waits for the user's answer before any other batch it could reach.
+    const waits = common && waiting().length > 0
+    const decision = waits ? 'wait' : common ? 'stop' : 'continue'
     await agent(`${FRAME}\n\nOne call, nothing else:\n\n${breakerLine(decision, b2)}`, { schema: obj({ ok: bool }), phase: 'Aside', label: 'breaker line', ...SHELL }).catch(() => null)
+    if (common) breaker = b2
+    if (waits) {
+      paused = true
+      log(`breaker: common cause (${b2.cause}) — waiting for your answer before any other batch`)
+      return false
+    }
     if (decision === 'stop') {
-      breaker = b2
       stop = `common cause across the batches set aside (${b2.batches.join(', ') || aside.map(x => x.batch).join(', ')}): ${b2.cause}`
       log(`breaker: ${stop}`)
       await journal(`⛔ ${stop}`)
@@ -386,6 +396,106 @@ async function sealed(b, entry, at = null) {
   else if (/committed whole/.test(s.commit)) toReview.push({ batch: b.batch, step: 'Gate', text: s.commit })
   if (!at || repoTrees.has(at)) log(`→ ${b.batch} ✅ (${ran.length})${s && s.ok ? ` — ${s.commit.split(':')[0]}` : ' — not committed'}${at ? ` in ${at}` : ''}`)
   return s
+}
+
+// --- A batch set aside asks the user (`run.answerWait` minutes, 0: never). Its question is a line of the work file,
+// answered on the plan page or by `cctoolkit run-question answer`; the batches that do not depend on it go on, the
+// answers are looked at between two batches, and the run waits only once nothing else can run. An answer is written
+// into the sheet, then the batch leaves `aside`: `plan-next-batch` gives it back and run-lot resumes its saved work.
+const WAIT_MIN = Math.max(0, Number(pre.answerWait) || 0)
+const POLL_MIN = 9
+let paused = false
+const waiting = () => aside.filter(x => x.asked)
+
+async function askUser(b, entry, at = null) {
+  if (!WAIT_MIN) return
+  const repo = at && repoTrees.has(at) ? at : ''
+  const base = { batch: b.batch, sheet: slashed(b.sheet), repo, kind: 'stop', context: entry.reason }
+  const q = await agent(
+    [
+      `Workflow run-plan: batch ${b.batch} is blocked, the user is asked how to go on. Read only, no Git command that writes, never AskUserQuestion: your question is shown on the plan page. Prose in the docs language of \`kit.config.json\`.`,
+      '',
+      `Reason: ${entry.reason}${entry.action ? ` — to do: ${entry.action}` : ''}. Sheet: \`${slashed(b.sheet)}\`.${entry.report ? ` Report: \`${entry.report}\`, its \`Reason:\` line and \`## To validate\` section only.` : ''}`,
+      '1. Find what the user must settle: the cycle of the sheet the reason names, the rule of the spec it carries, at most the one or two code files the reason names.',
+      '2. `question` = that decision in one or two sentences a reader who has not followed the run understands: what blocks, what must be chosen; no agent name, no step name. A technical stop (a tool, a service, a suite) → what is broken and what to check. `options` = two or three answers that each settle it, one sentence each, complete on their own (they are written into the sheet as they are), none for a technical stop. `recommendation` = the option you would take, verbatim, empty without a reason to prefer one.',
+      `3. One call: \`cctoolkit run-question ask ${work} ${b.batch} <<'QUESTION'\`, then on one line the JSON \`${JSON.stringify(base).slice(0, -1)},"questions":[{"id":"q1","severity":"Blocking","question":<question>,"evidence":"","options":<options>,"recommendation":<recommendation>}]}\`, then \`QUESTION\`. \`ok\` = exit 0, \`detail\` = the id it printed.`,
+    ].join('\n'),
+    { schema: OK, phase: 'Aside', label: `ask ${b.batch}`, model: 'sonnet', effort: 'medium' },
+  ).catch(() => null)
+  entry.asked = !!(q && q.ok)
+  log(entry.asked ? `? ${b.batch} waits for your answer${planPage ? `: ${planPage}` : ` — cctoolkit run-question answer ${work} ${q.detail} '[{"id":"q1","text":"…"}]'`}` : `${b.batch}: question not asked (${q ? q.detail : 'agent without result'})`)
+}
+
+// The answer written into the sheet, and the saved work told it still holds. Null, or why the batch stays aside.
+async function settleAnswer(a) {
+  const ack = `cctoolkit run-work append ${work} <<'RESUMED'\n${JSON.stringify({ kind: 'ack', batch: a.batch, ref: a.id, what: 'resumed', text: a.text })}\nRESUMED`
+  const at = a.repo ? `cd '${a.repo}' && export CLAUDE_PROJECT_DIR='${a.repo}' && ` : ''
+  const retry = a.text === 'RETRY'
+  const s = retry
+    ? await agent(`${FRAME}\n\nOne call, nothing else:\n\n${ack}\n\n\`ok\` = exit 0, \`detail\` empty.`, { schema: OK, phase: 'Aside', label: `retry ${a.batch}`, ...SHELL }).catch(() => null)
+    : await agent(
+      [
+        'Workflow run-plan: the user answered the question of a blocked batch; write the answer where the batch reads it, then the run resumes it. Edit only the files of the plan folder, never code nor tests, never a Git command that writes, never AskUserQuestion. Prose in the docs language of `kit.config.json`.',
+        '',
+        `Batch ${a.batch}, sheet \`${a.sheet}\`. It stopped on: ${a.reason}.`,
+        `The user's answer, the authority on this point, over the sheet and the spec: ${JSON.stringify(a.text)}`,
+        '1. Read the sheet, and in the spec of the folder (`SPEC-*.md`) the rules the blocked cycles carry.',
+        `2. In the sheet: add the answer to \`decisions\` of every cycle of the \`## Cycles\` block it touches, correct in them whatever it contradicts (behaviour, expected values, contracts), and add the row \`| Hn | <answer> | ${USER} |\` under \`## Assumptions\`. A rule of the spec it contradicts → that rule's line corrected, nothing else.`,
+        `3. \`cctoolkit sheet-cycles ${a.sheet} --index\` until it exits 0.`,
+        `4. One call: \`${at}cctoolkit batch-baseline settled ${work} ${a.batch} --sheet ${a.sheet} --redo <ids>\`, \`<ids>\` = every cycle changed in step 2, comma separated (none → no \`--redo\`): the other cycles keep their work. The answer makes the code already written wrong as a whole → skip this call: the batch starts over.`,
+        `5. One call:\n\n${ack}`,
+        '`ok` true once every step passed, `detail` = the cycles changed, one line; otherwise `ok` false, `detail` = the failure.',
+      ].join('\n'),
+      { schema: OK, phase: 'Aside', label: `answer ${a.batch}`, model: 'sonnet', effort: 'medium' },
+    ).catch(() => null)
+  return s && s.ok ? null : s ? s.detail : 'agent without result'
+}
+
+// The questions answered now, or within `run.answerWait` when `wait`: true when a batch goes back to the queue.
+async function answered(wait) {
+  let calls = wait ? Math.ceil(WAIT_MIN / POLL_MIN) : 1
+  if (wait && waiting().length) {
+    log(`waiting for your answer (${WAIT_MIN} min at most): ${waiting().map(x => x.batch).join(', ')}${planPage ? ` — ${planPage}` : ''}`)
+  }
+  while (calls > 0 && waiting().length) {
+    const n = Math.min(calls, 6)
+    calls -= n
+    const take = `cctoolkit run-question take ${work} --batches ${waiting().map(x => x.batch).join(',')} --seconds ${wait ? POLL_MIN * 60 : 0}`
+    const got = await agent(
+      [
+        FRAME,
+        '',
+        `Run \`${take}\`${wait ? `, Bash timeout 600000. It prints \`PENDING\` → the same call again, ${n} calls at most, nothing between them` : ', once'}.`,
+        '`answers` = the array of the JSON line it printed, each object as-is, empty on `PENDING`.',
+      ].join('\n'),
+      { schema: obj({ answers: arr(ANSWER) }), phase: 'Aside', label: wait ? 'wait answer' : 'look for answers', ...SHELL },
+    ).catch(() => null)
+    let resumed = false
+    for (const a of got ? got.answers : []) {
+      const entry = waiting().find(x => x.batch === a.batch)
+      if (!entry) continue
+      entry.asked = false
+      if (a.text === 'STOP') { log(`${a.batch} left aside on your answer`); continue }
+      const failure = await settleAnswer(a)
+      if (failure) {
+        toReview.push({ batch: a.batch, step: 'Set aside', text: `your answer was not written into the sheet, the batch stays aside: ${failure}` })
+        log(`${a.batch}: answer not applied — ${failure}`)
+        continue
+      }
+      aside.splice(aside.indexOf(entry), 1)
+      for (let i = ran.length - 1; i >= 0; i--) if (ran[i].batch === a.batch) ran.splice(i, 1)
+      for (const k of Object.keys(unpacked)) delete unpacked[k]
+      serialOnly.add(a.batch)
+      resumed = true
+      log(`↺ ${a.batch} resumes with your answer: ${a.text}`)
+    }
+    if (resumed) {
+      paused = false
+      breaker = null
+      return true
+    }
+  }
+  return false
 }
 
 // The batch that may run beside `b`, or null: the second of `plan-next-batch --parallel` when its first is `b`.
@@ -500,6 +610,7 @@ async function unrun(o, why) {
   aside.push({ batch: o.batch, reason: why, patch: null, report: null, restored: '' })
   log(`→ ${o.batch} set aside — ${why}`)
   await journal(`${o.batch} ✗ — set aside — ${why}`)
+  await askUser(o, aside[aside.length - 1])
 }
 
 // Preflight of one repository of the plan (`plan-next-batch --repos`), before any batch: another repository is
@@ -671,12 +782,28 @@ for (const r of pre.repos || []) {
   }
 }
 
+// Answers given after the last run stopped waiting: written before the first batch.
+for (const a of pre.answers || []) {
+  if (a.text === 'STOP') continue
+  const failure = await settleAnswer(a)
+  if (failure) toReview.push({ batch: a.batch, step: 'Start', text: `your answer to its question was not written into the sheet: ${failure}` })
+}
+
 while (!stop) {
+  if (waiting().length) await answered(paused)
+  if (paused) {
+    stop = `common cause across the batches set aside (${breaker.batches.join(', ') || aside.map(x => x.batch).join(', ')}): ${breaker.cause}`
+    await journal(`⛔ ${stop}`)
+    break
+  }
   phase('Batch')
   const next = await nextBatches()
   if (!next) { stop = 'plan-next-batch without result'; break }
   held = next.held || []
-  if (next.kind === 'END') break
+  if (next.kind === 'END') {
+    if (await answered(true)) continue
+    break
+  }
   if (next.kind !== 'BATCHES') { stop = next.line; break }
 
   const b = next.batches.find(x => samePath(x.repo, pre.root))
@@ -834,7 +961,7 @@ if (!reason && !scope && ran.some(r => r.status === DONE)) {
 const archivedTo = ((closed && closed.archived) || '').match(/^archived: (\S+)/)
 const planDir = slashed(pre.plan).replace(/\/[^/]*$/, '')
 
-const RESTART = `A blocked batch never ends the plan: its partial work is kept under \`refs/cctoolkit/aside/<plan folder>/FX\` (and \`run/<stamp>-aside-FX.patch\` to read), the tree goes back to the last batch commit (files the user modified before the batch left as they are), its saved cycles stay and the plan goes on with every batch that does not depend on it; \`${BLOCKED}\` here means batches were set aside (listed in \`setAside\` with their dependents) or the run met a technical stop (\`reason\`). The arbiter settles what it can, a question waits 10 min then takes its recommendation, so a batch is set aside for a technical stop, a production Blocking the audit fixes did not lift, a \`STOP\` answer, a question without answer nor recommendation, a step still stopped after its last attempt, or a gate still red after its repair. From the second batch set aside, an arbiter compares the reasons: a cause shared with an earlier one stops the plan, named under \`## Plan stopped — common cause\` of the run report with what to fix in the spec or the plan first. Fix the cause: write the decision into \`decisions\` of the cycles it touches in the \`## Cycles\` block of the batch sheet (and as \`Hn\` marked \`${USER}\`), or answer in the run-lot-pane mod, then launch a new run-plan: batches ✅ DONE are skipped, a batch set aside gets its work back and resumes from its saved cycles (a file that no longer merges: it starts over, listed to validate). Never \`resumeFromRunId\`: replay re-runs finished work.`
+const RESTART = `A blocked batch never ends the plan: its partial work is kept under \`refs/cctoolkit/aside/<plan folder>/FX\` (and \`run/<stamp>-aside-FX.patch\` to read), the tree goes back to the last batch commit (files the user modified before the batch left as they are), its saved cycles stay and the plan goes on with every batch that does not depend on it; \`${BLOCKED}\` here means batches were set aside (listed in \`setAside\` with their dependents) or the run met a technical stop (\`reason\`). A batch is set aside for a technical stop, a production Blocking the audit fixes did not lift, a step still stopped after its last attempt, or a gate still red after its repair; the user is then asked on the plan page and the run waits \`run.answerWait\` minutes, so a batch listed here had no answer in time, or was left aside. An answer given on the page now is applied by the next run-plan. From the second batch set aside, an arbiter compares the reasons: a cause shared with an earlier one stops the plan, named under \`## Plan stopped — common cause\` of the run report with what to fix in the spec or the plan first. Fix the cause: write the decision into \`decisions\` of the cycles it touches in the \`## Cycles\` block of the batch sheet (and as \`Hn\` marked \`${USER}\`), or answer in the run-lot-pane mod, then launch a new run-plan: batches ✅ DONE are skipped, a batch set aside gets its work back and resumes from its saved cycles (a file that no longer merges: it starts over, listed to validate). Never \`resumeFromRunId\`: replay re-runs finished work.`
 
 return {
   status: reason ? BLOCKED : DONE,

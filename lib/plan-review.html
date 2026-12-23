@@ -29,12 +29,12 @@ summary{cursor:pointer;list-style:none}summary::-webkit-details-marker{display:n
 .t>summary{display:grid;grid-template-columns:84px minmax(0,1fr);gap:10px;padding:5px 4px}
 .k{font-size:12px;border-radius:3px;padding:1px 6px;justify-self:start;align-self:start;margin-top:2px;white-space:nowrap;color:var(--mute);background:var(--soft)}
 .k.added,.k.green{color:var(--add);background:var(--addbg)}.k.removed,.k.missing,.k.blocked{color:var(--del);background:var(--delbg)}.k.assert,.k.snapshot,.k.warn,.k.red{color:var(--chg);background:var(--chgbg)}
-.sub>summary{color:var(--accent);padding:6px 4px;font-size:14px}
+.sub>summary{color:var(--accent);padding:6px 4px;font-size:14px}.sub>summary::before{content:"▸";display:inline-block;width:16px}.sub[open]>summary::before{content:"▾"}
 pre{margin:4px 0 14px;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:4px;overflow:auto;max-height:480px;font:12.5px/1.5 "Cascadia Code",Consolas,monospace}
 pre span{display:block;min-height:1.5em;width:max-content;min-width:100%}pre .p{color:var(--add);background:var(--addbg)}pre .m{color:var(--del);background:var(--delbg)}pre .h{color:var(--mute)}
 .path{overflow-wrap:anywhere;padding-left:4px}
 input,textarea,select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 10px}
-input[type=search]{width:min(300px,100%)}textarea{width:100%;min-height:74px;margin:8px 0;resize:vertical}
+input[type=search]{width:min(300px,100%)}textarea{width:100%;min-height:56px;margin:8px 0;resize:vertical}
 .send{background:var(--accent);color:var(--panel);border:0;border-radius:4px;padding:7px 16px}.send:disabled{opacity:.5;cursor:default}
 .live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--mute);margin-right:6px}.live.on{background:var(--add)}.live.off{background:var(--del)}
 .link{border:0;background:none;padding:0;text-align:left;font-weight:inherit}.link:hover{color:var(--accent);text-decoration:underline}
@@ -43,8 +43,9 @@ input[type=search]{width:min(300px,100%)}textarea{width:100%;min-height:74px;mar
 select{font-weight:600;max-width:min(640px,100%);text-overflow:ellipsis}.home{grid-template-columns:minmax(0,1fr)}.home #nav{display:none}.home main{margin:0 auto;width:100%}
 .load{display:grid;justify-items:center;gap:14px;padding:18vh 16px;text-align:center}.load i{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:tour .9s linear infinite}
 @keyframes tour{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.load i{animation-duration:4s}}
-.bar .run{background:var(--accent)}.plan{padding:16px 0;border-top:1px solid var(--line)}.plan p{margin-top:8px;overflow-wrap:anywhere}
+.bar .run{background:var(--accent)}.plan{padding:16px 0;border-top:1px solid var(--line)}.plan:first-child{border-top:0}.plan p{margin-top:8px;overflow-wrap:anywhere}
 .box.stop{border-left:4px solid var(--del)}.box.stop p{margin-top:6px;overflow-wrap:anywhere}
+.q{font-weight:600}.ask{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.box.stop .ask>p:first-child{margin-top:0}.ask .on{color:var(--accent);font-weight:600}.opts{display:grid;gap:6px;margin-top:10px}.opts .btn{text-align:left;padding:8px 12px;font-size:14px}.opts .k{margin-left:8px}
 .cmd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:10px}.cmd code{font:12.5px/1.5 "Cascadia Code",Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 8px;overflow-wrap:anywhere;min-width:0}
 .btn{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px 12px;font-size:13px}.btn:hover{background:var(--soft)}.btn[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}.btn:disabled{opacity:.5;cursor:default}
 .ans{margin:8px 0 12px;padding-left:4px}.ans>div{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.ans textarea{min-height:56px}
@@ -62,7 +63,24 @@ select{font-weight:600;max-width:min(640px,100%);text-overflow:ellipsis}.home{gr
 .ev>.small{padding-top:1px}.ev>i{position:relative;border-left:2px solid var(--line);margin-left:5px}
 .ev>i::before{content:"";position:absolute;left:-7px;top:5px;width:12px;height:12px;border-radius:50%;background:var(--mute);border:2px solid var(--bg)}
 .ev>i.green::before{background:var(--add)}.ev>i.red::before{background:var(--amber)}.ev>i.bad::before{background:var(--del)}.ev>div{padding-bottom:16px}.ev p{margin-top:2px}
-@media(max-width:760px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}nav{display:flex;overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--line);padding:0}nav button{display:flex;flex:none;width:auto;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}nav button[aria-current=true]{border-bottom-color:var(--accent)}nav span{display:none}.t>.path{padding-left:4px}.judge,.box{padding-left:12px;padding-right:12px}main{padding:18px 16px}header{padding:12px 16px}}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;white-space:nowrap;color:var(--mute);background:var(--bg);border:1px solid var(--line)}
+.st::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.st.done{color:var(--add);background:var(--addbg);border-color:transparent}.st.running{color:var(--accent);background:var(--soft);border-color:transparent}.st.blocked{color:var(--del);background:var(--delbg);border-color:transparent}.st.nocommit,.st.wip{color:var(--chg);background:var(--chgbg);border-color:transparent}
+.st.running::before,.live.on{animation:beat 2s ease-in-out infinite}@keyframes beat{50%{opacity:.35}}@media(prefers-reduced-motion:reduce){.st.running::before,.live.on{animation:none}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0}
+.kpi{display:block;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 16px}.kpi>*{display:block}button.kpi:hover{border-color:currentColor}
+.kpi b{font-size:26px;line-height:1.25;font-variant-numeric:tabular-nums}.kpi b small{font-size:16px;font-weight:400;color:var(--mute)}
+.kpi.bad{background:var(--delbg);border-color:var(--del)}.kpi.warn{background:var(--chgbg);border-color:var(--amber)}.kpi.bad .mute,.kpi.warn .mute{color:inherit}
+.track{display:flex;gap:4px;overflow-x:auto;padding:2px}.track button{flex:1 0 34px;border:0;background:none;padding:0 0 2px;font-size:12px;color:var(--mute)}.track button:hover{color:var(--ink)}
+.track i{display:block;height:8px;border-radius:2px;background:var(--line);margin-bottom:4px}.track .done i{background:var(--add)}.track .nocommit i{background:var(--amber)}.track .running i{background:var(--accent)}.track .blocked i{background:var(--del)}.track .running,.track .blocked{color:var(--ink);font-weight:600}
+.grp{display:flex;gap:8px;align-items:center;scroll-margin-top:76px}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:0 18px}.list .lot:first-child{border-top:0}
+.now{margin-top:10px;padding:8px 12px;border-radius:4px;background:var(--soft);overflow-wrap:anywhere}.now b{color:var(--accent)}.now p{margin-top:2px}
+.steps{list-style:none;padding:0}.steps li{display:grid;grid-template-columns:20px minmax(0,1fr)}.steps i{font-style:normal;font-weight:700;color:var(--mute)}.steps .green i{color:var(--add)}.steps .red i{color:var(--chg)}.steps .red{font-weight:600}.steps .green{color:var(--mute)}
+.head{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px}
+.cnt{display:inline-block;min-width:20px;text-align:center;font-size:12px;font-weight:600;border-radius:99px;padding:1px 7px;margin-left:6px;color:var(--mute);background:var(--soft)}.cnt.bad{color:var(--del);background:var(--delbg)}.cnt.warn{color:var(--chg);background:var(--chgbg)}nav .cnt{margin:0;align-self:start}
+header{position:sticky;top:0;z-index:2}@media(min-width:761px){nav{position:sticky;top:62px;align-self:start;height:calc(100vh - 62px);overflow-y:auto}}
+@media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}.kpi{padding:10px 12px}header{position:static}.grp{scroll-margin-top:8px}.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}nav{display:flex;overflow-x:auto;scrollbar-width:thin;border-right:0;border-bottom:1px solid var(--line);padding:0}nav button{display:flex;flex:none;width:auto;padding:8px 12px;border-left:0;border-bottom:3px solid transparent}nav button[aria-current=true]{border-bottom-color:var(--accent)}nav span{display:none}.t>.path{padding-left:4px}.judge,.box{padding-left:12px;padding-right:12px}main{padding:18px 16px}header{padding:12px 16px}}
 </style></head><body>
 <header><h1 id="title"></h1><select id="plans" aria-label="Plan shown" hidden></select><span class="small mute" id="fresh" role="status"></span>
 <input type="search" id="q" aria-label="Filter"></header>
@@ -124,10 +142,10 @@ function answering(b,id){const e=entries(b).find(x=>x.id===id);if(!e||!LIVE)retu
  if(a?.applied&&a.decision!=='keep'&&!a.relaunch)box.append(el('p',{className:'mute small',textContent:L('Kept in the sheet. The batch is delivered and this answer names no cycle: a run would redo nothing. To change its code: {0}','/cctoolkit:fix-bug')}));
  if(a?.relaunch)box.append(command(a.relaunch.startsWith('/run-plan ')?D.relaunch:a.relaunch));
  return box}
-const choiceRows=b=>choices(b).filter(e=>match(b.title,e.step,e.text)).map(e=>fold('e:'+e.id,'t g',[e.answer?saidChip(e.answer):el('span',{className:'k '+(e.irreversible?'missing':''),textContent:e.irreversible?L('irreversible'):L('to confirm')}),el('span',{textContent:e.text})],()=>[small(e.step),e.why&&small(e.why),answering(b,e.id)].filter(Boolean),!!asked[pk+'|'+e.id]));
+const choiceRows=b=>ranked(choices(b).filter(e=>match(b.title,e.step,e.text)),e=>e.answer?2:e.irreversible?0:1).map(e=>fold('e:'+e.id,'t g',[e.answer?saidChip(e.answer):el('span',{className:'k '+(e.irreversible?'missing':''),textContent:e.irreversible?L('irreversible'):L('to confirm')}),el('span',{textContent:e.text})],()=>[small(e.step),e.why&&small(e.why),answering(b,e.id)].filter(Boolean),!!asked[pk+'|'+e.id]));
 const applyHint=b=>entries(b).some(e=>e.answer&&!e.answer.applied)?[el('p',{className:'mute small',style:'margin-top:12px',textContent:L('Your answers are applied when the plan is run again, or now with:')}),command(D.apply)]:[];
 const blind=b=>!b.report||b.stale;
-const gapRows=b=>gaps(b).filter(g=>match(b.title,g.text)).map(g=>fold('g:'+b.id+g.text,'t g',[answered(b,g.entry)?saidChip(answered(b,g.entry)):el('span',{className:'k '+g.cls,textContent:g.chip}),el('span',{textContent:g.text})],()=>[...g.more.filter(Boolean).map(small),answering(b,g.entry)].filter(Boolean),!!asked[pk+'|'+g.entry]));
+const gapRows=b=>ranked(gaps(b).filter(g=>match(b.title,g.text)),g=>answered(b,g.entry)?2:g.cls==='missing'?0:1).map(g=>fold('g:'+b.id+g.text,'t g',[answered(b,g.entry)?saidChip(answered(b,g.entry)):el('span',{className:'k '+g.cls,textContent:g.chip}),el('span',{textContent:g.text})],()=>[...g.more.filter(Boolean).map(small),answering(b,g.entry)].filter(Boolean),!!asked[pk+'|'+g.entry]));
 const surprise=b=>b.state==='wip'?[]:[...b.behaviours.flatMap(x=>x.tests),...b.unexpected].filter(t=>!t.planned&&['assert','snapshot','removed'].includes(t.kind));
 const tests=b=>b.behaviours.flatMap(x=>x.tests);
 const others=b=>b.unexpected.length+b.neutral.length;
@@ -136,8 +154,30 @@ const tally=ts=>{const c=k=>ts.filter(t=>k.includes(t.kind)).length;return[[c(['
 const waits=b=>(b.deps||[]).map(id=>D.batches.find(x=>x.id===id)).filter(x=>x&&x.state!=='done'&&x.state!=='nocommit');
 const waitLine=b=>{const w=waits(b);return b.state==='todo'&&w.length>0&&el('span',{className:w.some(x=>x.state==='blocked')?'bad':'mute',textContent:L('Waits for {0}',w.map(x=>x.id+(x.state==='todo'?'':' ('+STATE[x.state].toLowerCase()+')')).join(', '))})};
 const holds=b=>{const on=new Set([b.id]);for(let n=0;n!==on.size;){n=on.size;for(const x of D.batches)if(x.state==='todo'&&x.deps.some(d=>on.has(d)))on.add(x.id)}on.delete(b.id);return D.batches.filter(x=>on.has(x.id)).map(x=>x.id)};
-const stopBox=(b,title)=>{const h=holds(b);return el('section',{className:'box stop'},el('h3',{},title?el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>go(b.id)}):L('This batch is blocked')),el('p',{textContent:b.blocked}),
- h.length>0&&el('p',{className:'mute small',textContent:L('Held back: {0}',h.join(', '))}),el('p',{className:'mute small',textContent:L('Settle the cause in the spec or the sheet, then run the plan again: it resumes this batch.')}),command(D.relaunch))};
+// What a blocked batch asks: an option or the user's own words, taken by the run that waits, the running one or the next.
+const SPOKEN={RETRY:L('try again as it is'),STOP:L('leave it aside')};
+const RUN={waiting:L('The run waits for you: the batch resumes as soon as you answer.'),on:L('The other batches go on. This one resumes right after the batch under way.'),off:L('The run is over: your answer is applied when the plan is run again.')};
+const isOpen=b=>b.state==='blocked'&&!(b.question&&b.question.answer);
+function asking(b){const q=b.question,k=pk+'|'+q.id,w=asked[k]||{text:''},box=el('div',{className:'ask'});
+ if(q.answer)return el('div',{className:'ask'},el('p',{},el('b',{textContent:L('Your answer')+COLON}),SPOKEN[q.answer]||q.answer),q.answer!=='STOP'&&el('p',{className:'small mute',textContent:D.run==='waiting'?L('The batch resumes.'):RUN[D.run]}),(D.run==='off')&&command(D.relaunch));
+ const send=async text=>{if(!text.trim())return $('q-'+q.id).focus();for(const x of box.querySelectorAll('button'))x.disabled=true;try{await post('/reply',{batch:b.id,id:q.id,text});delete asked[k];render()}catch(x){asked[k]={text:w.text,error:x.message};render()}};
+ const ta=el('textarea',{id:'q-'+q.id,value:w.text,placeholder:L('Your decision, in your own words'),ariaLabel:L('Your decision, in your own words')});ta.oninput=()=>{asked[k]={text:ta.value}};
+ box.append(el('p',{className:'small '+(D.run==='waiting'?'on':'mute'),textContent:RUN[D.run]}),
+  q.options.length>0&&el('div',{className:'opts'},...q.options.map(o=>{const x=el('button',{className:'btn',onclick:()=>{asked[k]={text:o};render()}},o,o===q.best&&el('span',{className:'k green',textContent:L('recommended')}));x.setAttribute('aria-pressed',w.text===o);x.disabled=!LIVE;return x})),
+  ta,el('div',{className:'cmd'},el('button',{className:'send',disabled:!LIVE,textContent:D.run==='off'?L('Save my answer'):L('Answer and resume'),onclick:()=>send(ta.value)}),el('button',{className:'btn',disabled:!LIVE,textContent:L('Try again as it is'),title:L('The cause is fixed outside the plan: a service started, a tool installed.'),onclick:()=>send('RETRY')}),el('button',{className:'btn',disabled:!LIVE,textContent:L('Leave it aside'),onclick:()=>send('STOP')})),
+  w.error&&el('p',{className:'bad small',role:'alert',textContent:L('Answer not saved: {0}',w.error)}));
+ for(const x of [...box.childNodes])if(x.nodeType===3)x.remove();return box}
+const stopBox=(b,title)=>{const h=holds(b),q=b.question;return el('section',{className:'box stop'},title&&pill('blocked'),el('h3',{style:title?'margin-top:8px':''},title?el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>go(b.id)}):L('This batch is blocked')),q&&el('p',{className:'q',textContent:q.text}),el('p',{className:q?'mute small':'',textContent:b.blocked}),
+ h.length>0&&el('p',{className:'mute small',textContent:L('Held back: {0}',h.join(', '))}),...(q?[asking(b)]:[el('p',{className:'mute small',textContent:L('Settle the cause in the spec or the sheet, then run the plan again: it resumes this batch.')}),command(D.relaunch)]))};
+const pill=s=>el('span',{className:'st '+s,textContent:STATE[s]});
+const shipped=b=>b.state==='done'||b.state==='nocommit',greens=b=>shipped(b)?b.behaviours.length:b.behaviours.filter(x=>x.progress==='green').length;
+const STEP={green:'✓',red:'●',todo:'○'},steps=xs=>el('ul',{className:'steps'},...xs.map(x=>el('li',{className:x.progress},el('i',{role:'img',ariaLabel:PROG[x.progress],title:PROG[x.progress],textContent:STEP[x.progress]}),el('span',{textContent:x.text}))));
+// What a running batch is on: its last event, and the refusals since its last red or green test.
+const nowBox=b=>{const at=b.events.findLastIndex(e=>e.step==='red'||e.step==='green'),e=b.events[at]||b.events.at(-1);if(b.state!=='running'||!e)return null;
+ const later=b.events.slice(at+1).filter(x=>x!==e).slice(-2);
+ return el('div',{className:'now'},el('b',{textContent:L('Now')+COLON}),e.ref||e.text,el('span',{className:'mute small'},' · ',...(e.ref?[e.text,' · ']:[]),ago(e.at)),...later.map(x=>el('p',{className:'small '+(x.bad?'bad':'warn')},x.text)))};
+// The most serious first, what is already answered last.
+const ranked=(a,rank)=>[...a].sort((x,y)=>rank(x)-rank(y));
 const ul=a=>el('ul',{},...a.map(x=>el('li',{textContent:x})));
 const time=s=>{const d=new Date(s*1000),j=d.toDateString()===new Date().toDateString();return(j?'':d.toLocaleDateString(LOCALE,{day:'2-digit',month:'2-digit'})+' ')+d.toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'})};
 
@@ -174,7 +214,7 @@ function passes(b){const out=[],last=new Map();for(const e of b.events){let g=e.
  return out.reverse()}
 function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state);if(b.state==='blocked')out.push(stopBox(b));
  if(b.behaviours.length&&(b.events.length||can)){const n=k=>b.behaviours.filter(x=>x.progress===k).length;
-  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):L('No activity'))),bar(b),
+  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):L('No activity'))),bar(b),nowBox(b),
    n('green')<b.behaviours.length&&b.state==='done'&&el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered: for the other behaviours, the journal did not record the green.')})))}
  if(can||b.notes.length){const box=el('div',{className:'box'});
   if(can){const ta=el('textarea',{id:'note',value:draft,placeholder:L('E.g. a product not found must give null, not an empty string.'),ariaLabel:L('Message to the batch')}),bt=el('button',{className:'send',textContent:L('Send to the batch'),disabled:!LIVE});
@@ -197,39 +237,47 @@ function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state
 function batch(b){
  const defs=[['beh',L('Behaviours'),b.behaviours.length,vBeh],['oth',L('Other tests'),others(b),vOther],['chk',L('To judge'),issues(b)+open(b),vCheck],['live',L('Live'),null,vLive]].filter(d=>!(b.state==='wip'&&d[0]!=='oth')&&!(b.state==='todo'&&(d[0]==='oth'||d[0]==='chk'&&!b.report)));
  const first=['running','blocked'].includes(b.state)?'live':'beh',on=defs.find(d=>d[0]===tab)||defs.find(d=>d[0]===first)||defs[0],m=el('div');
- m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('p',{className:'mute small',textContent:[STATE[b.state],b.commits.map(c=>c.sha).join(', '),b.repoName,b.state!=='running'&&b.worked>=60&&L('Work: {0}',lasted(b.worked))].filter(Boolean).join(' · ')}));
+ m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('div',{className:'head'},pill(b.state),el('span',{className:'mute small',textContent:[b.commits.map(c=>c.sha).join(', '),b.repoName,b.state!=='running'&&b.worked>=60&&L('Work: {0}',lasted(b.worked))].filter(Boolean).join(' · ')})));
  const wl=waitLine(b);if(wl)m.append(el('p',{className:'small'},wl));
  const tl=el('div',{role:'tablist'});
- for(const d of defs){const t=el('button',{role:'tab',textContent:d[1]+(d[2]===null?'':' ('+d[2]+')')});t.setAttribute('aria-selected',d===on);if(d[0]==='chk'&&d[2])t.classList.add(issues(b)?'bad':'warn');t.onclick=()=>{const y=scrollY;go(b.id,d[0]);scrollTo(0,y)};tl.append(t)}
+ for(const d of defs){const t=el('button',{role:'tab',textContent:d[1]});if(d[2])t.append(el('span',{className:'cnt '+(d[0]!=='chk'?'':issues(b)?'bad':'warn'),textContent:d[2]}));t.setAttribute('aria-selected',d===on);t.onclick=()=>{const y=scrollY;go(b.id,d[0]);scrollTo(0,y)};tl.append(t)}
  m.append(tl,el('div',{role:'tabpanel'},...on[3](b)));return m}
 // One batch of the overview; null when the filter leaves nothing of it.
 function lot(b){const all=match(b.title,b.id),bs=b.behaviours.filter(x=>all||match(x.text,...x.ids)||x.tests.some(hit));if(query&&!all&&!bs.length&&!b.unexpected.some(hit)&&!b.neutral.some(hit))return null;
- const ts=b.state==='wip'?others(b):tests(b).length+others(b),flag=(k,t,cls,to)=>k>0&&el('button',{className:'link '+cls,textContent:t,onclick:()=>go(b.id,to)}),su=surprise(b).length,live=b.state==='running';
- return el('section',{className:'lot'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:(b.state==='wip'?'':b.id+' — ')+b.title,onclick:()=>go(b.id)})),el('span',{className:'n',textContent:[STATE[b.state],pl(ts,'test'),b.worked>=60&&lasted(b.worked)].filter(Boolean).join(' · ')})),
+ const ts=b.state==='wip'?others(b):tests(b).length+others(b),flag=(k,t,cls,to)=>k>0&&el('button',{className:'link '+cls,textContent:t,onclick:()=>go(b.id,to)}),su=surprise(b).length,live=b.state==='running',fresh=D.batches.every(x=>['todo','wip'].includes(x.state));
+ return el('section',{className:'lot'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:(b.state==='wip'?'':b.id+' — ')+b.title,onclick:()=>go(b.id)})),el('span',{className:'n',textContent:[live&&b.behaviours.length&&L('{0} of {1} behaviours green',greens(b),b.behaviours.length),ts&&pl(ts,'test'),b.worked>=60&&lasted(b.worked)].filter(Boolean).join(' · ')})),
   el('div',{className:'flags'},waitLine(b),live&&b.lastAt>0&&activity(b),flag(issues(b),pl(issues(b),'gap'),'bad','chk'),flag(su,pl(su,'changed expectation not announced','changed expectations not announced'),'warn','chk'),flag(open(b),pl(open(b),'decision to confirm','decisions to confirm'),'warn','chk')),
-  (live||b.state==='blocked')&&b.behaviours.length>0&&bar(b),b.state==='todo'&&b.intent&&b.intent!==b.title&&el('p',{className:'mute',textContent:b.intent}),
-  bs.length?el('ul',{},...bs.map(x=>el('li',{},x.text,live&&el('span',{className:'k '+x.progress,style:'margin-left:8px',textContent:PROG[x.progress]})))):b.state!=='wip'&&el('p',{className:'mute small',textContent:b.hasSheet?L('No behaviour in the sheet.'):L('No sheet: the behaviours changed are not described.')}))}
+  (live||b.state==='blocked')&&b.behaviours.length>0&&bar(b),nowBox(b),b.state==='todo'&&b.intent&&b.intent!==b.title&&el('p',{className:'mute',textContent:b.intent}),
+  live&&bs.length?steps(bs):bs.length?fold('l:'+b.id,'sub',[pl(bs.length,'behaviour')],()=>ul(bs.map(x=>x.text)),!!query||fresh):b.state!=='wip'&&el('p',{className:'mute small',textContent:b.hasSheet?L('No behaviour in the sheet.'):L('No sheet: the behaviours changed are not described.')}))}
 function overview(){const m=el('div'),real=D.batches.filter(b=>b.state!=='wip'),of=(...s)=>D.batches.filter(b=>s.includes(b.state)),done=of('done','nocommit'),stuck=of('blocked'),n=real.reduce((a,b)=>a+issues(b),0),c=real.reduce((a,b)=>a+open(b),0),dark=done.filter(blind).map(b=>b.id);
- m.append(el('h2',{textContent:!done.length&&!stuck.length&&!of('running').length?L('Plan not started yet: {0}, {1}',pl(real.length,'batch','batches'),pl(real.reduce((a,b)=>a+b.behaviours.length,0),'behaviour')):[L('{0} of {1} batches delivered',done.length,real.length),stuck.length&&pl(stuck.length,'batch blocked','batches blocked'),n?L('{0} to judge',pl(n,'gap')):!stuck.length&&L('no open gap known')].filter(Boolean).join(', ')}));
- if(done.length||stuck.length||of('running').length)m.append(el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} batches delivered',done.length,real.length)},...real.map(b=>el('i',{className:{done:'green',nocommit:'green',running:'run',blocked:'blocked'}[b.state]||'',title:b.id+' — '+b.title+COLON+STATE[b.state]}))));
+ const going=of('running'),started=done.length||stuck.length||going.length,mine0=stuck.filter(isOpen).length,wait=mine0+n+c,all=real.reduce((a,b)=>a+b.behaviours.length,0),work=real.reduce((a,b)=>a+b.worked,0),lastAt=Math.max(0,...real.map(b=>b.lastAt));
+ const kpi=(t,v,of,sub,cls,to)=>{const k=el(to?'button':'div',{className:'kpi '+(cls||'')},el('span',{className:'mute small',textContent:t}),el('b',{},String(v),of!=null&&el('small',{textContent:' / '+of})),el('span',{className:'mute small'},sub||''));if(to)k.onclick=()=>document.getElementById(to)?.scrollIntoView();return k};
+ m.append(el('h2',{textContent:D.title}));
+ if(!started)m.append(el('p',{className:'mute',textContent:L('Plan not started yet: {0}, {1}',pl(real.length,'batch','batches'),pl(all,'behaviour'))}));
+ if(started||wait)m.append(el('div',{className:'kpis'},
+   kpi(L('Waiting for you'),wait,null,[mine0&&pl(mine0,'batch blocked','batches blocked'),n&&pl(n,'gap'),c&&pl(c,'decision to confirm','decisions to confirm')].filter(Boolean).join(', ')||L('no open gap known'),mine0||n?'bad':c?'warn':'',wait&&!query?'wait':''),
+   kpi(L('Batches delivered'),done.length,real.length,going.length?L('Running')+COLON+going.map(b=>b.id).join(', '):done.length===real.length?'':L('No batch running')),
+   kpi(L('Green behaviours'),real.reduce((a,b)=>a+greens(b),0),all),
+   kpi(L('Work time'),work>=60?lasted(work):'—',null,lastAt?el('span',{},L('Last activity: {0}',''),ago(lastAt)):L('No activity'))));
+ m.append(el('div',{className:'track'},...real.map(b=>el('button',{className:b.state,title:b.id+' — '+b.title+COLON+STATE[b.state],ariaLabel:b.id+' — '+b.title+COLON+STATE[b.state],onclick:()=>go(b.id)},el('i'),b.id))));
  if(dark.length)m.append(el('p',{className:'mute small',style:'margin-top:8px',textContent:L('No audit known (batch finished outside the run): {0}',dark.join(', '))}));
  const mine=stuck.filter(b=>match(b.id,b.title,b.blocked)),rows=real.map(b=>[b,[...gapRows(b),...choiceRows(b)]]).filter(x=>x[1].length&&(query||issues(x[0])||open(x[0])));
- if(mine.length||rows.length)m.append(el('div',{className:'grp',textContent:L('Waiting for you')}),...mine.map(b=>stopBox(b,true)));
+ if(mine.length||rows.length)m.append(el('div',{className:'grp',id:'wait'},L('Waiting for you'),el('span',{className:'cnt '+(mine0||n?'bad':c?'warn':''),style:'margin:0',textContent:wait})),...mine.map(b=>stopBox(b,true)));
  if(rows.length)m.append(el('section',{className:'judge',style:'margin:0 0 18px',ariaLabel:L('Gaps and decisions to judge')},...rows.flatMap(([b,g])=>[el('h3',{},el('button',{className:'link',textContent:b.id+' — '+b.title,onclick:()=>go(b.id,'chk')})),...g])));
  for(const b of real)if(applyHint(b).length){m.append(...applyHint(b));break}
  let shown=mine.length+rows.length;
- for(const[h,bs]of[[L('Running'),of('running')],[L('To do'),of('todo')],[L('Not committed'),of('wip')]]){const ls=bs.map(lot).filter(Boolean);shown+=ls.length;if(ls.length)m.append(el('div',{className:'grp',textContent:h}),...ls)}
+ for(const[h,bs]of[[L('Running'),of('running')],[L('To do'),of('todo')],[L('Not committed'),of('wip')]]){const ls=bs.map(lot).filter(Boolean);shown+=ls.length;if(ls.length)m.append(el('div',{className:'grp'},h,el('span',{className:'cnt',style:'margin:0',textContent:ls.length})),el('div',{className:'list'},...ls))}
  const ds=done.map(lot).filter(Boolean);shown+=ds.length;
- if(ds.length)m.append(el('div',{className:'grp'}),fold('done','sub',[L('Delivered')+' ('+ds.length+')'],()=>done.map(lot).filter(Boolean),!!query||done.length===real.length));
+ if(ds.length)m.append(el('div',{className:'grp'}),fold('done','sub',[L('Delivered')+' ('+ds.length+')'],()=>el('div',{className:'list'},...done.map(lot).filter(Boolean)),!!query||done.length===real.length));
  if(query&&!shown)m.append(el('p',{className:'mute',textContent:L('No result.')}));
  return m}
 const loading=(t,s)=>el('div',{className:'load',role:'status'},el('i'),el('b',{textContent:t}),s&&el('span',{className:'mute small',textContent:s}));
-function home(){const m=el('div'),sent=b=>b.state==='done'||b.state==='nocommit',kind=p=>p.batches.some(b=>b.state==='running')?0:p.batches.some(b=>b.state==='blocked')?1:p.batches.length&&p.batches.every(sent)?3:2;
+function home(){const m=el('div'),kind=p=>p.batches.some(b=>b.state==='running')?0:p.batches.some(b=>b.state==='blocked')?1:p.batches.length&&p.batches.every(shipped)?3:2;
  if(!PLANS)return loading(L('Looking for plans…'));
  if(!PLANS.length)return el('div',{},el('h2',{textContent:L('No plan')}),el('p',{className:'mute',textContent:L('No todo/<code>/<CODE>-PLAN.md file in this repository nor its worktrees. It will show here once written.')}));
- [L('Running'),L('Blocked'),L('To start or paused'),L('Delivered plans')].forEach((h,i)=>{const ps=PLANS.filter(p=>kind(p)===i&&match(p.title,p.code,p.branch));if(!ps.length)return;m.append(el('h2',{style:'margin:'+(m.children.length?'34px':'0')+' 0 12px',textContent:h}));
-  for(const p of ps){const on=p.batches.filter(b=>b.state==='running'),n=p.batches.filter(sent).length;
-   m.append(el('section',{className:'plan'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:p.title,onclick:()=>openPlan(p.key)})),el('span',{className:'n',textContent:L('{0} of {1} batches delivered',n,p.batches.length)})),
+ [L('Running'),L('Blocked'),L('To start or paused'),L('Delivered plans')].forEach((h,i)=>{const ps=PLANS.filter(p=>kind(p)===i&&match(p.title,p.code,p.branch));if(!ps.length)return;const box=el('div',{className:'list'});m.append(el('h2',{style:'margin:'+(m.children.length?'34px':'0')+' 0 12px',textContent:h}),box);
+  for(const p of ps){const on=p.batches.filter(b=>b.state==='running'),n=p.batches.filter(shipped).length;
+   box.append(el('section',{className:'plan'},el('div',{className:'lh'},el('h3',{},el('button',{className:'link',textContent:p.title,onclick:()=>openPlan(p.key)})),el('span',{className:'n',textContent:L('{0} of {1} batches delivered',n,p.batches.length)})),
     el('div',{className:'mute small',textContent:L('Branch {0}',p.branch)+' · '+p.where+' · '+L(p.last?'last activity {0}':'plan written {0}',time(p.at))}),
     el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} batches delivered',n,p.batches.length)},...p.batches.map(b=>el('i',{className:{done:'green',nocommit:'green',running:'run',blocked:'blocked'}[b.state]||'',title:b.id+' — '+b.title+COLON+STATE[b.state]}))),
     ...p.batches.filter(b=>b.state==='blocked').map(b=>el('p',{},el('button',{className:'link bad',textContent:L('{0} blocked',b.id)+COLON+b.blocked,onclick:()=>openPlan(p.key,b.id)}))),
@@ -242,7 +290,7 @@ const put=h=>{if('#'+h!==location.hash)history.pushState(null,'','#'+h)};
 function openPlan(k,to){put(k+(to?'/'+to:''));query=$('q').value=draft=sent=error='';where();render();scrollTo(0,0);poll()}
 function go(id,t){if(id!==cur)draft=sent='';cur=id;tab=t||'';put(pk+'/'+id+(tab?'/'+tab:''));render();scrollTo(0,0);const n=$('nav').querySelector('[aria-current=true]');if(n)$('nav').scrollLeft=n.offsetLeft-$('nav').clientWidth/2+n.offsetWidth/2}
 function render(){try{draw()}catch(e){$('main').replaceChildren(el('p',{className:'bad',role:'alert',textContent:L('Cannot display: {0}',e.message)}));console.error(e)}}
-const mark=b=>{const[cls,text,title]=b.state==='blocked'?['bad','✖',STATE.blocked]:issues(b)?['bad',issues(b)+open(b),L('To judge')]:open(b)?['warn',open(b),pl(open(b),'decision to confirm','decisions to confirm')]:b.state==='done'?blind(b)?['','?',L('Audit unknown: batch finished outside the run')]:['','✓',STATE.done]:b.state==='running'?['run','●',STATE.running]:['','',''];return el('i',{className:cls,textContent:text,title})};
+const mark=b=>{const[cls,text,title]=b.state==='blocked'?['bad','✖',STATE.blocked]:issues(b)?['bad',issues(b)+open(b),L('To judge')]:open(b)?['warn',open(b),pl(open(b),'decision to confirm','decisions to confirm')]:b.state==='done'?blind(b)?['','?',L('Audit unknown: batch finished outside the run')]:['','✓',STATE.done]:b.state==='running'?['run','●',STATE.running]:['','',''];return el('i',{className:/^\d/.test(text)?'cnt '+cls:cls,textContent:text,title})};
 function draw(){
  const a=document.activeElement,f=a&&a.tagName==='TEXTAREA'?[a.id,a.selectionStart,a.selectionEnd]:null,isHome=LIVE&&!pk;
  $('shell').classList.toggle('home',!D);$('q').placeholder=isHome?L('Filter a plan…'):L('Filter a test, a rule…');

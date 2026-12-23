@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Questions a running run-lot / run-plan workflow asks the user, answered in the session.
+"""Questions a running run-plan workflow asks the user, answered on the plan page or in the session.
 
 Lines of `run/.work.jsonl` (lib/work_file.py): the workflow appends a `question` and waits for
-its `answer`, which the session appends after AskUserQuestion.
+its `answer`, appended by `answer`, or the `reply` the plan page writes in its own file (lib/pane_file.py).
 
     run-question.py ask <work> FX
         workflow side: appends the question JSON read on stdin as `FX-<n>`, prints that id
@@ -10,6 +10,12 @@ its `answer`, which the session appends after AskUserQuestion.
         workflow side: exit 0 printing `{"answers": [...]}` as soon as an answer to <id> at
         least as recent as the question exists, exit 3 printing PENDING after N seconds
         (default 540)
+    run-question.py take <work> [--batches FX,FY] [--seconds N]
+        workflow side: the answers given to the latest question of each batch (every batch by
+        default), whichever file they are in: exit 0 printing one JSON line `{"answers":
+        [{"id", "batch", "text", "sheet", "repo", "reason"}]}` as soon as there is one, exit 3
+        printing PENDING after N seconds (default 0: one look). While it waits, `run/.waiting`
+        is touched: the page tells a run that waits from one that ended
     run-question.py watch <run folder|work> [--since EPOCH] [--seconds N]
         session side: exit 0 printing `QUESTION <work> <id> since=<epoch> next=<epoch>`
         then the question JSON on the next line, for the first unanswered question asked
@@ -22,7 +28,7 @@ its `answer`, which the session appends after AskUserQuestion.
         {"answers": [...]} (the shape `wait` prints), one entry per question id,
         `STOP` as text stops the batch
 
-Question: {"batch", "sheet", "kind": "stop"|"review", "context",
+Question: {"batch", "sheet", "repo", "kind": "stop"|"review", "context" (the reason of the stop),
 "questions": [{"id", "severity", "question", "evidence", "options", "recommendation"}]}.
 """
 import json
@@ -32,9 +38,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE / "lib"))
+import pane_file  # noqa: E402
 import work_file  # noqa: E402
 
 POLL = 2.0
+WAITING = ".waiting"  # read by scripts/plan-review.py
 
 
 def work_of(target: Path) -> Path:
@@ -87,6 +95,41 @@ def wait(work: Path, qid: str, seconds: float) -> int:
     return 3
 
 
+def given(work: Path, batches: list[str]) -> list[dict]:
+    records, replies = work_file.read(work), pane_file.last_by_id(pane_file.read(work.parent), "reply")
+    latest = {q.get("batch"): q for q in work_file.of(records, "question") if not batches or q.get("batch") in batches}
+    out, resumed = [], {a.get("ref"): a.get("at", 0) for a in work_file.of(records, "ack") if a.get("what") == "resumed"}
+    for batch, q in latest.items():
+        if resumed.get(q["id"], -1) >= q.get("at", 0):
+            continue  # already taken: the run stopped before the batch dropped its question
+        a, r = answer_of(records, q), replies.get(q["id"])
+        text = "\n".join(str(x.get("text", "")) for x in a["answers"]) if a else ""
+        if r and r.get("at", 0) >= max(q.get("at", 0), a.get("at", 0) if a else 0):
+            text = str(r.get("text", ""))
+        if text.strip():
+            p = q.get("payload") or {}
+            out.append({"id": q["id"], "batch": batch, "text": text.strip(), "sheet": p.get("sheet", ""),
+                        "repo": p.get("repo", ""), "reason": p.get("context", "")})
+    return out
+
+
+def take(work: Path, batches: list[str], seconds: float) -> int:
+    deadline, mark, touched = time.monotonic() + seconds, work.parent / WAITING, 0.0
+    while True:
+        found = given(work, batches)
+        if found:
+            mark.unlink(missing_ok=True)
+            print(json.dumps({"answers": found}, ensure_ascii=False))
+            return 0
+        if time.monotonic() >= deadline:
+            print("PENDING")
+            return 3
+        if time.monotonic() - touched > 20 or not touched:
+            mark.touch()
+            touched = time.monotonic()
+        time.sleep(min(POLL, max(0.05, deadline - time.monotonic())))
+
+
 def watch(work: Path, since: float, seconds: float) -> int:
     deadline = time.monotonic() + seconds if seconds > 0 else None
     while deadline is None or time.monotonic() < deadline:
@@ -135,6 +178,9 @@ def main(argv: list[str]) -> int:
         return ask(work, rest[0])
     if command == "wait" and rest:
         return wait(work, rest[0], option(rest, "--seconds", 540))
+    if command == "take":
+        only = rest[rest.index("--batches") + 1].split(",") if "--batches" in rest else []
+        return take(work, only, option(rest, "--seconds", 0))
     if command == "watch":
         return watch(work, option(rest, "--since", time.time()), option(rest, "--seconds", 0))
     if command == "pending":

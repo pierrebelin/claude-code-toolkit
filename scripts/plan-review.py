@@ -14,7 +14,8 @@ script is replaced. Its address and token live in `<git common dir>/cctoolkit-pl
 Everything is computed from the batch sheets and git, never from what an agent declares. The run's work file only
 gives progress, times and test cases, the batch reports only why a batch is blocked, audit gaps and decisions. A message
 sent to a batch appends a `note` line to `run/.page.jsonl` of its plan (lib/pane_file.py), handed to the batch's agents
-at their next tool call; an answer to a decision of the run a `validation` line, applied by `cctoolkit run-validate`.
+at their next tool call; an answer to a decision of the run a `validation` line, applied by `cctoolkit run-validate`;
+an answer to the question of a blocked batch a `reply` line, taken by the run that waits for it (`cctoolkit run-question take`).
 Nothing else is written in the repository. Test methods are told apart in C# (xUnit) only: in another
 language a changed test file is listed whole.
 
@@ -420,6 +421,12 @@ def read_journal(run):
         elif kind == "question":
             asked = (d.get("payload") or d).get("questions") or []
             text = say("Question from the run: {0}", " / ".join(q.get("question", "") for q in asked))
+            b["question"] = {**d, "asked": asked}
+        elif kind == "answer":
+            b["answer"] = d
+        elif kind == "ack" and d.get("what") == "resumed":
+            text = say("Resumed with your answer: {0}", said_of(d.get("text", "")))
+            b["question"] = None
         elif kind == "ack" and d.get("what") == "note-taken":
             taken.setdefault(d.get("ref"), set()).add(d.get("agent"))
         elif kind == "ack" and d.get("what") == "applied":
@@ -428,6 +435,18 @@ def read_journal(run):
         if text:
             b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step})
     lines, answers = pane_file.read(run), {}
+    replies = pane_file.last_by_id(lines, "reply")
+    for b in batches.values():
+        q = b.get("question")
+        if q:
+            given = [(a.get("at", 0), t) for a, t in (
+                (replies.get(q.get("id"), {}), replies.get(q.get("id"), {}).get("text", "")),
+                (b.get("answer") or {}, " ".join(str(x.get("text", "")) for x in (b.get("answer") or {}).get("answers", []))))
+                if t and a.get("at", 0) >= q.get("at", 0)]
+            b["question"] = {"id": q.get("id"), "text": " ".join(str(x.get("question", "")) for x in q["asked"]),
+                             "options": [str(o) for x in q["asked"] for o in x.get("options") or []],
+                             "best": " ".join(str(x.get("recommendation") or "") for x in q["asked"]),
+                             "answer": max(given)[1] if given else ""}
     for key, v in pane_file.last_by_id(lines, "validation").items():
         done = applied.get(key, {})
         done = done if done.get("at", 0) >= v.get("at", 0) else {}
@@ -438,6 +457,23 @@ def read_journal(run):
         notes.setdefault(n.get("batch"), []).append(
             {"at": n.get("at", 0), "text": n.get("text", ""), "taken": len(taken.get(n.get("id"), ()))})
     return batches, notes, answers
+
+
+def said_of(text):
+    return {"RETRY": say("try again as it is"), "STOP": say("leave it aside")}.get(text, text)
+
+
+def run_state(run):
+    """`waiting`: a run waits for an answer now; `on`: one is at work and will look at it; `off`: the next one will."""
+    try:
+        if time.time() - (run / ".waiting").stat().st_mtime < 150:  # touched every 20 s by `run-question take`
+            return "waiting"
+    except OSError:
+        pass
+    lines = read_lines(run / ".work.jsonl")
+    stamp = next((d["run"] for d in reversed(lines) if d.get("kind") == "journal" and d.get("run")), None)
+    ended = not stamp or (run / f"{stamp}.md").is_file()
+    return "off" if ended or time.time() - max((d.get("at", 0) for d in lines), default=0) > ACTIVE else "on"
 
 
 ASIDE = re.compile(r"^(F\d+) ✗ — set aside — (.*?)(?: — patch (\S+))?$")
@@ -451,7 +487,8 @@ def blocked(run, bid, mem):
     stopped = re.search(r"^## (?:STATUS|STATUT) — (?:BLOCKED|BLOQUÉ)", text, re.M)
     at = max([mem.get("aside", (0, ""))[0], report.stat().st_mtime if stopped else 0,
               *(p.stat().st_mtime for p in run.glob(f"*-aside-{bid}.patch"))])
-    if not at or at < last_event(mem) - 1:
+    since = max((e["at"] for e in mem.get("events", []) if e["step"] != "question"), default=0)
+    if not at or at < since - 1:
         return ""
     why = re.search(r"^(?:Reason|Raison)\s*:\s*(.+)$", text, re.M) if stopped else None
     return mem.get("aside", (0, ""))[1] or (why[1].strip() if why else "") or say("Set aside by the run, reason not recorded.")
@@ -726,6 +763,7 @@ def build(plan):
                 changes, support, production, _ = mine[b["id"]]
                 repo, rev = batch_tree(repo, b["id"]) or repo, None
             b["blocked"] = why[b["id"]]
+            b["question"] = mem_of(b).get("question") if b["blocked"] else None
             recent = time.time() - last_event(mem_of(b)) < ACTIVE
             b["state"] = state_of(b, commits, False, b["blocked"], b["id"] in mine or recent)
 
@@ -768,7 +806,7 @@ def build(plan):
                         "repoName": repo.name, "behaviours": behaviours, "unexpected": unexpected, "neutral": neutral,
                         "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
                         "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0})
-    return {"title": title, "code": code, "rules": rules, "batches": batches,
+    return {"title": title, "code": code, "rules": rules, "batches": batches, "run": run_state(run),
             "relaunch": f"/cctoolkit:run-plan {plan.relative_to(root).as_posix()}",
             "apply": f"cctoolkit run-validate apply {(run / '.work.jsonl').relative_to(root).as_posix()}",
             "generated": time.strftime("%Y-%m-%d %H:%M")}
@@ -814,6 +852,7 @@ class Live:
         # A run gone silent changes no file: its age alone turns a batch from running to paused.
         sig += [stamp(p) for p in folder.glob("run/*-aside-*.patch")]
         sig.append([b for b, m in read_journal(folder / "run")[0].items() if time.time() - last_event(m) < ACTIVE])
+        sig.append(run_state(folder / "run"))
         for r in sorted(r for r in repos | trees if r.is_dir()):
             status = git(r, "status", "--porcelain", "-uall", "--", *sum(roots(r), ()))
             sig += [git(r, "rev-parse", "HEAD"), status]
@@ -884,6 +923,17 @@ class Live:
             sheet = self.plan.parent / f"{self.plan.stem}-{batch}.md"
             self.append({"kind": "validation", "id": entry, "decision": decision, "text": text, "entry": {
                 "batch": batch, "step": e["step"], "text": e["text"], "sheet": sheet.as_posix()}})
+
+    def reply(self, batch, question, text):
+        """The user's answer to the question of a blocked batch: `RETRY`, `STOP` or their own words."""
+        self.get()
+        with self.lock:
+            q = next((b.get("question") for b in self.data["batches"] if b["id"] == batch), None)
+            if not q or q["id"] != question or q["answer"]:
+                raise ValueError(say("this question is no longer open"))
+            if not text:
+                raise ValueError(say("say what to do instead"))
+            self.append({"kind": "reply", "id": question, "batch": batch, "text": text})
 
     def append(self, record):
         path = self.plan.parent / "run" / pane_file.PAGE_NAME
@@ -1120,7 +1170,7 @@ def serve(folder, port, idle):
             return self.reply(200, json.dumps(out, ensure_ascii=False), "application/json")
 
         def do_POST(self):
-            if self.path not in ("/note", "/answer", "/stop"):
+            if self.path not in ("/note", "/answer", "/reply", "/stop"):
                 return self.reply(404)
             if self.refused(True):
                 return None
@@ -1142,6 +1192,8 @@ def serve(folder, port, idle):
                     raise ValueError(say("This plan no longer exists: archived, or its worktree removed."))
                 if self.path == "/note":
                     live.note(body.get("batch"), text)
+                elif self.path == "/reply":
+                    live.reply(body.get("batch"), body.get("id"), text)
                 else:
                     live.answer(body.get("batch"), body.get("id"), body.get("decision"), text)
             except (ValueError, OSError, IndexError, SystemExit) as e:

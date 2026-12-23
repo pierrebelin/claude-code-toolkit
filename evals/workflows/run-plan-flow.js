@@ -9,11 +9,19 @@
 // finalred: the final check finds a suite red — one count everywhere, the tests that did not run told apart.
 // finalempty: no suite configured — the final check ran nothing, said in To validate, its section and the last line.
 // finalexpected: a suite whose only failures are declared expected — not red, the tests listed apart.
-// Usage: node run-plan-flow.js <run-plan.js> common|distinct|merge|nomerge|finalred|finalempty|finalexpected
+// answer: run.answerWait — F1 blocked asks the user, F2 and F3 go on, then the run waits (one PENDING agent) and F1
+// resumes in the same run: every batch DONE, F1 counted once. answercommon: a cause shared by F1 and F2 waits instead of
+// stopping the plan. answernone: no answer in time, the run ends as without a question. answerstop: left aside on the
+// user's word, nothing waited for further. answerlate: an answer given after the last run is written before F1 starts.
+// Usage: node run-plan-flow.js <run-plan.js> answer|answercommon|answernone|answerstop|answerlate|common|distinct|merge|nomerge|finalred|finalempty|finalexpected
 const fs = require('fs')
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/^export const meta/m, 'const meta')
 const variant = process.argv[3] || 'common'
 const labels = []
+const asks = variant.startsWith('answer')
+const tries = {}
+let waits = 0
+const reply = (batch, text) => ({ id: `${batch}-1`, batch, text, sheet: `todo/x/X-PLAN-${batch}.md`, repo: '', reason: 'BLOCKED — why' })
 const order = ['F1', 'F2', 'F3']
 let next = 0
 const THEORY = ['A.Oracle(plan: "one two")', 'A.Oracle(plan: "three four")', 'A.Oracle(plan: "five")']
@@ -23,17 +31,37 @@ const agent = async (prompt, o) => {
   const l = o.label
   if (l === 'preflight' && (!prompt.includes('`cctoolkit docker-up --wait 0 || true`') || !prompt.includes('; cctoolkit docker-up --wait 120`'))) console.log('WARN preflight starts or checks Docker without docker-up')
   if (l === 'preflight' && !prompt.includes('`cctoolkit plan-review <plan> --no-open || true`')) console.log('WARN preflight does not start the plan page, or lets its failure stop the run')
-  if (l === 'preflight') return { ok: true, failure: '', plan: '/r/todo/x/X-PLAN.md', root: '/r', kit: '/k', runRoot: '/r/todo/x/run', stamp: '2026-10-15-1000' }
+  if (l === 'preflight') return { ok: true, failure: '', plan: '/r/todo/x/X-PLAN.md', root: '/r', kit: '/k', runRoot: '/r/todo/x/run', stamp: '2026-10-15-1000', ...(asks ? { answerWait: 60, answers: variant === 'answerlate' ? [reply('F1', 'the server clock')] : [] } : {}) }
   if (l === 'next batch') {
     const b = order[next++]
+    if (!b) next-- // END: a batch answered since comes next
     return b ? { kind: 'BATCHES', line: '', batches: [{ batch: b, repo: '/r', sheet: `todo/x/X-PLAN-${b}.md` }], held: [], outsideBatch: '', outsidePaths: [] } : { kind: 'END', line: '', batches: [], held: [], outsideBatch: '', outsidePaths: [] }
   }
   if (l.startsWith('aside') && !prompt.includes(`cctoolkit run-work drop /r/todo/x/run/.work.jsonl --batch ${l.slice(6)} --kind question,answer;`)) console.log('WARN aside drops the saved cycles')
   if (l.startsWith('aside')) return { ok: true, detail: l === 'aside F1' ? 'restored: 2 file(s), deleted: 0, patch: p, ref: refs/cctoolkit/aside/x/F1' : 'restored' }
-  if (l === 'breaker line') { if (!prompt.includes(`"decision":"${variant === 'common' ? 'stop' : 'continue'}"`)) console.log('WARN breaker line without its decision'); return { ok: true } }
+  if (l.startsWith('ask ')) {
+    if (!prompt.includes(`cctoolkit run-question ask /r/todo/x/run/.work.jsonl ${l.slice(4)} <<'QUESTION'`) || !prompt.includes(`"batch":"${l.slice(4)}","sheet":"todo/x/X-PLAN-${l.slice(4)}.md"`)) console.log('WARN ask without its question line')
+    return { ok: true, detail: `${l.slice(4)}-1` }
+  }
+  if (l === 'look for answers') { if (!prompt.includes('--seconds 0`, once')) console.log('WARN a look that waits'); return { answers: [] } }
+  if (l === 'wait answer') {
+    if (!/run-question take \/r\/todo\/x\/run\/\.work\.jsonl --batches (F1|F2|F1,F2) --seconds 540`, Bash timeout 600000/.test(prompt)) console.log('WARN wait without its bounded call')
+    if (variant === 'answernone' || !waits++) return { answers: [] }
+    if (variant === 'answerstop') return { answers: [reply('F1', 'STOP')] }
+    if (variant === 'answercommon' && waits === 2) { order.splice(next, 0, 'F1'); return { answers: [reply('F1', 'the server clock')] } }
+    const b = variant === 'answercommon' ? 'F2' : 'F1'
+    order.splice(next, 0, b)
+    return { answers: [reply(b, variant === 'answercommon' ? 'RETRY' : 'the server clock')] }
+  }
+  if (l.startsWith('answer ')) {
+    if (!prompt.includes(`cctoolkit batch-baseline settled /r/todo/x/run/.work.jsonl ${l.slice(7)} --sheet`) || !prompt.includes('"what":"resumed"') || !prompt.includes('"the server clock"')) console.log('WARN answer without its text, the saved work kept or the ack')
+    return { ok: true, detail: 'C1' }
+  }
+  if (l.startsWith('retry ')) { if (!prompt.includes('"what":"resumed","text":"RETRY"')) console.log('WARN retry without its ack'); return { ok: true, detail: '' } }
+  if (l === 'breaker line') { if (variant === 'answercommon') { if (!prompt.includes('"decision":"wait"')) console.log('WARN a shared cause does not wait'); return { ok: true } } if (!prompt.includes(`"decision":"${variant === 'common' ? 'stop' : 'continue'}"`)) console.log('WARN breaker line without its decision'); return { ok: true } }
   if (l.startsWith('breaker ')) {
     if (!prompt.includes('F1 — BLOCKED — design ambiguity on archive date') || !prompt.includes('report `todo/x/run/batches/F2.md`')) console.log('WARN breaker without the reasons and reports')
-    return variant === 'common' ? { commonCause: true, cause: 'archive date source ambiguous in the spec', batches: ['F1', 'F2'], fixBeforeRelaunch: 'state the archive date source' } : { commonCause: false, cause: 'unrelated', batches: [], fixBeforeRelaunch: '' }
+    return ['common', 'answercommon'].includes(variant) ? { commonCause: true, cause: 'archive date source ambiguous in the spec', batches: ['F1', 'F2'], fixBeforeRelaunch: 'state the archive date source' } : { commonCause: false, cause: 'unrelated', batches: [], fixBeforeRelaunch: '' }
   }
   if (l === 'close') {
     const want = `\`cctoolkit plan-archive /r/todo/x/X-PLAN.md --commit${variant === 'merge' ? ' --knowledge' : ''}\``
@@ -91,6 +119,8 @@ const workflow = async (name, a) => {
   return variant === 'distinct' && IRREVERSIBLE[b] ? { ...r, toReview: [{ step: b === 'F1' ? 'Cycle C1' : 'Design', text: IRREVERSIBLE[b], why: '', irreversible: true }] } : r
 }
 const lotResult = async b => {
+  tries[b] = (tries[b] || 0) + 1
+  if (asks && (tries[b] > 1 || variant === 'answerlate' || (b === 'F2' && variant !== 'answercommon'))) return { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [], built: [] }
   const security = variant === 'merge' && b === 'F2' ? [{ step: 'Security', text: 'Major — archive reachable from another organisation', why: 'src/A.cs:12 ; proposed fix: check the organisation link' }] : []
   return b === 'F3' || ['merge', 'nomerge', 'finalred', 'finalempty', 'finalexpected'].includes(variant)
     ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: [], minors: [], built: ['Archive (CAT-RM-003) — `Product.cs`'] }
@@ -98,5 +128,5 @@ const lotResult = async b => {
 }
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', src)
 fn('todo/x/X-PLAN.md', agent, m => console.log('log:', m), () => {}, async ts => Promise.all(ts.map(t => t())), workflow)
-  .then(r => { console.log('STATUS', r.status, '|', r.reason); if (r.close) console.log('CLOSE', r.close.archived, '|', r.close.commit, '|', r.report); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed${x.expected ? ` | expected ${x.expected.join(' ')}` : ''}`) })
+  .then(r => { console.log('STATUS', r.status, '|', r.reason); if (asks) console.log('BATCHES', r.batches.map(x => `${x.batch}:${x.status}`).join(' ')); if (r.close) console.log('CLOSE', r.close.archived, '|', r.close.commit, '|', r.report); console.log('AGENTS', labels.join(' | ')); if (r.merge) console.log('MERGE', r.merge.state, '|', r.merge.next || '—'); for (const x of r.finalCheck || []) console.log('FINAL', x.name, x.exit, `${x.failed} of ${x.total} | ${x.didNotRun} did not run | ${x.onTest} failed${x.expected ? ` | expected ${x.expected.join(' ')}` : ''}`) })
   .catch(e => { console.log('ERR', e.stack); process.exitCode = 1 })

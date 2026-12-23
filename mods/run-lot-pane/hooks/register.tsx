@@ -1972,6 +1972,8 @@ export const asidesOf = (lines: WorkLine[]): Record<string, Aside> => {
     const set = line.kind === 'journal' ? ASIDE_LINE.exec(textOf(line.text) ?? '') : null
     if (set?.[1] !== undefined) found[set[1]] = { reason: set[2] ?? '', patch: set[3] ?? null }
     if (line.kind === 'breaker' && Array.isArray(line.asides)) for (const lot of line.asides.map(String)) found[lot] = found[lot] ?? { reason: '', patch: null }
+    // The user answered its question: the run took the batch up again.
+    if (line.kind === 'ack' && line.what === 'resumed') delete found[String(line.batch)]
   }
   return found
 }

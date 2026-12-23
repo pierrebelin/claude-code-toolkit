@@ -32,6 +32,10 @@
         A file both sides changed that does not merge, or a batch file modified in the
         tree since: nothing is written, the batch's `cycle`, `test-edit`, `closing` and
         `attempt` lines are dropped (it starts over) and the ref deleted (the patch stays).
+    cctoolkit batch-baseline settled <work> FX --sheet <sheet> [--redo C2,C3]
+        the user's answer was written into the sheet of a batch set aside: the ref takes the
+        fingerprint of the sheet as it is now, so `resume` puts the work back, and the saved
+        state of the cycles of --redo is dropped, so the run does those again and keeps the others.
     cctoolkit batch-baseline commit <work> FX --sheet <sheet>
         commits the batch files only (`git commit --only`, run folder excluded). Message
         `<type>(<plan folder>): batch FX — <sheet title>`, type `refactor` when every cycle
@@ -284,6 +288,34 @@ def resume(work: Path, batch: str, sheet: Path | None = None) -> int:
     return 0
 
 
+def settled(work: Path, batch: str, sheet: Path | None, redo: list[str]) -> int:
+    ref = work_file.aside_ref(work, batch)
+    tip = git("rev-parse", "--verify", "-q", f"{ref}^{{commit}}").strip()
+    m = re.search(r"^## Cycles\b.*?```json\s*\n(.*?)\n```", sheet.read_text(encoding="utf-8"), re.M | re.S) if sheet and sheet.is_file() else None
+    try:
+        cycles = json.loads(m.group(1)).get("cycles", []) if m else None
+    except (ValueError, AttributeError):
+        cycles = None
+    if cycles is None:
+        print(f"settled: no readable ## Cycles block in {sheet.as_posix() if sheet else sheet}", file=sys.stderr)
+        return 1
+    unknown = set(redo) - {str(c.get("id")) for c in cycles}
+    if unknown:
+        print(f"settled: no cycle {', '.join(sorted(unknown))} in {sheet.as_posix()}", file=sys.stderr)
+        return 1
+    if tip:
+        body = [l for l in git("log", "-1", "--format=%B", tip).strip().splitlines() if not l.startswith(CYCLES_MARK)]
+        text = "\n".join(body).strip() + f"\n\n{CYCLES_MARK}{cycles_print(sheet)}"
+        new = git("commit-tree", f"{tip}^{{tree}}", "-p", f"{tip}^", "-m", text).strip()
+        if not new or subprocess.run(["git", "update-ref", ref, new], capture_output=True, cwd=ROOT).returncode:
+            print(f"settled: {ref} not updated", file=sys.stderr)
+            return 1
+    slugs = {work_file.slug(str(c.get("behaviour", ""))) for c in cycles if str(c.get("id")) in redo}
+    work_file.keep(work, lambda r: not (r.get("batch") == batch and r.get("kind") == "cycle" and r.get("slug") in slugs))
+    print(f"settled: {'work kept' if tip else 'no work saved'}, cycles to do again: {', '.join(redo) or 'none'}")
+    return 0
+
+
 def prune(folder: Path) -> None:
     while len(folder.relative_to(ROOT).parts) > 1 and folder.is_dir() and not any(folder.iterdir()):
         folder.rmdir()
@@ -407,6 +439,9 @@ def main(argv: list[str]) -> int:
     sheet = Path(argv[argv.index("--sheet") + 1]).resolve() if "--sheet" in argv[:-1] else None
     if command == "resume":
         return resume(work, batch, sheet)
+    if command == "settled":
+        redo = argv[argv.index("--redo") + 1] if "--redo" in argv[:-1] else ""
+        return settled(work, batch, sheet, [c for c in redo.split(",") if c])
     records = work_file.read(work)
     if work_file.preexisting(records, batch) is None:
         print(f"no snapshot of {batch} in {work}", file=sys.stderr)

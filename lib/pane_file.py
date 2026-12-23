@@ -12,9 +12,12 @@ only appends lines. Both are read as one; the scripts answer with `ack` lines in
      "decision": "keep"|"reject"|"amend", "text": "...", "at": ...}
         the user's answer to one `## To validate` entry; the latest line of an id wins;
         applied once (`cctoolkit run-validate apply`, `ack` what `applied`)
+    {"kind": "reply", "id": "<question id>", "batch": "F4", "text": "...", "at": ...}
+        the user's answer to a question of the run (`cctoolkit run-question take`, `ack` what
+        `resumed`); `RETRY` runs the batch again as it is, `STOP` leaves it set aside
 
 The `ack` line of the work file: `{"kind": "ack", "batch", "ref": "<id>", "what":
-"note-taken"|"applied", "at", ...}`.
+"note-taken"|"applied"|"resumed", "at", ...}`.
 """
 import json
 from pathlib import Path
@@ -36,7 +39,7 @@ def read(run_root) -> list[dict]:
                 record = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if isinstance(record, dict) and record.get("kind") in ("note", "validation"):
+            if isinstance(record, dict) and record.get("kind") in ("note", "validation", "reply"):
                 out.append(record)
     return out
 

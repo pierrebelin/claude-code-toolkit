@@ -66,6 +66,9 @@ describe('run files', () => {
     expect(breakerOf(work)).toEqual({ asides: ['F3', 'F5'], cause: 'the spec leaves the lock owner open' })
     expect(breakerOf(lines({ kind: 'breaker', asides: ['F3'], decision: 'continue' }))).toBeNull()
     expect(asidesOf(work)).toEqual({ F3: { reason: 'audit Blocking not lifted', patch: 'run/2026-10-10-0912-aside-F3.patch' }, F5: { reason: '', patch: null } })
+    // Answered by the user, the batch is taken up again by the run.
+    const resumed = lines({ kind: 'journal', text: 'F3 ✗ — set aside — why' }, { kind: 'ack', batch: 'F3', ref: 'F3-1', what: 'resumed', text: 'RETRY' })
+    expect(asidesOf(resumed)).toEqual({})
   })
 
   test('pane file: notes pending or taken, the last answer of an entry and its application', () => {

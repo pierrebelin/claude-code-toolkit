@@ -19,6 +19,7 @@ CLI (hooks, shell scripts, and the skills through `cctoolkit root`):
     kit_config.py package-feed             # packages.feed, the local package feed folder; empty = unset
     kit_config.py security-guidance        # security.guidance, the repo-relative security rules file (default .claude/claude-security-guidance.md; may not exist)
     kit_config.py parallel-batches         # run.parallelBatches, 1 to 2 (1 when unset or malformed)
+    kit_config.py answer-wait              # run.answerWait, minutes, 0 to 1440 (240 when unset, 0 when malformed)
     kit_config.py parallel-cycles          # run.parallelCycles, 1 to 3 (2 when unset, 1 when malformed)
     kit_config.py opencode-models          # opencode.models as JSON, {"haiku"|"sonnet"|"opus": "<provider>/<model>"}; {} when unset or malformed
     kit_config.py archive-dir              # run.archive, where a delivered plan folder is archived; empty = kept in place
@@ -68,7 +69,9 @@ FINAL_EXAMPLES = {"rust": "{\"name\": \"all\", \"run\": \"cargo test --locked --
 # second in a worktree of its own (`cctoolkit batch-worktree`), their long builds one at a time (`build-lock`).
 # Inside a batch, cycles whose files do not meet run side by side, `parallelCycles` at most: past 3 the
 # builds of one checkout queue behind each other (`build-lock`) and the gain is gone.
-RUN_DEFAULTS = {"parallelBatches": 1, "parallelCycles": 2, "archive": "docs/archives"}
+# A batch the run cannot settle asks the user: `answerWait` minutes at most once nothing else can run, 0 never asks.
+RUN_DEFAULTS = {"parallelBatches": 1, "parallelCycles": 2, "archive": "docs/archives", "answerWait": 240}
+MAX_ANSWER_WAIT = 1440
 # A plan's batch that another repository's batch consumes as a package (`F1(package)`, run-plan): the local feed the
 # producer packs into and the consumer restores from, and the build property the consumer's version is read from.
 PACKAGES_DEFAULTS = {"feed": "", "versionProperty": ""}
@@ -472,6 +475,12 @@ class Config:
         return min(max(n, 1), MAX_PARALLEL_CYCLES) if isinstance(n, int) and not isinstance(n, bool) else 1
 
     @property
+    def answer_wait(self):
+        """`run.answerWait` in minutes, within 0..MAX_ANSWER_WAIT; 0 when malformed."""
+        n = self.run.get("answerWait", RUN_DEFAULTS["answerWait"])
+        return min(max(n, 0), MAX_ANSWER_WAIT) if isinstance(n, int) and not isinstance(n, bool) else 0
+
+    @property
     def archive_dir(self):
         """`run.archive`: repo-relative folder a delivered plan folder moves to; empty = kept in place."""
         a = self.run.get("archive", RUN_DEFAULTS["archive"])
@@ -735,7 +744,7 @@ def validate_run(raw):
     if raw is None:
         return []
     if not isinstance(raw, dict):
-        return [("FAIL", "run", "expects {\"parallelBatches\": <n>, \"parallelCycles\": <n>, \"archive\": \"<folder>\"}")]
+        return [("FAIL", "run", "expects {\"parallelBatches\": <n>, \"parallelCycles\": <n>, \"answerWait\": <minutes>, \"archive\": \"<folder>\"}")]
     out = []
     n = raw.get("parallelBatches", 1)
     if not isinstance(n, int) or isinstance(n, bool) or n < 1:
@@ -747,6 +756,11 @@ def validate_run(raw):
         out.append(("FAIL", "run.parallelCycles", "expects a count, 1 for one cycle at a time"))
     elif n > MAX_PARALLEL_CYCLES:
         out.append(("WARN", "run.parallelCycles", f"{n} capped at {MAX_PARALLEL_CYCLES}: past it the builds of one checkout queue"))
+    n = raw.get("answerWait", RUN_DEFAULTS["answerWait"])
+    if not isinstance(n, int) or isinstance(n, bool) or n < 0:
+        out.append(("FAIL", "run.answerWait", "expects minutes, 0 never to ask nor wait"))
+    elif n > MAX_ANSWER_WAIT:
+        out.append(("WARN", "run.answerWait", f"{n} capped at {MAX_ANSWER_WAIT} minutes"))
     a = raw.get("archive", RUN_DEFAULTS["archive"])
     if not isinstance(a, str) or os.path.isabs(a) or ".." in a.replace("\\", "/").split("/"):
         out.append(("FAIL", "run.archive", "expects a folder inside the repo, \"\" to keep delivered plans in todo/"))
@@ -939,6 +953,12 @@ def _cli(argv):
             print(load().parallel_cycles)
         except KitConfigError:
             print(1)
+        return 0
+    if cmd == "answer-wait":
+        try:
+            print(load().answer_wait)
+        except KitConfigError:
+            print(0)
         return 0
     if cmd == "opencode-models":
         try:

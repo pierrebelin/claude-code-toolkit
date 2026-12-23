@@ -22,7 +22,8 @@ flowchart TB
     P1["Batch: plan-next-batch, then run-lot with commit:false<br/>run.parallelBatches 2: a second batch in its own worktree"] --> P2
     P2{"Gate · haiku<br/>report status, build green, one repair"}
     P2 -->|DONE| P3["batch-baseline commit, journal"]
-    P2 -->|stopped| P4["Aside: work kept under refs/cctoolkit/aside/…,<br/>tree restored, dependents skipped;<br/>from the second, an arbiter looks for a shared cause and may stop the plan"]
+    P2 -->|stopped| P4["Aside: work kept under refs/cctoolkit/aside/…,<br/>tree restored, dependents skipped, the user asked on the plan page;<br/>from the second, an arbiter looks for a shared cause and may hold the plan"]
+    P4 -->|"answered (run.answerWait):<br/>written into the sheet, batch resumed"| P1
     P3 --> P1
     P4 --> P1
     P1 -->|no runnable batch left| P5["Final check: every suite whole, never blocking"]

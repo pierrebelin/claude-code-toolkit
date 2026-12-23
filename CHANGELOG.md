@@ -4,6 +4,16 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.3.0 — 2026-12-23
+
+- `cctoolkit` `run-plan`: a batch the run cannot settle asks you on the plan page, with two or three answers to pick or your own words, instead of ending the plan. The batches that do not depend on it go on. Your answer is written into its sheet and the batch resumes in the same run, its green cycles kept: no relaunch. The run waits 240 minutes at most once nothing else can run; `run.answerWait` in `kit.config.json` changes it, `0` keeps the former behaviour. The session must stay open meanwhile.
+- `cctoolkit` `run-plan`: a cause shared by several blocked batches now waits for your answer before any other batch, instead of stopping the plan. An answer given after the run ended is applied by the next one.
+- `run-lot-pane`: a batch resumed by your answer is no longer shown as set aside.
+- `cctoolkit` `cctoolkit plan-review`: a plan opens on four figures: what waits for you, batches delivered, green behaviours, work time. The first is red for a blocked batch or a gap, amber for decisions alone, and leads to the list. Under them, one segment per batch opens it.
+- `cctoolkit` `cctoolkit plan-review`: a running batch says what it is on now, since when, and the attempts refused since its last test; its behaviours read as a checklist.
+- `cctoolkit` `cctoolkit plan-review`: in each batch, what is left to judge is sorted, the most serious first and what you answered last. The behaviours of a batch to do are folded once the plan has started.
+- `cctoolkit` `cctoolkit plan-review`: the state of a batch is a coloured label, counts are badges, and the header and the list of batches stay in view while you scroll.
+
 ## 3.2.2 — 2026-12-23
 
 - `cctoolkit` `cctoolkit plan-review`: the home page gives each batch the state its plan shows. A batch committed while its heading stayed `⬜` was to do there and delivered in its plan; one ticked `✅` without a commit found now says so on both, counted as delivered.
