@@ -121,6 +121,7 @@ function answering(b,id){const e=entries(b).find(x=>x.id===id);if(!e||!LIVE)retu
  if(w&&w.decision!=='keep'){const ta=el('textarea',{id:'a-'+id,value:w.text,ariaLabel:L('What to do instead'),placeholder:L('What to do instead')});ta.oninput=()=>{w.text=ta.value};
   box.append(ta,el('div',{},el('button',{className:'send',textContent:w.decision==='reject'?L('Reject'):L('Amend'),onclick:()=>ta.value.trim()?send(w.decision,ta.value.trim()):ta.focus()}),el('button',{className:'btn',textContent:L('Cancel'),onclick:()=>{delete asked[k];render()}})))}
  if(w?.error)box.append(el('p',{className:'bad small',role:'alert',textContent:L('Answer not saved: {0}',w.error)}));
+ if(a?.applied&&a.decision!=='keep'&&!a.relaunch)box.append(el('p',{className:'mute small',textContent:L('Kept in the sheet. The batch is delivered and this answer names no cycle: a run would redo nothing. To change its code: {0}','/cctoolkit:fix-bug')}));
  if(a?.relaunch)box.append(command(a.relaunch.startsWith('/run-plan ')?D.relaunch:a.relaunch));
  return box}
 const choiceRows=b=>choices(b).filter(e=>match(b.title,e.step,e.text)).map(e=>fold('e:'+e.id,'t g',[e.answer?saidChip(e.answer):el('span',{className:'k '+(e.irreversible?'missing':''),textContent:e.irreversible?L('irreversible'):L('to confirm')}),el('span',{textContent:e.text})],()=>[small(e.step),e.why&&small(e.why),answering(b,e.id)].filter(Boolean),!!asked[pk+'|'+e.id]));
@@ -194,7 +195,7 @@ function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state
  if(!b.events.length)out.push(el('p',{className:'mute',textContent:L('Nothing recorded for this batch.')}));
  return out}
 function batch(b){
- const defs=[['beh',L('Behaviours'),b.behaviours.length,vBeh],['oth',L('Other tests'),others(b),vOther],['chk',L('To judge'),issues(b)+open(b),vCheck],['live',L('Live'),null,vLive]].filter(d=>!(b.state==='wip'&&d[0]!=='oth')&&!(b.state==='todo'&&(d[0]==='oth'||d[0]==='chk')));
+ const defs=[['beh',L('Behaviours'),b.behaviours.length,vBeh],['oth',L('Other tests'),others(b),vOther],['chk',L('To judge'),issues(b)+open(b),vCheck],['live',L('Live'),null,vLive]].filter(d=>!(b.state==='wip'&&d[0]!=='oth')&&!(b.state==='todo'&&(d[0]==='oth'||d[0]==='chk'&&!b.report)));
  const first=['running','blocked'].includes(b.state)?'live':'beh',on=defs.find(d=>d[0]===tab)||defs.find(d=>d[0]===first)||defs[0],m=el('div');
  m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('p',{className:'mute small',textContent:[STATE[b.state],b.commits.map(c=>c.sha).join(', '),b.repoName,b.state!=='running'&&b.worked>=60&&L('Work: {0}',lasted(b.worked))].filter(Boolean).join(' · ')}));
  const wl=waitLine(b);if(wl)m.append(el('p',{className:'small'},wl));

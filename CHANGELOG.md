@@ -4,6 +4,14 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.2.1 — 2026-12-23
+
+- `cctoolkit` `cctoolkit run-validate`: rejecting or amending a decision of a delivered batch now makes the next run redo the cycles it names. The batch goes back to `⬜` and only those cycles start over; the plan skipped it as done before.
+- `cctoolkit` `cctoolkit run-validate`: an answer to a `Cycle C3` entry, a choice made during a cycle, reaches that cycle. It was only noted in the sheet's assumptions. A cycle already green that an answer names is done again, in a batch not delivered too.
+- `cctoolkit` `cctoolkit run-validate`, `cctoolkit plan-review`: when the batch is delivered and the entry names no cycle (audit, closing), the answer is kept in the sheet and both say that a run would redo nothing, with `/cctoolkit:fix-bug` to change the code. A relaunch that did nothing was offered.
+- `cctoolkit` `cctoolkit plan-review`: a batch reopened this way shows as to do, then running, instead of delivered.
+- `cctoolkit` `cctoolkit plan-review`: an audit gap fixed without a second review, left to you to confirm, is listed with the decisions. It was on neither list.
+
 ## 3.2.0 — 2026-12-23
 
 - `cctoolkit` `cctoolkit plan-review`: a plan whose batch table has no `Repo` column is read right. Another column was taken for the repository, so a delivered batch showed "commit not found" and a running one "to do".

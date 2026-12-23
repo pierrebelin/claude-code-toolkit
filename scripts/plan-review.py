@@ -424,6 +424,7 @@ def read_journal(run):
             taken.setdefault(d.get("ref"), set()).add(d.get("agent"))
         elif kind == "ack" and d.get("what") == "applied":
             applied[d.get("ref")] = d
+            b["reopened"] = b.get("reopened") or bool(d.get("reopened"))
         if text:
             b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step})
     lines, answers = pane_file.read(run), {}
@@ -507,8 +508,8 @@ def read_report(path):
         body = g.split(" (evidence:")[0]
         gaps.append({"text": body, "open": "; not applied" in g, "full": g})
     for e in [e for e in entries if e["step"] == "Audit"]:
-        # The same gap, listed again to be answered: one line on the page.
-        gap = next((g for g in gaps if e["text"].startswith(g["text"])), None)
+        # The same open gap, listed again to be answered: one line on the page. One already fixed is not listed as a gap.
+        gap = next((g for g in gaps if g["open"] and e["text"].startswith(g["text"])), None)
         if gap:
             gap["entry"] = e["id"]
         elif e["text"].startswith(kept):
@@ -673,10 +674,13 @@ def build(plan):
     journal, notes, answers = read_journal(run)
     commits_of = {b["id"]: find_commits(logs.get(batch_repo[b["id"]], ""), code, b["id"]) for b in batches}
     sheets = {b["id"]: read_sheet(folder / f"{plan.stem}-{b['id']}.md") for b in batches}
-    waiting = [b for b in batches if not commits_of[b["id"]]]
 
     def mem_of(b):
         return journal.get(b["id"], {"progress": {}, "events": []})
+
+    # A delivered batch an answer of the user reopened: its commit stays, its work is to come until `✅ DONE` is back.
+    again = {b["id"] for b in batches if not b["done"] and mem_of(b).get("reopened")}
+    waiting = [b for b in batches if not commits_of[b["id"]] or b["id"] in again]
 
     why = {b["id"]: "" if b["done"] else blocked(run, b["id"], mem_of(b)) for b in waiting}
     mine, loose = owners(waiting, batch_repo, sheets, mem_of, why)
@@ -689,8 +693,8 @@ def build(plan):
         report = read_report(run / "batches" / f"{b['id']}.md")
         commits = commits_of[b["id"]]
         changes, support, production, snapshots, rev = [], [], [], [], heads.get(repo)
-        b["state"] = "done" if commits else "todo"
-        if commits:
+        b["state"] = "done" if commits and b["id"] not in again else "todo"
+        if b["state"] == "done":
             rev = commits[-1][0]
             for sha, _ in commits:
                 parts = commit_tests(repo, sha)

@@ -5,8 +5,12 @@
         applies every answer of the pane files (lib/pane_file.py) not applied yet:
         - keep: nothing changes, the entry is marked applied;
         - reject / amend: the user's text goes into `decisions` of the cycles the entry names
-          in the sheet's `## Cycles` block, and as a row `| Hn | <text> | user decision |` of
-          `## Assumptions`; the batch is marked to relaunch.
+          in the sheet's `## Cycles` block (`RED <behaviour>`, `GREEN <behaviour>`, `Cycle <id>`),
+          and as a row `| Hn | <text> | user decision |` of `## Assumptions`. The saved state of
+          those cycles is dropped, so the run does them again; a batch already `✅ DONE` goes back
+          to `⬜` in the plan and its sheet (`reopened` on the `ack` line), and the batch is marked
+          to relaunch. A delivered batch whose entry names no cycle stays delivered: a run would
+          redo nothing, the answer is only kept in the sheet.
         One line per entry, then `relaunch: <command>` per batch to relaunch. Nothing pending:
         prints nothing.
 """
@@ -24,6 +28,8 @@ USER = "user decision"
 CYCLES = re.compile(r"^## Cycles[ \t]*(?:<!--.*?-->)?[ \t]*$(.*?)(?=^## |\Z)", re.M | re.S)
 ASSUMPTIONS = re.compile(r"^## (?:Assumptions|Hypotheses|Hypothèses)\b.*$|^## .*<!-- kit:assumptions -->.*$", re.M)
 STEP = re.compile(r"^(?:RED|GREEN)\s+")
+CYCLE = re.compile(r"^Cycle\s+(\S+)$")
+DONE_MARK = re.compile(r"\s+—\s+✅ DONE\b.*$")
 
 
 def sheet_of(work: Path, entry: dict) -> Path | None:
@@ -42,10 +48,12 @@ def behaviour_of(step: str) -> str:
     return STEP.sub("", step or "").rstrip("…").strip().lower()
 
 
-def write_cycles(text: str, step: str, decision: str) -> tuple[str, list[str]]:
+def write_cycles(text: str, step: str, decision: str) -> tuple[str, list[dict]]:
+    """The sheet with the decision in the cycles the step names, and those cycles."""
     m = CYCLES.search(text)
-    wanted = behaviour_of(step)
-    if not m or not wanted or not STEP.match(step or ""):
+    named = CYCLE.match(step or "")
+    wanted = behaviour_of(step) if STEP.match(step or "") else ""
+    if not m or not (named or wanted):
         return text, []
     fence = re.search(r"```json\s*\n(.*?)\n```", m.group(1), re.S)
     if not fence:
@@ -57,9 +65,9 @@ def write_cycles(text: str, step: str, decision: str) -> tuple[str, list[str]]:
     touched = []
     for c in data.get("cycles", []):
         b = str(c.get("behaviour", "")).lower()
-        if b.startswith(wanted) or wanted.startswith(b):
+        if c.get("id") == named[1] if named else b.startswith(wanted) or wanted.startswith(b):
             c["decisions"] = f"{c['decisions']} ; {decision}" if c.get("decisions") else decision
-            touched.append(c.get("id", c.get("behaviour", "")))
+            touched.append(c)
     if not touched:
         return text, []
     start = m.start(1) + fence.start(1)
@@ -85,6 +93,29 @@ def write_assumption(text: str, decision: str) -> tuple[str, str]:
     return text[:m.end()] + block + text[m.end():], hn
 
 
+def reopen(plan: Path, batch: str) -> bool:
+    """`✅ DONE` back to `⬜` on the batch's heading of the plan; False when it does not carry it."""
+    if not plan.is_file():
+        return False
+    text = plan.read_text(encoding="utf-8")
+    new = re.sub(rf"^(### (?:Batch|Lot) {re.escape(batch)}\b.*?)\s+—\s+✅ DONE\b.*$", r"\1 — ⬜", text, count=1, flags=re.M)
+    if new != text:
+        plan.write_text(new, encoding="utf-8")
+    return new != text
+
+
+def delivered(plan: Path, batch: str) -> bool:
+    return plan.is_file() and bool(re.search(rf"^### (?:Batch|Lot) {re.escape(batch)}\b.*✅ DONE", plan.read_text(encoding="utf-8"), re.M))
+
+
+def forget(work: Path, batch: str, cycles: list[dict], reopened: bool) -> None:
+    """Drops the saved state of the cycles to do again; of a batch reopened, also what described its delivered code."""
+    slugs = {work_file.slug(str(c.get("behaviour", ""))) for c in cycles}
+    gone = set(work_file.START_OVER) - {"cycle"} if reopened else set()
+    work_file.keep(work, lambda r: r.get("batch") != batch or not (
+        r.get("kind") in gone or r.get("kind") == "cycle" and r.get("slug") in slugs))
+
+
 def apply(work: Path) -> int:
     relaunch = {}
     for v in pane_file.pending_validations(work.parent, work):
@@ -105,11 +136,23 @@ def apply(work: Path) -> int:
         stated = f"{'rejected' if decision == 'reject' else 'amended'}: {entry.get('text', '')} → {text}"
         body, cycles = write_cycles(body, entry.get("step", ""), text)
         body, hn = write_assumption(body, stated)
+        was_done = delivered(plan_of(sheet), batch)
+        if was_done and cycles:
+            reopen(plan_of(sheet), batch)
+            first, _, rest = body.partition("\n")
+            body = DONE_MARK.sub("", first) + "\n" + rest
         sheet.write_text(body, encoding="utf-8")
+        ids = [str(c.get("id", c.get("behaviour", ""))) for c in cycles]
+        said = f"{batch} — {decision}: {hn} in {sheet.name}{f', decisions of {', '.join(ids)}' if ids else ''}"
+        if was_done and not cycles:
+            work_file.append(work, {**ack, "hn": hn, "cycles": []})
+            print(f"{said} — batch delivered and no cycle named, nothing to run again: /cctoolkit:fix-bug to change its code")
+            continue
+        forget(work, batch, cycles, was_done)
         command = f"/run-plan {plan_of(sheet)}" if plan_of(sheet).is_file() else f"/run-lot {sheet}"
         relaunch[batch] = command
-        work_file.append(work, {**ack, "relaunch": command, "hn": hn, "cycles": cycles})
-        print(f"{batch} — {decision}: {hn} in {sheet.name}{f', decisions of {', '.join(cycles)}' if cycles else ''}")
+        work_file.append(work, {**ack, "relaunch": command, "hn": hn, "cycles": ids, **({"reopened": True} if was_done else {})})
+        print(f"{said}{', batch reopened' if was_done else ''}")
     for batch, command in relaunch.items():
         print(f"relaunch: {batch} — {command}")
     return 0

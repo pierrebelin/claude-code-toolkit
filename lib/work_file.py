@@ -16,8 +16,9 @@ One line of JSON per event:
         a rejected attempt of a step and why, written with the next attempt
     {"kind": "breaker", "run": "<stamp>", "asides": [...], "decision": "stop"|"continue", "cause": "..."}
         run-plan's check of the batches set aside for a common cause
-    {"kind": "ack", "batch": "F2", "ref": "<id>", "what": "note-taken"|"applied", "agent"?: "<id>"}
-        a script's answer to a line of a pane file, `run/.pane.jsonl` or `run/.page.jsonl` (lib/pane_file.py)
+    {"kind": "ack", "batch": "F2", "ref": "<id>", "what": "note-taken"|"applied", "agent"?: "<id>", "reopened"?: true}
+        a script's answer to a line of a pane file, `run/.pane.jsonl` or `run/.page.jsonl` (lib/pane_file.py);
+        `reopened`: the answer put a delivered batch back to `⬜` (`cctoolkit run-validate`)
     {"kind": "test-edit", "batch": "F2", "agent": "<id>", "cycle": "C1", "file": "<test path>", "removed": [...], "added": [...]}
         a test file a GREEN changed after the RED checkpoint, its assertion lines (`tdd.assertion`) on each
         side; written by lib/tdd_scope.py, read by `cctoolkit audit-capture`

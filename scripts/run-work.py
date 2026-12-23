@@ -137,6 +137,9 @@ def asides(run: Path, batch: str) -> list[Path]:
 def batch_state(run: Path, batch: str, records: list[dict]) -> str:
     report = run / "batches" / f"{batch}.md"
     done = report.stat().st_mtime if report.is_file() and DONE.search(report.read_text(encoding="utf-8")) else 0.0
+    # Reopened by an answer of the user (`run-validate`) since that report: open until the batch writes a new one.
+    if done and done < max((r.get("at", 0) for r in work_file.of(records, "ack", batch) if r.get("reopened")), default=0.0):
+        done = 0.0
     done = done or plan_done(run, batch)
     aside = aside_time(run, batch)
     last = max((r.get("at", 0) for r in records if r.get("batch") == batch), default=0.0)

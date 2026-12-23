@@ -38,6 +38,7 @@
   "Green": "Vert",
   "Held back: {0}": "Lots retenus : {0}",
   "Keep": "Garder",
+  "Kept in the sheet. The batch is delivered and this answer names no cycle: a run would redo nothing. To change its code: {0}": "Gardé dans la fiche. Le lot est livré et cette réponse ne vise aucun cycle : un run ne referait rien. Pour changer son code : {0}",
   "Last activity: {0}": "Dernière activité : {0}",
   "Live": "Suivi",
   "Live now": "En direct",
