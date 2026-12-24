@@ -4,6 +4,14 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.4.0 — 2026-12-24
+
+- `cctoolkit` `run-lot`: a repo that sets `commands.finalCheck.suites` and no `commands.suites` no longer opens a repair agent at every batch, green or not, to choose its suites. The batch runs the final check's suites, each whole. Measured on 10 batches of one Rust repo: 45 to 70 s each, no red test. With `commands.finalCheck.expectedFailures` set, an agent still chooses: those suites are red by design. A final suite too slow for every batch: set `commands.suites`.
+- `cctoolkit` `cctoolkit doctor`: the warning on a repo without any suite also names this cost at each batch, and a new one tells a repo with `expectedFailures` to set `commands.suites`.
+- `cctoolkit` `/cctoolkit:kit-init` says when to set `commands.suites`, with an example for Rust test folders.
+- `cctoolkit` `run-plan`, `run-lot`: the tests of a `cargo test` run are counted over all its test binaries. The final check read no total, and the last binary's failures alone. New key `tdd.summaryEach`, set in the `hexagonal` and `vertical-slices` presets.
+- `cctoolkit` `run-plan`: the first Rust assertion that fails in a test binary is no longer listed among the tests that did not run. The panic's note, "`RUST_BACKTRACE=1` environment variable", was read as a missing environment variable.
+
 ## 3.3.0 — 2026-12-23
 
 - `cctoolkit` `run-plan`: a batch the run cannot settle asks you on the plan page, with two or three answers to pick or your own words, instead of ending the plan. The batches that do not depend on it go on. Your answer is written into its sheet and the batch resumes in the same run, its green cycles kept: no relaunch. The run waits 240 minutes at most once nothing else can run; `run.answerWait` in `kit.config.json` changes it, `0` keeps the former behaviour. The session must stay open meanwhile.

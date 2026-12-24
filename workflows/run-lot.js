@@ -891,7 +891,7 @@ const runSuites = (suffix = '') => agent(
     `First call: \`${planCommand}\`. It prints one JSON object: \`build\`, \`suites\` (each with its \`run\` line, \`scope\` and \`output\`), \`unresolved\`, \`notRun\`. Copy each line literally, never rebuild nor \`eval\` one.`,
     'Then `build.run` alone (skip it when empty, `build.exit` 0). Exit not 0 → stop there: `build` = its exit and output, `suites` empty.',
     'Then every `suites[].run` line in a single message, one Bash call each.',
-    'Each suite: `exit` read off its `exit=` line, `count` = the total the tail prints (0 when none), `name`, `scope`, `run` and `output` from the plan. `failed` = for a suite whose exit is not 0, the lines `cctoolkit suites-plan --failed <output>` prints, those calls in one message; empty on exit 0.',
+    'Each suite: `exit` read off its `exit=` line, `count` = its `tests=` line, else the total the tail prints (0 when none), `name`, `scope`, `run` and `output` from the plan. `failed` = for a suite whose exit is not 0, the lines `cctoolkit suites-plan --failed <output>` prints, those calls in one message; empty on exit 0.',
     '`unresolved` and `notRun` = the plan\'s, verbatim.',
     `Build exit 0, every suite exit 0 and \`unresolved\` empty → last call: \`${closingCommand}\`; \`closing\` = the JSON line it printed, verbatim. Otherwise no closing call, \`closing\` empty.`,
   ].join('\n') + suffix,

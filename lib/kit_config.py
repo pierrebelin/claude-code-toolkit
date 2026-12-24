@@ -629,12 +629,14 @@ def validate(root):
     out += validate_run(c.data.get("run"))
     tdd = c.data.get("tdd", {})
     if not isinstance(tdd, dict):
-        out.append(("FAIL", "tdd", "expects {\"failedTest\": \"<regex>\", \"setupFailure\": \"<regex>\", \"summaryFailed\": \"<regex>\", \"summaryTotal\": \"<regex>\", \"stubFailure\": \"<regex>\", \"stubLogic\": \"<regex>\", \"assertion\": \"<regex>\"}"))
+        out.append(("FAIL", "tdd", "expects {\"failedTest\": \"<regex>\", \"setupFailure\": \"<regex>\", \"summaryFailed\": \"<regex>\", \"summaryTotal\": \"<regex>\", \"summaryEach\": \"<regex>\", \"stubFailure\": \"<regex>\", \"stubLogic\": \"<regex>\", \"assertion\": \"<regex>\"}"))
     else:
-        for k in ("failedTest", "setupFailure", "summaryFailed", "summaryTotal", "stubFailure", "stubLogic", "assertion"):
+        for k in ("failedTest", "setupFailure", "summaryFailed", "summaryTotal", "summaryEach", "stubFailure", "stubLogic", "assertion"):
             if tdd.get(k):
                 try:
-                    re.compile(tdd[k])
+                    rx = re.compile(tdd[k])
+                    if k == "summaryEach" and not {"passed", "failed"} <= set(rx.groupindex):
+                        out.append(("FAIL", "tdd.summaryEach", "expects the named groups `passed` and `failed`"))
                 except (re.error, TypeError) as e:
                     out.append(("FAIL", f"tdd.{k}", f"invalid regex: {e}"))
     imp = c.imports
@@ -690,12 +692,15 @@ def validate_final_check(c, suites):
             elif "{postgresUrl}" in s["run"] + s.get("env", "") and "postgres" not in req:
                 out.append(("FAIL", f"commands.finalCheck.suites.{s['name']}", "{postgresUrl} without \"requires\": [\"postgres\"]: nothing replaces it"))
     exp = fc.get("expectedFailures", [])
-    if not isinstance(exp, list) or not all(isinstance(e, str) and e.strip() for e in exp):
+    named = isinstance(exp, list) and all(isinstance(e, str) and e.strip() for e in exp)
+    if not named:
         out.append(("FAIL", "commands.finalCheck.expectedFailures", "expects [\"<test name as the log prints it, or its tail>\"]"))
     if not own and not (isinstance(suites, list) and suites):
         framework = c.test_tag.get("framework") if isinstance(c.test_tag, dict) else None
         example = FINAL_EXAMPLES.get(framework, "{\"name\": \"all\", \"run\": \"<the whole test command>\"}")
-        out.append(("WARN", "commands.finalCheck", f"no suite: run-plan's final check runs nothing — set commands.finalCheck.suites, e.g. [{example}]"))
+        out.append(("WARN", "commands.finalCheck", f"no suite: run-plan's final check runs nothing and each run-lot batch opens a repair agent to choose its suites — set commands.finalCheck.suites, e.g. [{example}]"))
+    elif own and exp and named and not (isinstance(suites, list) and suites):
+        out.append(("WARN", "commands.suites", "unset, and commands.finalCheck.expectedFailures keeps its suites out of the batches: each run-lot batch opens a repair agent to choose its suites — set commands.suites, a run without those tests"))
     return out
 
 

@@ -4,6 +4,7 @@
     cctoolkit suites-plan <work> FX [--root DIR] [--lock]
     cctoolkit suites-plan <work> FX --tests-changed [--root DIR]
     cctoolkit suites-plan --failed <output>
+    cctoolkit suites-plan --count <output>
 
 Plan: the suites `commands.suites` of kit.config.json requires for the batch diff
 (`cctoolkit batch-baseline diff <work> FX --name-only`), each with the shell line that runs it
@@ -14,7 +15,9 @@ Plan: the suites `commands.suites` of kit.config.json requires for the batch dif
 touches matched against the first-level folders of `project` (test-scope.md §3). A namespace
 not found leaves the suite `unresolved`, its scope a judgement. A `filter` without `{namespace}`
 is run as written. A suite named in two entries (a second `when`, its own filter) runs once per
-entry that matches, the second output file suffixed `-2`. The plan also records the
+entry that matches, the second output file suffixed `-2`. `commands.suites` unset: the suites of
+`commands.finalCheck.suites`, each whole; neither, or `commands.finalCheck.expectedFailures` set (a
+suite red by design would stop the batch): `unresolved`. The plan also records the
 dirty files under `layout.tests.roots` and their hashes, read back by `--tests-changed`.
 
 Prints one JSON object: {"tmp", "build": {"run", "output"}, "suites": [{"name", "scope",
@@ -37,11 +40,12 @@ since the plan, `shared` = under `layout.tests.shared`.
 `--failed`: the failed test names `tdd.failedTest` reads in a suite output, one per line, whole (a theory
 case with its arguments, no duration), one line per failure even under one name.
 `--failures`: one JSON object for run-plan's final check — `failed` (the runner's number, `tdd.summaryFailed`,
-else what the log lists), `total` (`tdd.summaryTotal`, absent unread), `listed`, `fromRunner`, `setup` and
+else what the log lists), `total` (`tdd.summaryTotal`, absent unread; `tdd.summaryEach` first, its lines added up), `listed`, `fromRunner`, `setup` and
 `assertion`: [{"message", "tests"}], the failures grouped by message, `setup` = the message matches
 `tdd.setupFailure` (fixture or environment: the test never ran); `expected` = the failed tests
 `commands.finalCheck.expectedFailures` names (whole, or the tail after `::` or `.`), counted in none of
 the others, `failed` the runner's number less them.
+`--count`: `tests=<n>`, the tests `tdd.summaryEach` adds up; ends each run line of a preset that sets it.
 Exit 0; 2 on usage error, missing snapshot or unreadable kit.config.json.
 """
 import hashlib
@@ -104,13 +108,14 @@ def needs_docker(entry):
     return "docker" in (entry.get("requires") or [])
 
 
-def line(cmd, out, lock=False, docker=False):
+def line(cmd, out, lock=False, docker=False, count=False):
     if lock:
         # The command as words after `--`, never one quoted string: the Bash guards read it.
         cmd = f"cctoolkit build-lock -- {'env ' if ASSIGNMENT.match(cmd) else ''}{cmd}"
     if docker:
         cmd = f"{{ {DOCKER_UP} && {cmd}; }}"
-    return f'{cmd} > "{out}" 2>&1; echo "exit=$?"; tail -15 "{out}"'
+    counted = f'; cctoolkit suites-plan --count "{out}"' if count else ""
+    return f'{cmd} > "{out}" 2>&1; echo "exit=$?"; tail -15 "{out}"{counted}'
 
 
 # `rtk` in command position: it holds a run's whole output until the end, a job stopped at its
@@ -122,6 +127,34 @@ def final_job(tag, name, run):
     job = f"final-{tag}-{name}"
     log = os.path.join(tempfile.gettempdir(), "cctoolkit-bg", job, "log").replace(os.sep, "/")
     return {"name": name, "job": job, "start": f"cctoolkit bg start {job} -- {shlex.quote(run)}", "log": log}
+
+
+# More than one command: the redirection, or the lock, would hold the last or the first alone.
+COMPOUND = re.compile(r"[;&|\n]")
+
+
+def whole_suites(c, tmp, lock, count):
+    """(suites, why): `commands.finalCheck.suites` as the batch's suites, `why` when they cannot be."""
+    fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
+    own = fc.get("suites")
+    if not isinstance(own, list) or not own:
+        return [], "commands.suites unset — suites and scope per test-scope.md §2"
+    if fc.get("expectedFailures"):
+        return [], ("commands.suites unset, commands.finalCheck.expectedFailures set: its suites are red by design — "
+                    "suites and scope per test-scope.md §2")
+    suites = []
+    for e in own:
+        name, run = e.get("name", ""), (e.get("run") or "").strip()
+        req = e.get("requires") or []
+        if "postgres" in req:
+            run = f"{WITH_POSTGRES} -- {shlex.quote(run)}"
+        elif COMPOUND.search(run):
+            run = f"bash -c {shlex.quote(run)}"
+        run = " ".join(x for x in ((e.get("env") or "").strip(), run) if x)
+        out = f"{tmp}/test-{name}.txt"
+        suites.append({"name": name, "scope": "whole suite", "output": out,
+                       "run": line(run, out, lock, "docker" in req or "postgres" in req, count)})
+    return suites, ""
 
 
 def final_own(suites, tag):
@@ -172,9 +205,12 @@ def plan(c, root, work, batch, lock=False):
     result = {"tmp": tmp.as_posix(), "build": {"run": line(build, f"{tmp.as_posix()}/build.txt", lock) if build else "",
                                                 "output": f"{tmp.as_posix()}/build.txt" if build else ""},
               "suites": [], "unresolved": [], "notRun": []}
+    count = bool((c.data.get("tdd") or {}).get("summaryEach"))
     entries = c.commands.get("suites")
     if not isinstance(entries, list) or not entries:
-        result["unresolved"].append({"name": "*", "why": "commands.suites unset — suites and scope per test-scope.md §2"})
+        result["suites"], why = whole_suites(c, tmp.as_posix(), lock, count)
+        if why:
+            result["unresolved"].append({"name": "*", "why": why})
         return result, tmp
     for e in entries:
         name = e.get("name", "")
@@ -203,7 +239,7 @@ def plan(c, root, work, batch, lock=False):
         twice = sum(s["name"] == name for s in result["suites"])
         out = f"{tmp.as_posix()}/test-{name}{f'-{twice + 1}' if twice else ''}.txt"
         run = " ".join(x for x in (env, cmd, filters) if x)
-        result["suites"].append({"name": name, "scope": scope, "run": line(run, out, lock, needs_docker(e)), "output": out})
+        result["suites"].append({"name": name, "scope": scope, "run": line(run, out, lock, needs_docker(e), count), "output": out})
     return result, tmp
 
 
@@ -275,6 +311,15 @@ def last_count(rx, text):
     return int(last.group(last.lastindex)) if last and last.lastindex else None
 
 
+def added_up(rx, text):
+    """(failed, total) over every line `rx` matches, one per test binary (cargo): the last one alone is the doc-tests'."""
+    found = list(re.finditer(rx, text, re.M)) if rx else []
+    if not found:
+        return None, None
+    failed = sum(int(m["failed"]) for m in found)
+    return failed, failed + sum(int(m["passed"]) for m in found)
+
+
 def expected_match(name, expected):
     """A failed test declared expected: its name as the log prints it, or its tail after `::` or `.`."""
     return any(name == e or name.endswith(f"::{e}") or name.endswith(f".{e}") for e in expected)
@@ -289,8 +334,10 @@ def failures(text, tdd, expected=()):
     for name, message in tests:
         kind = "setup" if setup_rx and setup_rx.search(message) else "assertion"
         groups[kind].setdefault(message, []).append(name)
-    runner = last_count(tdd.get("summaryFailed"), text)
-    total = last_count(tdd.get("summaryTotal"), text)
+    runner, total = added_up(tdd.get("summaryEach"), text)
+    if total is None:
+        runner = last_count(tdd.get("summaryFailed"), text)
+        total = last_count(tdd.get("summaryTotal"), text)
     # The runner counts the expected failures too: taken off, never below what the log lists besides them.
     failed = len(tests) if runner is None else max(runner - len(hit), len(tests))
     out = {"failed": failed, "listed": len(tests), "fromRunner": runner is not None}
@@ -305,7 +352,7 @@ def failures(text, tdd, expected=()):
 
 def main(argv):
     args = argv[1:]
-    if len(args) == 2 and args[0] in ("--failed", "--failures"):
+    if len(args) == 2 and args[0] in ("--failed", "--failures", "--count"):
         try:
             text = open(args[1], encoding="utf-8", errors="replace").read()
             c = kit_config.load()
@@ -313,6 +360,10 @@ def main(argv):
             print(f"suites-plan: {e}", file=sys.stderr)
             return 2
         tdd = c.data.get("tdd") or {}
+        if args[0] == "--count":
+            total = added_up(tdd.get("summaryEach"), text)[1]
+            print(f"tests={'' if total is None else total}")
+            return 0
         if args[0] == "--failures":
             fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
             expected = [e for e in fc.get("expectedFailures") or [] if isinstance(e, str) and e]

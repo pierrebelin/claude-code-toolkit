@@ -28,7 +28,7 @@ Narrowing to a class or a method appends the runner's own filter. Illustration, 
 
 RTK compacts logs, never replaces an exit code. No suite green without exit `0`. Distinguish a test not run, skipped, failed.
 
-**The global green of `run-lot` is resolved, not chosen.** `cctoolkit suites-plan <work> FX` reads §2 off `commands.suites` of `kit.config.json` and the batch diff, and prints the build line and one line per suite — `env` prefix, `commands.test`, the §3 filter, output file. A haiku agent runs them as printed. A repair agent opens only when a suite is red or a scope unresolved, the first pass's failures and output files in hand: it reruns the red suites filtered once, then every suite once. Its writes under the test roots are read off the tree (`suites-plan --tests-changed`) and checked against its `testEdits` (§6).
+**The global green of `run-lot` is resolved, not chosen.** `cctoolkit suites-plan <work> FX` reads §2 off `commands.suites` of `kit.config.json` and the batch diff, and prints the build line and one line per suite — `env` prefix, `commands.test`, the §3 filter, output file. `commands.suites` unset: the suites of `commands.finalCheck.suites`, each whole. A haiku agent runs them as printed. A repair agent opens only when a suite is red or a scope unresolved, the first pass's failures and output files in hand: it reruns the red suites filtered once, then every suite once. Its writes under the test roots are read off the tree (`suites-plan --tests-changed`) and checked against its `testEdits` (§6).
 
 **Suite run from the main agent writes its output to a file, never to context.** The global green agents of `run-lot` and any audit re-run — whole suites once per batch, independent suites in one message:
 
