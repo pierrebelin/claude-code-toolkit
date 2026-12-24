@@ -52,6 +52,37 @@ On the Bash tool's `PATH` while the plugin is enabled. `cctoolkit <script>` runs
 | `build-lock` | `[--wait S] [--stale S] -- <command> [<arg>…]`: the command as words, never one quoted string (no `eval`: the Bash guards and the `rtk` rewrite read it), redirections outside the call; runs a long build or a whole suite under one lock per checkout — a `mkdir` lock in the git common dir, shared by every worktree (no `flock` under Git Bash) — keeping the command's exit; 75 after `--wait` (3600 s), a lock older than `--stale` (10800 s) taken over. For two batches of one checkout: their agent phases overlap, their long builds pass one at a time |
 | `kit-diff <repo>` | a manual copy against the kit: MISSING / ADDED / DRIFT / MERGED, plus anonymisation alerts — the migration's first step |
 
+## The plan page
+
+`cctoolkit plan-review` on a plan caught mid-run. What the command does and reads is in the table above; this is how to use the page. `cctoolkit` is on the `PATH` of the session, not of your own terminal: ask Claude to run the command.
+
+| To | Command |
+|----|---------|
+| open it on the list of the repository's plans | `cctoolkit plan-review` |
+| open it on one plan | `cctoolkit plan-review todo/<code>/<CODE>-PLAN.md` |
+| keep or send a frozen copy, without a server | `cctoolkit plan-review <plan> --out plan.html` |
+| stop the server | `cctoolkit plan-review --stop` |
+
+**Overview** — start with `Waiting for you`: it counts the blocked batches, the open gaps and the decisions to confirm, and leads to them. The bar beneath has one segment per batch, each opening its batch. A blocked batch asks its question there: pick an answer or write yours, then `Answer and resume`. `Try again as it is` reruns the batch unchanged, `Leave it aside` goes on without it.
+
+![Overview of a plan mid-run: the four figures, the bar of batches, batch F4 blocked with its question, two answers and a free text, the gap and decisions of F1 and F2, batch F3 running](../docs/screenshots/plan-page-overview.png)
+
+**Live** — where a running batch stands: its current behaviour, the attempts refused, the journal. A message sent here reaches its agents at their next action and takes precedence over the sheet.
+
+![Live tab of batch F3: one behaviour of four green, the current one with an attempt refused, the message box, the run journal](../docs/screenshots/plan-page-live.png)
+
+**Behaviours** — what the batch does, in plain words. Open one for its business rules and tests, open a test for its diff.
+
+![Behaviours tab of batch F1: a behaviour unfolded on its two business rules and two new tests, the diff of the first one](../docs/screenshots/plan-page-behaviours.png)
+
+**To judge** — the audit gaps left open, the decisions the run took without you, and the tests whose expectations changed without the sheet announcing it. Open a decision to keep, reject or amend it. Answers are applied when the plan is run again, or at once with the command the page shows.
+
+![To judge tab of batch F2: a major gap unfolded with its evidence and proposed fix, a decision to confirm, a changed expectation](../docs/screenshots/plan-page-judge.png)
+
+**Other tests** lists the test changes no behaviour of the sheet explains. The field at the top right filters every view by test or rule.
+
+Screenshots retaken by `python dev/plan-page-screenshots.py` (requirements in its header), from the real page on a fictional plan; `--serve` keeps that demo open to click around.
+
 ## Adapting
 
 | File | What to change |

@@ -1,6 +1,6 @@
 # Mods
 
-Three optional panes drawn inside Claude Code (terminal or desktop Code tab), to see what the kit is doing without asking: where the batch stands, what the spec already holds, what the knowledge base says, how full the context is. Each one is a small plugin served by the `cctoolkit` marketplace, installed on its own — the kit works without them.
+Three optional panes drawn inside Claude Code (terminal or desktop Code tab), to see what the kit is doing without asking: where the batch stands, what the spec already holds, what the knowledge base says, how full the context is. Each one is a small plugin served by the `cctoolkit` marketplace, installed on its own — the kit works without them. A plan can also be read, followed and answered in a browser, with no mod: [the plan page](../scripts/README.md#the-plan-page).
 
 ## `run-lot-pane` — follow an autonomous batch
 

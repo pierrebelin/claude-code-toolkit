@@ -125,7 +125,23 @@ The base is plain Markdown, so you can review and commit it like code. The worke
 
 ## Watch it run
 
-A batch takes tens of minutes and a dozen agents, a whole plan several times that. The **`run-lot-pane`** mod shows it live inside Claude Code. On a plan, it opens on the plan: each batch with its state, time and tokens, and the supervisor checking between batches.
+A batch takes tens of minutes and a dozen agents, a whole plan several times that. Two ways to follow it, side by side if you like: a page in your browser, and a pane inside Claude Code.
+
+### In your browser: the plan page
+
+Nothing to install: `/plan-implementation` and `/run-plan` start it and give its address. At any other time, ask Claude to run `cctoolkit plan-review`: the page opens in your browser.
+
+![The plan page during a run: four figures, one segment per batch, a blocked batch with its question and two answers to pick, the gaps and decisions to judge, the running batch with its behaviours](docs/screenshots/plan-page-overview.png)
+
+1. **Before the run**, read the plan batch by batch: what each one will do, and the tests that will prove it.
+2. **During the run**, see what each batch is on, and send it a message without stopping it. When a batch is blocked, pick an answer or write your own: it resumes by itself.
+3. **After**, open a behaviour to read its tests and their diffs, then keep, reject or amend what the run decided without you.
+
+A tour of each view: [`scripts/README.md`](scripts/README.md#the-plan-page).
+
+### In Claude Code: the `run-lot-pane` mod
+
+The mod shows the agents at work. On a plan, it opens on the plan: each batch with its state, time and tokens, and the supervisor checking between batches.
 
 ![run-lot-pane following a whole plan](docs/screenshots/demo-plan-running.png)
 
@@ -159,6 +175,7 @@ If your team works differently, half of it will feel like noise. Full list: [`sk
 | The knowledge base's format | [`knowledge-format.md`](skills/knowledge-sync/references/knowledge-format.md) |
 | Every skill and agent | [`skills/README.md`](skills/README.md) |
 | What each workflow runs, step by step | [`workflows/README.md`](workflows/README.md) |
+| The plan page, view by view | [`scripts/README.md`](scripts/README.md#the-plan-page) |
 | Layouts and configuration | [`presets/README.md`](presets/README.md) |
 
 ## Licence
