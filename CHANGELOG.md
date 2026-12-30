@@ -4,6 +4,11 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.5.2 — 2026-12-30
+
+- `cctoolkit` `/cctoolkit:run-plan`, `/cctoolkit:run-lot`, `/cctoolkit:run-change`: the address of the plan page is given in the conversation as soon as the run is launched, `/cctoolkit:fix-bug`'s included. `run-plan` only wrote it in its log, under `/workflows`, the others nowhere. For a change given in words, it is the list of plans, where the change appears once its plan is drafted.
+- `cctoolkit` `cctoolkit plan-review`: outside C#, a test written in a file not yet added to git was shown *to write* under a behaviour already green; it is now found. A test the batch wrote reads *new*, no longer *unchanged*.
+
 ## 3.5.1 — 2026-12-30
 
 - `cctoolkit` With Claude Code's Bash sandbox on, every RED checkpoint was refused (`no `tdd-cycle` agent … known to the TDD scope hook`) and the batch blocked: the hooks and the sandboxed commands do not have the same `$TMPDIR`, and the agent's record was looked up in the wrong one. What goes between a hook and a command now lies in the repository's git folder, `.git/cctoolkit-run/`: the agents' records, the failures kept for a cycle's retry, the marker that keeps the auditor from rerunning a green suite. New `cctoolkit run-work shared <name>`, which prints that folder.

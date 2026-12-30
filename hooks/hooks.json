@@ -57,6 +57,16 @@
             "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/handler-claude-md-check.sh\""
           }
         ]
+      },
+      {
+        "matcher": "Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/plan-page.sh\"",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "SessionStart": [

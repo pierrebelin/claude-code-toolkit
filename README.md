@@ -129,7 +129,7 @@ A batch takes tens of minutes and a dozen agents, a whole plan several times tha
 
 ### In your browser: the plan page
 
-Nothing to install: `/plan-implementation` and `/run-plan` start it and give its address. At any other time, ask Claude to run `cctoolkit plan-review`: the page opens in your browser.
+Nothing to install: `/plan-implementation`, `/run-plan`, `/run-lot` and `/run-change` start it and give its address. At any other time, ask Claude to run `cctoolkit plan-review`: the page opens in your browser.
 
 ![The plan page during a run: four figures, one segment per batch, a blocked batch with its question and two answers to pick, the gaps and decisions to judge, the running batch with its behaviours](docs/screenshots/plan-page-overview.png)
 

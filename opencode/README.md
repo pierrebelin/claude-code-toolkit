@@ -36,6 +36,7 @@ An OpenCode V2 server plugin that runs the kit as it is: the bash hooks of `hook
 | PreToolUse | Edit\|Write | `tdd-scope-guard.sh` | covered: `edit`, `write`, `patch` split per file (patch: unit test only, the free model is not offered it) |
 | PreToolUse | StructuredOutput | `tdd-scope-guard.sh` | covered: `workflow_result`, its input the result object, handed whole as `tool_input`; a deny is the call's error, the agent fixes and calls again |
 | PostToolUse | Edit\|Write | `handler-claude-md-check.sh` | covered: its reminder on the call's result |
+| PostToolUse | Workflow | `plan-page.sh` | covered: `workflow`, the address of the plan page on the call's result |
 | SessionStart | — | `session-cleanup.sh` | covered; `source` is always `startup` (a resumed or compacted session is not told apart — the hook keeps the batching mark either way) |
 | SessionStart | — | `tools/doctor --quick --quiet` | covered: `CCTOOLKIT_HARNESS=opencode` makes it check `opencode.json` (`plugin enabled`, `rules loaded`) |
 | SessionStart | — | `windows-env.sh` | covered by `CLAUDE_ENV_FILE`; Windows itself out of scope until S8 |

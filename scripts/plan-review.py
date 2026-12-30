@@ -761,6 +761,17 @@ def assign(changes, sheet, sheet_text, cases, exists):
     return behaviours, unexpected, neutral, missing
 
 
+def written_at(repo, rev, test):
+    """The test is in the code at `rev`; rev None = the working tree, files not yet added to git included."""
+    if not rev or (repo, rev, test) not in _FOUND:
+        _FOUND[repo, rev, test] = git(repo, "grep", "-lw", *([] if rev else ["--untracked"]), test.split(".")[1],
+                                      *([rev] if rev else []), "--", *sum(roots(repo), ()), check=False)
+    cls = test.split(".")[0]
+    # Rust keeps unit tests in the source file, a module named by its file or its folder (`<module>/mod.rs`).
+    return any(p.stem == cls or p.stem == "mod" and p.parent.name == cls
+               for p in (Path(x.split(":")[-1]) for x in _FOUND[repo, rev, test].splitlines()))
+
+
 def batch_tree(repo, bid):
     """The worktree where run-plan runs the batch beside another one, None when it runs in the checkout."""
     tree = Path(kit_config.main_worktree(Path(repo).as_posix())) / ".claude" / "worktrees" / f"cctoolkit-batch-{bid}"
@@ -875,16 +886,16 @@ def build(plan):
             recent = time.time() - last_event(mem_of(b)) < ACTIVE
             b["state"] = state_of(b, commits, False, b["blocked"], b["id"] in mine or recent)
 
-        def exists(test, repo=repo, rev=rev, state=b["state"]):
-            if not rev or (repo, rev, test) not in _FOUND:
-                _FOUND[repo, rev, test] = git(repo, "grep", "-lw", test.split(".")[1], *([rev] if rev else []),
-                                              "--", *sum(roots(repo), ()), check=False)
-            found = _FOUND[repo, rev, test]
-            cls = test.split(".")[0]
-            # Rust keeps unit tests in the source file, a module named by its file or its folder (`<module>/mod.rs`).
-            here = any(p.stem == cls or p.stem == "mod" and p.parent.name == cls
-                       for p in (Path(x.split(":")[-1]) for x in found.splitlines()))
-            return "unchanged" if here else "missing" if state == "done" else "todo"
+        # What the batch started from: a test absent there is new, even in a file `parse_tests` does not read.
+        if rev:
+            base = f"{commits[0][0]}^" if commits else ""
+        else:
+            base = git(repo, "merge-base", "HEAD", logs[batch_repo[b["id"]]][0], check=False).strip()
+
+        def exists(test, repo=repo, rev=rev, base=base, state=b["state"]):
+            if not written_at(repo, rev, test):
+                return "missing" if state == "done" else "todo"
+            return "added" if base and not written_at(repo, base, test) else "unchanged"
 
         b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
             changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
