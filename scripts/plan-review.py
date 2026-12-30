@@ -5,7 +5,8 @@
     cctoolkit plan-review --stop                                              # stop the repository's server
     cctoolkit plan-review PLAN --out FILE.html                                # one frozen page, no server
 
-One server per repository, its worktrees included: it lists every `todo/*/*-PLAN.md`; a plan given opens on it.
+One server per repository, its worktrees included: it lists every `todo/*/*-PLAN.md`; a plan given opens on it. A plan
+delivered and archived (`run.archive`) leaves the list and stays readable, read only, at the address it had.
 Prints `page=<address>`, or `page=down — <why>` and exit 1. The server runs detached on 127.0.0.1, and stops after
 `--idle` hours (4) with no page asking for data and no plan moving. A server started by another version of this
 script is replaced. Its address and token live in `<git common dir>/cctoolkit-plan-review.json`, its errors in the
@@ -17,7 +18,8 @@ sent to a batch appends a `note` line to `run/.page.jsonl` of its plan (lib/pane
 at their next tool call; an answer to a decision of the run a `validation` line, applied by `cctoolkit run-validate`;
 an answer to the question of a blocked batch a `reply` line, taken by the run that waits for it (`cctoolkit run-question take`).
 Nothing else is written in the repository. Test methods are told apart in C# (xUnit) only: in another
-language a changed test file is listed whole.
+language a changed test file is listed whole. A planned test absent under its name is `moved` when the batch wrote it
+under another class or module, `explained` when the batch report says why, `missing` otherwise.
 
 The page's words are in `language.docs` when `lib/plan-review.<code>.json` holds them, in English otherwise.
 """
@@ -697,8 +699,12 @@ def read_report(path):
         else:
             continue
         e["shown"] = True
+    closing = section("Closing summary")
     return {"status": status[1] if status else "?", "gaps": gaps, "objections": objections, "entries": entries,
-            "alone": section("Decided alone")}
+            "alone": section("Decided alone"),
+            # Why a planned test is absent: the run's own list, then what the audit accepted — an open gap never does.
+            "unwritten": section("Planned tests not written"),
+            "audited": [x for x in closing if x.startswith("Audit minor: ")] + [g["full"] for g in gaps if not g["open"]]}
 
 
 LOG = "%H%x1f%s%x1f%(trailers:key=Kit-Batch,valueonly,separator=%x2C)%x1f%ad"
@@ -750,6 +756,15 @@ def assign(changes, sheet, sheet_text, cases, exists):
                 cited.add(ch["test"])
     by_text = {b["text"]: b for b in behaviours}
     planned = set(by_test) - cited
+    # A planned test written under another class: the one new test of that name no cycle plans.
+    for test in sorted(planned - {ch["test"] for ch in changes}):
+        twins = [ch for ch in changes if ch["kind"] == "added" and ch["test"] not in by_test
+                 and ch["test"].split(".")[-1] == test.split(".")[-1]]
+        if len(twins) == 1:
+            twins[0].update(kind="moved", plannedAs=test)
+            by_test[twins[0]["test"]] = by_test[test]
+            cited.add(twins[0]["test"])
+            planned.discard(test)
     for test, (_, behaviour) in cases.items():
         if test not in by_test and behaviour in by_text:
             by_test[test] = by_text[behaviour]
@@ -771,26 +786,80 @@ def assign(changes, sheet, sheet_text, cases, exists):
             (next(iter(near.values()))["tests"] if len(near) == 1 else unexpected).append(ch)
     missing = []
     for test in sorted(planned - seen):
-        state = exists(test)
-        entry = {"test": test, "kind": state, "path": "", "diff": "", "planned": True, "case": cases.get(test, ("",))[0]}
+        state, path, why = exists(test)
+        entry = {"test": test, "kind": state, "path": path, "why": why, "diff": "", "planned": True, "case": cases.get(test, ("",))[0]}
         by_test[test]["tests"].append(entry)
         if state == "missing":
             missing.append(test)
     order = {m: i for i, m in enumerate(m for c in sheet["cycles"] for m in c.get("methods", []))}
+    order |= {ch["plannedAs"]: order.get(ch["plannedAs"], 9999) for ch in changes if ch.get("plannedAs")}
     for b in behaviours:
         b["tests"].sort(key=lambda t: (not t["planned"], order.get(t["test"], 9999), t["test"]))
     return behaviours, unexpected, neutral, missing
 
 
+def files_with(repo, rev, name):
+    """The files holding the word `name` at `rev`; rev None = the working tree, files not yet added to git included."""
+    if not rev or (repo, rev, name) not in _FOUND:
+        _FOUND[repo, rev, name] = [x.split(":")[-1] for x in git(
+            repo, "grep", "-lw", *([] if rev else ["--untracked"]), "-e", name, *([rev] if rev else []), "--",
+            *sum(roots(repo), ()), check=False).splitlines()]
+    return _FOUND[repo, rev, name]
+
+
+def named(test):
+    """(class or module, method) of a planned test."""
+    parts = re.split(r"::|\.", test)
+    return parts[-2] if len(parts) > 1 else "", parts[-1]
+
+
+def houses(path, cls):
+    """The file of a class or module: Rust keeps unit tests in the source file, a module named by its file or its folder
+    (`<module>/mod.rs`)."""
+    p = Path(path)
+    return p.stem == cls or p.stem == "mod" and p.parent.name == cls
+
+
 def written_at(repo, rev, test):
-    """The test is in the code at `rev`; rev None = the working tree, files not yet added to git included."""
-    if not rev or (repo, rev, test) not in _FOUND:
-        _FOUND[repo, rev, test] = git(repo, "grep", "-lw", *([] if rev else ["--untracked"]), test.split(".")[1],
-                                      *([rev] if rev else []), "--", *sum(roots(repo), ()), check=False)
-    cls = test.split(".")[0]
-    # Rust keeps unit tests in the source file, a module named by its file or its folder (`<module>/mod.rs`).
-    return any(p.stem == cls or p.stem == "mod" and p.parent.name == cls
-               for p in (Path(x.split(":")[-1]) for x in _FOUND[repo, rev, test].splitlines()))
+    """The test is in the code at `rev`, in the file of its class or module."""
+    cls, name = named(test)
+    return any(houses(p, cls) for p in files_with(repo, rev, name))
+
+
+def defined_in(repo, rev, name):
+    """The files defining `name` at `rev`, a function or a test title: a mere mention does not count."""
+    paths = files_with(repo, rev, name)
+    texts = blobs(repo, [f"{rev}:{p}" for p in paths]) if rev else {f"{rev}:{p}": read_disk(repo, p) for p in paths}
+    form = re.compile(rf"(?<![\w.:]){re.escape(name)}\s*[(<]|(['\"]){re.escape(name)}\1")
+    return {p for p in paths if form.search(texts[f"{rev}:{p}"])}
+
+
+def moved_to(repo, rev, base, test, planned):
+    """The one file where the batch wrote a planned test under another class or module, "" when none or several do.
+    Never a file that had it before the batch, nor the file of another planned test of that name. C# tests are told
+    apart by class: `assign` pairs them."""
+    cls, name = named(test)
+    others = {named(x)[0] for x in planned if x != test and named(x)[1] == name}
+    found = {p for p in defined_in(repo, rev, name) if not p.endswith(".cs") and not any(houses(p, c) for c in (cls, *others))}
+    found -= defined_in(repo, base, name) if found and base else set()
+    return found.pop() if len(found) == 1 else ""
+
+
+def explained(repo, rev, test, report):
+    """Why the batch did not write a planned test, in the words of its report; "" when it does not say. The run's own
+    list of the tests it did not write is enough; an audit line has to name the test that covers it, written."""
+    if not report:
+        return ""
+    name = re.compile(rf"(?<!\w){re.escape(named(test)[1])}(?!\w)")
+    said = next((x for x in report["unwritten"] if name.search(x)), "")
+    if said:
+        return said.partition(" — ")[2] or said
+    for line in report["audited"]:
+        if name.search(line):
+            others = [w for w in dict.fromkeys(re.findall(r"\w{8,}", line)) if "_" in w and not name.fullmatch(w)]
+            if any(defined_in(repo, rev, w) for w in others[:6]):
+                return line
+    return ""
 
 
 def batch_tree(repo, bid):
@@ -858,6 +927,21 @@ def repo_of(root, cell):
     return (main / cell).resolve()
 
 
+def archive_of(root):
+    """The folder delivered plans are archived in (`run.archive`), None when they stay under `todo/`."""
+    try:
+        name = kit_config.load(str(root)).archive_dir
+    except kit_config.KitConfigError:
+        name = ""
+    return root / name if name else None
+
+
+def first_place(plan, root):
+    """Where a plan lay before its archive: the page keeps the address it had there."""
+    archive = archive_of(root)
+    return root / "todo" / plan.parent.name / plan.name if archive and plan.parent.parent == archive else plan
+
+
 def build(plan):
     plan = plan.resolve()
     root = Path(git(plan.parent, "rev-parse", "--show-toplevel").strip()).resolve()
@@ -913,10 +997,19 @@ def build(plan):
         else:
             base = git(repo, "merge-base", "HEAD", logs[batch_repo[b["id"]]][0], check=False).strip()
 
+        planned = [m for c in sheet["cycles"] for m in c.get("methods", [])]
+
         def exists(test, repo=repo, rev=rev, base=base, state=b["state"]):
-            if not written_at(repo, rev, test):
-                return "missing" if state == "done" else "todo"
-            return "added" if base and not written_at(repo, base, test) else "unchanged"
+            """(kind of a planned test no change shows, the file it moved to, why it was not written)."""
+            if written_at(repo, rev, test):
+                return "added" if base and not written_at(repo, base, test) else "unchanged", "", ""
+            path = moved_to(repo, rev, base, test, planned) if state != "todo" else ""
+            if path:
+                return "moved", path, ""
+            if state != "done":
+                return "todo", "", ""
+            why = explained(repo, rev, test, None if commits and report and report["status"] != "DONE" else report)
+            return "explained" if why else "missing", "", why
 
         b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
             changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
@@ -957,7 +1050,7 @@ def build(plan):
                         "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
                         "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0,
                         "phases": [], "crew": [], "tally": [0, 0]})
-    return {"title": title, "code": code, "rules": rules, "batches": batches, "run": run_state(run),
+    return {"title": title, "code": code, "archived": first_place(plan, root) != plan, "rules": rules, "batches": batches, "run": run_state(run),
             "relaunch": f"/cctoolkit:run-plan {plan.relative_to(root).as_posix()}",
             "apply": f"cctoolkit run-validate apply {(run / '.work.jsonl').relative_to(root).as_posix()}",
             "generated": time.strftime("%Y-%m-%d %H:%M")}
@@ -990,7 +1083,9 @@ class Live:
         self.plan, self.root, self.branch = plan, root, branch
         self.lock, self.mark, self.data, self.checked = threading.Lock(), None, None, 0.0
         self.brief_files, self.brief_mark, self.brief, self.repos = None, None, None, {}
-        self.key = plan.parent.name + "~" + hashlib.sha1(str(plan).lower().encode()).hexdigest()[:6]
+        place = first_place(plan, root)
+        self.archived = place != plan
+        self.key = plan.parent.name + "~" + hashlib.sha1(str(place).lower().encode()).hexdigest()[:6]
 
     def signature(self):
         folder, sig = self.plan.parent, []
@@ -1090,6 +1185,8 @@ class Live:
             self.append({"kind": "reply", "id": question, "batch": batch, "text": text})
 
     def append(self, record):
+        if self.archived:
+            raise ValueError(say("this plan is archived, nothing reads an answer any more"))
         path = self.plan.parent / "run" / pane_file.PAGE_NAME
         path.parent.mkdir(exist_ok=True)
         glue = "\n" if path.is_file() and path.stat().st_size and not path.read_bytes().endswith(b"\n") else ""
@@ -1103,6 +1200,7 @@ class Plans:
 
     def __init__(self, folder):
         self.folder, self.lock, self.live, self.checked = folder, threading.Lock(), {}, 0.0
+        self.kept = {}  # the archived plans asked for, by address
 
     def all(self):
         with self.lock:
@@ -1123,9 +1221,30 @@ class Plans:
                 self.live, self.checked = found, time.time()
             return dict(self.live)
 
-    def summaries(self):
+    def find(self, key):
+        """The plan of an address: one of the list, else the archived one that had it — in any worktree, the one it ran
+        in may be gone."""
+        live = self.all().get(key)
+        if live or not key:
+            return live
+        with self.lock:
+            kept = self.kept.get(key)
+            if not kept or not kept.plan.is_file():
+                code, found = key.rpartition("~")[0], []
+                for root, branch in worktrees(self.folder):
+                    archive = archive_of(root)
+                    if archive and code and Path(code).name == code:
+                        found += [Live(plan, root, branch) for plan in sorted((archive / code).glob("*-PLAN.md"))]
+                kept = next((x for x in found if x.key == key), found[0] if found else None)
+                if not kept:
+                    return None
+                kept.key = key
+                self.kept[key] = kept
+            return kept
+
+    def summaries(self, *more):
         out, logs = [], {}
-        for live in self.all().values():
+        for live in (*self.all().values(), *more):
             try:
                 out.append(live.summary(logs))
             except (SystemExit, OSError, ValueError, IndexError):
@@ -1311,10 +1430,10 @@ def serve(folder, port, idle):
             q, out = parse_qs(url.query), {}
             key = q.get("plan", [""])[0]
             try:
-                out["plans"] = plans.summaries()
-                live = plans.all().get(key)
+                live = plans.find(key)
+                out["plans"] = plans.summaries(*([live] if live and live.archived else []))
                 if key and not live:
-                    out["error"] = say("This plan no longer exists: archived, or its worktree removed.")
+                    out["error"] = say("This plan no longer exists: its files are gone, or its worktree removed.")
                 elif live:
                     data = live.get()
                     out["pulse"] = pulse(live.plan.parent / "run")
@@ -1342,9 +1461,9 @@ def serve(folder, port, idle):
                 text = " ".join(str(body.get("text", "")).split())
                 if not text and self.path == "/note":
                     raise ValueError(say("empty or too long a message"))
-                live = plans.all().get(body.get("plan"))
+                live = plans.find(str(body.get("plan") or ""))
                 if not live:
-                    raise ValueError(say("This plan no longer exists: archived, or its worktree removed."))
+                    raise ValueError(say("This plan no longer exists: its files are gone, or its worktree removed."))
                 if self.path == "/note":
                     live.note(body.get("batch"), text)
                 elif self.path == "/reply":
@@ -1431,7 +1550,7 @@ def main():
     except (SystemExit, OSError) as e:
         print(f"page=down — {e}")
         return sys.exit(1)
-    url = f"http://127.0.0.1:{state['port']}/" + (f"#{Live(plan, folder, '').key}" if plan else "")
+    url = f"http://127.0.0.1:{state['port']}/" + (f"#{Live(plan, top, '').key}" if plan else "")
     print(f"page={url}")
     if not a.no_open:
         webbrowser.open(url)

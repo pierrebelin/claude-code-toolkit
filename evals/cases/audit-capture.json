@@ -50,11 +50,12 @@
       }
     },
     {
-      "name": "audit-capture with a dangling --base exits 2 with the usage",
-      "cmd": "bash {{KIT}}/scripts/audit-capture.sh F1 sheet.md {{FIX}}/capture-out-{{SID}}.txt --base",
+      "name": "audit-capture names what it refuses above its usage, exit 2: a dangling --base, too few arguments, the unquoted list of suites whose names hold spaces",
+      "cmd": "A='bash {{KIT}}/scripts/audit-capture.sh'; $A F1 2>&1; $A F1 sheet.md o.txt --suites-green cargo test,frontend lint 2>&1 | head -1; $A F1 sheet.md o.txt --base",
       "expect": {
         "exit": 2,
-        "stderr": "Usage: cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>]"
+        "stdout": "audit-capture: expects <batch> <sheet.md> <output>, got 1 argument(s): F1\nUsage: cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green '<S1,S2>']\naudit-capture: unexpected argument 'test,frontend' — a suite name with a space? quote the whole list: --suites-green 'cargo test,frontend lint'",
+        "stderr": "audit-capture: --base without its value"
       }
     },
     {
@@ -71,6 +72,14 @@
       "expect": {
         "exit": 0,
         "stdout": "1|1|1|1"
+      }
+    },
+    {
+      "name": "audit-capture --suites-green with names holding spaces: every suite reaches the table and the marker, save one the test command itself holds",
+      "cmd": "R={{FIX}}/capture-{{SID}}; O=$R.out/audit.txt; rm -rf $R $R.out; mkdir -p $R/src $R/tests $R/.claude && cd $R && git init -q && printf '%s\\n' '{\"preset\": \"hexagonal\", \"commands\": {\"build\": \"true\", \"test\": \"cargo test --test {suite}\"}}' > .claude/kit.config.json && printf '# S\\n' > sheet.md && printf 'v0\\n' > src/seed.rs && git add -A && git -c user.name=eval -c user.email=eval@example.invalid -c commit.gpgsign=false commit -qm init && printf 'b\\n' > src/b.rs && bash {{KIT}}/scripts/audit-capture.sh F1 sheet.md $O --suites-green 'cargo test,read_back, frontend lint' >/dev/null; echo $?; grep -c '^| Validations | suites green[^|]* | ok | .*frontend lint' $O; grep '^suite' \"$(python3 {{KIT}}/scripts/run-work.py shared F1)/suites-green\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "0\n1\nsuite: read_back\nsuite: frontend lint"
       }
     }
   ]

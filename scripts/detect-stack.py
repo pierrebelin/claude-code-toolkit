@@ -191,6 +191,7 @@ def main(argv):
         "presets": presets,
         "fits": bool(presets and presets[0]["useCaseFolders"] > 0),
         "layers": layers(root),
+        "finalCheck": {"suites": kit_config.final_suites(root)},
         "harness": os.environ.get("CCTOOLKIT_HARNESS") or "claude",
         "existing": {
             "kitConfig": os.path.isfile(os.path.join(cl, "kit.config.json")),

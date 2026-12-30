@@ -502,7 +502,7 @@ async function runCycle(c, together = false) {
 
 // The trace of a cycle the run accepts, and what it hands to the review after the plan.
 function accepted(c, red, green) {
-  const trace = { behaviour: c.behaviour, rmcu: c.rmcu, red, green, ...(c.resume ? { resumed: true } : {}) }
+  const trace = { behaviour: c.behaviour, rmcu: c.rmcu, methods: c.methods || [], red, green, ...(c.resume ? { resumed: true } : {}) }
   history.cycles.push(trace)
   for (const u of red.unreachable || []) toReview(`RED ${c.behaviour}`, `unreachable guard, test not written, removal proposed: \`${u.method}\` — ${u.site}`, u.why)
   if (!red.table.length) {
@@ -554,6 +554,18 @@ const builtLines = () => history.cycles
   .map(c => ({ c, files: [...new Set([...(c.red?.stubs ?? []), ...(c.green?.production ?? [])].map(relative).filter(Boolean).map(f => f.split('/').pop()))] }))
   .filter(x => x.files.length)
   .map(({ c, files }) => `${short(c.behaviour || c.id || '', 90)} (${c.rmcu || '—'}) — ${files.map(f => `\`${f}\``).join(', ')}`)
+
+// The planned tests a RED did not write, each with its reason: `checkRed` lets none through without one. The plan page
+// reads them, so a test covered otherwise is not shown missing.
+const unwrittenLines = () => history.cycles.flatMap(c => {
+  const written = new Set((c.red?.table ?? []).map(t => fileName(t.test).split(/[.:]/).pop()))
+  return (c.methods ?? []).filter(m => !written.has(m.split(/[.:]/).pop())).flatMap(m => {
+    const name = m.split(/[.:]/).pop()
+    const site = (c.red?.unreachable ?? []).find(u => fileName(u.method).split(/[.:]/).pop() === name)
+    const why = site ? `unreachable: ${site.site}, ${site.why}` : (c.red?.removed ?? []).find(s => s.includes(name))
+    return why ? [`\`${m}\` — ${why}`] : []
+  })
+})
 
 // After a stop: the one action its reason calls for, and the exact command that resumes the batch. A caller relaying
 // run-lot under its own command (run-change) passes it as `resume`; under run-plan (commit:false) the plan is relaunched.
@@ -661,6 +673,10 @@ function renderReport(status, reason, verdict) {
     ...(tests.size
       ? [...tests].flatMap(([klass, rows]) => [`**${klass}**`, '', ...tableOf(['Test', 'RM/CU', 'Use case verified'], rows), ''])
       : ['No test written.', '']),
+    '## Planned tests not written',
+    '',
+    ...bullets(unwrittenLines()),
+    '',
     '## To validate',
     '',
     ...(toAct.length ? toAct.map(reviewLine) : ['None.']),
@@ -798,7 +814,7 @@ const pending = []
 for (const c of lotIndex.cycles) {
   const s = savedOf(c)
   if (finishedAtStart(c, s)) {
-    history.cycles.push({ behaviour: c.behaviour, rmcu: c.rmcu, red: s.red, green: s.green || noGreen('resumed without GREEN'), resumed: true })
+    history.cycles.push({ behaviour: c.behaviour, rmcu: c.rmcu, methods: c.methods || [], red: s.red, green: s.green || noGreen('resumed without GREEN'), resumed: true })
     continue
   }
   pending.push(s && s.red ? { ...c, resume: true } : c)
@@ -1003,8 +1019,10 @@ const gateToCheck = () => (!gated || !gated.ok
     : '')
 
 const capture = `<tmp>/audit-${batch}.txt`
+// A suite name is free text (`frontend lint`, chosen by an agent when the repo configures none): one shell word.
+const quoted = s => `'${s.replace(/'/g, `'\\''`)}'`
 const greenSuites = (history.suites?.suites ?? []).filter(x => x.exit === 0).map(x => x.name)
-const captureCommand = `cctoolkit audit-capture ${batch} ${sheet} "$(${tmpCommand})/audit-${batch}.txt" --base ${workFile}${greenSuites.length ? ` --suites-green ${greenSuites.join(',')}` : ''}`
+const captureCommand = `cctoolkit audit-capture ${batch} ${sheet} "$(${tmpCommand})/audit-${batch}.txt" --base ${workFile}${greenSuites.length ? ` --suites-green ${quoted(greenSuites.join(','))}` : ''}`
 
 // A full closing is audited by two auditors in parallel, one per group of axes, on one shared capture
 // (2026-10-14: a 27-cycle batch, a 5584-line diff, one auditor out of turns after 5.6 min, its retry

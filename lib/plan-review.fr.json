@@ -118,7 +118,6 @@
   "The run waits for you: the batch resumes as soon as you answer.": "Le run t’attend : le lot reprend dès ta réponse.",
   "The sheet does not mention it: worth a look.": "La fiche n’en parle pas : à regarder.",
   "This batch is blocked": "Ce lot est bloqué",
-  "This plan no longer exists: archived, or its worktree removed.": "Ce plan n’existe plus : archivé, ou worktree retiré.",
   "To do": "À faire",
   "To judge": "À juger",
   "To start or paused": "À démarrer ou en pause",
@@ -242,5 +241,21 @@
   "{0} ago": "il y a {0}",
   "{0} blocked": "{0} bloqué",
   "{0} of {1} batches delivered": "Lots livrés : {0} sur {1}",
-  "{0} of {1} behaviours green": "Comportements verts : {0} sur {1}"
+  "{0} of {1} behaviours green": "Comportements verts : {0} sur {1}",
+  "This plan no longer exists: its files are gone, or its worktree removed.": "Ce plan n’existe plus : fichiers supprimés, ou worktree retiré.",
+  "moved": [
+    "déplacé",
+    "déplacés"
+  ],
+  "explained": [
+    "expliqué",
+    "expliqués"
+  ],
+  "Planned as {0}": "Prévu sous {0}",
+  "Written in {0}": "Écrit dans {0}",
+  "Not written, the batch report says why: {0}": "Non écrit, le rapport du lot dit pourquoi : {0}",
+  "The plan is delivered and archived. To change its code: {0}": "Le plan est livré et archivé. Pour changer son code : {0}",
+  "The run chose without you.": "Le run a tranché sans toi.",
+  "Delivered and archived: read only.": "Livré et archivé : lecture seule.",
+  "this plan is archived, nothing reads an answer any more": "ce plan est archivé, plus rien ne lit une réponse"
 }

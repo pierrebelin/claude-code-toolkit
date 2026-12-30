@@ -5,8 +5,6 @@
 
 ## 0. Summary <!-- kit:summary -->
 
-**Progress**: `1 / 2` (`50 %`)
-
 ### Batch execution
 
 | Batch | Intent | RM/CU | Depends on | Execution | Reason |
@@ -15,15 +13,15 @@
 | F2 | A manager restores an archived product; the listing hides archived products | CAT-RM-004, CAT-RM-005 / CAT-CU-03, CAT-CU-01 | F1 | sequential | same aggregate and endpoint group as F1 |
 
 ### Batch F1 — Archive a product — ✅ DONE (2026-10-09)
-- [x] 1. A manager archives a published product of their organisation
-- [x] 2. Handler documentation
-- [x] 3. Build + test verification — scope: `UnitTests`, `ContractTests` · IT `--filter-class "*.Catalog.Products.*"`
+1. A manager archives a published product of their organisation
+2. Handler documentation
+3. Build + test verification — scope: `UnitTests`, `ContractTests` · IT `--filter-class "*.Catalog.Products.*"`
 
 ### Batch F2 — Restore a product — ⬜
-- [ ] 1. A manager restores an archived product
-- [ ] 2. The catalogue listing hides archived products
-- [ ] 3. Handler documentation
-- [ ] 4. Build + test verification — scope: `UnitTests`, `ContractTests` · IT `--filter-class "*.Catalog.Products.*"`
+1. A manager restores an archived product
+2. The catalogue listing hides archived products
+3. Handler documentation
+4. Build + test verification — scope: `UnitTests`, `ContractTests` · IT `--filter-class "*.Catalog.Products.*"`
 
 ## 1. Scope <!-- kit:scope -->
 

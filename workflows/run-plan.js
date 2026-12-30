@@ -859,16 +859,24 @@ const finalIn = (at, label) => agent(
   { schema: FINAL, phase: 'Final check', label, ...SHELL },
 ).catch(() => null)
 let finalCheck = null
+// What the final check did not run: a `To validate` entry each, and the `warning` that opens the result.
+const notChecked = []
+function unchecked(text) {
+  toReview.push({ batch: '—', step: 'Final check', text })
+  notChecked.push(text)
+  log(`final check: ${text}`)
+}
+const nothingRan = where => unchecked(`${where}${NOTHING_RAN}`)
 if (finalWanted) {
   phase('Final check')
   finalCheck = await finalIn(null, 'final check')
-  if (!finalCheck) toReview.push({ batch: '—', step: 'Final check', text: 'final check agent without result: suites not run whole' })
-  else if (!finalCheck.suites.length) toReview.push({ batch: '—', step: 'Final check', text: NOTHING_RAN })
+  if (!finalCheck) unchecked('final check agent without result: suites not run whole')
+  else if (!finalCheck.suites.length) nothingRan('')
   for (const repo of [...new Set(ran.filter(r => r.status === DONE && r.repo).map(r => r.repo))]) {
     const name = repo.replace(/^.*\//, '')
     const f = await finalIn(repo, `final check ${name}`)
-    if (!f) toReview.push({ batch: '—', step: 'Final check', text: `final check agent without result in ${repo}: its suites not run whole` })
-    else if (!f.suites.length) toReview.push({ batch: '—', step: 'Final check', text: `${repo}: ${NOTHING_RAN}` })
+    if (!f) unchecked(`final check agent without result in ${repo}: its suites not run whole`)
+    else if (!f.suites.length) nothingRan(`${repo}: `)
     if (f) finalCheck = { suites: [...(finalCheck ? finalCheck.suites : []), ...f.suites.map(x => ({ ...x, name: `${name}/${x.name}`, suite: x.name, repo }))] }
   }
 }
@@ -940,10 +948,9 @@ const rep = await agent(
   { schema: REPORT, phase: 'Report', label: 'report', model: 'haiku' },
 )
 
-// --- Close: a plan delivered whole leaves todo/ — its folder archived under `run.archive`, then one commit of the
-// archive and of the knowledge-base update the merge wrote, then the rest of the folder removed, run reports
-// included: never archived (the
-// batches were committed at their gate). Archive off: the knowledge-base update alone is committed.
+// --- Close: a plan delivered whole leaves todo/ — its folder archived under `run.archive`, the run and batch reports
+// with it, then one commit of the archive and of the knowledge-base update the merge wrote, then the rest of the
+// folder removed (the batches were committed at their gate). Archive off: the knowledge-base update alone is committed.
 let closed = null
 if (!reason && !scope && ran.some(r => r.status === DONE)) {
   phase('Close')
@@ -960,20 +967,23 @@ if (!reason && !scope && ran.some(r => r.status === DONE)) {
 }
 const archivedTo = ((closed && closed.archived) || '').match(/^archived: (\S+)/)
 const planDir = slashed(pre.plan).replace(/\/[^/]*$/, '')
+// A report path, absolute or from the root, once its plan folder is archived.
+const moved = p => (archivedTo && p ? slashed(p).replace(`${planDir.replace(`${rootOf()}/`, '')}/`, `${archivedTo[1]}/`) : p)
 
 const RESTART = `A blocked batch never ends the plan: its partial work is kept under \`refs/cctoolkit/aside/<plan folder>/FX\` (and \`run/<stamp>-aside-FX.patch\` to read), the tree goes back to the last batch commit (files the user modified before the batch left as they are), its saved cycles stay and the plan goes on with every batch that does not depend on it; \`${BLOCKED}\` here means batches were set aside (listed in \`setAside\` with their dependents) or the run met a technical stop (\`reason\`). A batch is set aside for a technical stop, a production Blocking the audit fixes did not lift, a step still stopped after its last attempt, or a gate still red after its repair; the user is then asked on the plan page and the run waits \`run.answerWait\` minutes, so a batch listed here had no answer in time, or was left aside. An answer given on the page now is applied by the next run-plan. From the second batch set aside, an arbiter compares the reasons: a cause shared with an earlier one stops the plan, named under \`## Plan stopped — common cause\` of the run report with what to fix in the spec or the plan first. Fix the cause: write the decision into \`decisions\` of the cycles it touches in the \`## Cycles\` block of the batch sheet (and as \`Hn\` marked \`${USER}\`), or answer in the run-lot-pane mod, then launch a new run-plan: batches ✅ DONE are skipped, a batch set aside gets its work back and resumes from its saved cycles (a file that no longer merges: it starts over, listed to validate). Never \`resumeFromRunId\`: replay re-runs finished work.`
 
 return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
-  // Archived, the plan has left todo/: the page no longer lists it.
-  ...(planPage && !archivedTo ? { page: planPage } : {}),
+  // To relay with the status: a plan DONE whose final check ran nothing is not a plan checked.
+  ...(notChecked.length ? { warning: `Final check: ${finalCheck && finalCheck.suites.length ? 'some suites did not run' : 'no suite ran'} — ${notChecked.join(' ; ')}` } : {}),
+  // The page serves an archived plan at the address it had under todo/.
+  ...(planPage ? { page: planPage } : {}),
   irreversible,
-  // Archived, the run folder is gone with its report: the result carries what it said.
-  report: rep && !archivedTo ? rep.path : null,
+  report: rep ? moved(rep.path) : null,
   ...(closed ? { close: { ok: !!closed.ok, archived: closed.archived, commit: closed.commit, ...(closed.ok ? {} : { next: `the plan's archive or the knowledge-base update is not committed (${closed.commit || 'no output'}): \`cctoolkit plan-archive ${planDir}/<CODE>-PLAN.md --commit --knowledge\` once the cause is fixed` }) } } : {}),
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
-  batches: ran.map(r => ({ batch: r.batch, status: r.status, hypotheses: r.hypotheses.length, minors: r.minors.length, ...(r.with ? { with: r.with } : {}) })),
+  batches: ran.map(r => ({ batch: r.batch, status: r.status, report: moved(r.report) || null, hypotheses: r.hypotheses, minors: r.minors, ...(r.with ? { with: r.with } : {}) })),
   finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest, ...(expectedOf(x).length ? { expected: expectedOf(x) } : {}) } }) : null,
   ...(merge && merge.state !== 'nothing' ? { merge: { state: merge.state, lines: merge.lines, warnings: merge.warnings || [], ...(merge.next ? { next: `${merge.next} — the merge is staged, not written: it shows the diff and writes it` } : {}) } } : {}),
 }

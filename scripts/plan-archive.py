@@ -2,16 +2,17 @@
 """A delivered plan folder moved out of `todo/`, so the repo keeps its trace and `todo/` only what is in flight.
 
     cctoolkit plan-archive <todo/<code>/<CODE>-PLAN.md>
-        moves every `.md` of the plan folder (spec, plans, sheets) to `<run.archive>/<code>/`, same relative
-        paths, and prints `archived: <dir> (<n> file(s))`. The run folder `run/` is never archived: its reports,
-        work file and patches only served the run. The first archive writes `<run.archive>/.ignore` (`*`): Grep
-        and Glob, ripgrep underneath, never return an archived plan into an agent's context. The rest of the
-        folder (`run/`, temporary files) stays until --purge: a batch commit still reads the work file.
+        moves every `.md` of the plan folder (spec, plans, sheets, and the run and batch reports of `run/`) to
+        `<run.archive>/<code>/`, same relative paths, and prints `archived: <dir> (<n> file(s))`; the reports'
+        own `<plan folder>/run/` paths follow. The first archive writes `<run.archive>/.ignore` (`*`): Grep and
+        Glob, ripgrep underneath, never return an archived plan into an agent's context. The rest of the folder
+        (work file, patches, temporary files) only served the run: it stays until --purge, a batch commit still
+        reads the work file.
         `run.archive` empty: prints `archive off: <folder> kept`, nothing moves.
     cctoolkit plan-archive <plan> --where
         prints the folder the plan's files live in once archived (the plan folder itself when the archive is off).
     cctoolkit plan-archive <plan> --purge
-        removes what is left of the plan folder, its run folder included, once its `.md` are archived;
+        removes what is left of the plan folder, its work file and patches included, once its `.md` are archived;
         prints `purged: <folder>`.
     cctoolkit plan-archive <plan> --commit [--knowledge]
         archives, then commits in one commit the archive, the plan folder's tracked files now gone and,
@@ -25,6 +26,7 @@ while the plan folder still has files to move, a move fails or git refuses the c
 unreadable kit.config.json.
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -57,9 +59,17 @@ def target_of(folder: Path, archive: str) -> Path:
 
 
 def to_archive(folder: Path) -> list[Path]:
-    """The plan's documents: every `.md` of the folder, save those of its run folder (removed at --purge)."""
-    run = folder / "run"
-    return sorted(p for p in folder.rglob("*.md") if p.is_file() and run not in p.parents)
+    """The plan's documents: every `.md` of the folder, the reports of its run folder included."""
+    return sorted(p for p in folder.rglob("*.md") if p.is_file())
+
+
+def follow(report: Path, folder: Path, target: Path) -> None:
+    """A report names the reports beside it by path: those paths moved with it. Its patches did not, they are purged."""
+    text = report.read_bytes().decode("utf-8", errors="surrogateescape")
+    old, new = (re.escape(folder.relative_to(ROOT).as_posix()), target.relative_to(ROOT).as_posix())
+    moved = re.sub(rf"(?<![\w.-]){old}(/run/[\w./-]+\.md)", lambda m: new + m[1], text)
+    if moved != text:
+        report.write_bytes(moved.encode("utf-8", errors="surrogateescape"))
 
 
 def archive(folder: Path, target: Path) -> int:
@@ -75,6 +85,8 @@ def archive(folder: Path, target: Path) -> int:
         except OSError as e:
             print(f"move failed: {rel(src)} — {e}", file=sys.stderr)
             return 1
+        if folder / "run" in src.parents:
+            follow(dst, folder, target)
     # Out of the agents' searches: Grep and Glob (ripgrep) skip what an `.ignore` names; git still tracks it all.
     ignore = target.parent / ".ignore"
     if not ignore.exists():
@@ -161,7 +173,7 @@ def main(argv: list[str]) -> int:
     if folder.is_dir() and archive(folder, target):
         return 1
     if "--commit" in flags:
-        # The run folder goes before the commit: a run file someone committed leaves with it, not after it.
+        # What is left of the run folder goes before the commit: a run file someone committed leaves with it, not after it.
         shutil.rmtree(folder / "run", ignore_errors=True)
         if commit(folder, target, "--knowledge" in flags, cfg):
             return 1

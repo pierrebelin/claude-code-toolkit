@@ -4,6 +4,20 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.6.0 — 2026-12-30
+
+- `cctoolkit` `/cctoolkit:run-plan`, `/cctoolkit:run-change`: the run report and the batch reports are archived with the plan, under `<run.archive>/<code>/run/`, and `report` in the result gives the path. Since 2.31.0 they were deleted at the close and `report` was `null`. The work file and the patches are still deleted.
+- `cctoolkit` `/cctoolkit:run-plan`: the result carries the text of each batch's minors and assumptions, and the path of its report, no longer their number alone.
+- `cctoolkit` `/cctoolkit:run-plan`: when no suite ran at the end of the plan, the result opens on a `warning` that says so. It was `DONE` with `"finalCheck": []`.
+- `cctoolkit` `cctoolkit doctor`, `/cctoolkit:kit-init`: the `commands.finalCheck.suites` proposed is read off your manifests, e.g. `cargo test` plus the `test`, `lint` and `build` scripts of a `frontend/` package. `cctoolkit detect-stack` prints it too.
+- `cctoolkit` `cctoolkit plan-review`: a plan delivered and archived stays readable at the address it had, read only. The page said the plan no longer existed. Its times and live journal are gone with the work file. A plan archived by an earlier version opens too, without its reports.
+- `cctoolkit` `cctoolkit plan-review`: a planned test written under the same name in another class or module reads *moved*, with its file. One the batch did not write reads *explained* when the batch report says why: dropped by the run, or covered by another test the audit names. Both read *missing*.
+- `cctoolkit` `run-lot`: the batch report lists the planned tests not written, each with its reason (`## Planned tests not written`). The auditor names the test that covers a planned one it does not find.
+- `cctoolkit` `run-lot`: a suite whose name holds a space (`frontend lint`) no longer makes `audit-capture` stop on its usage line, which left the audit without its capture. `audit-capture` now names the argument it refuses.
+- `cctoolkit` `/cctoolkit:plan-implementation`, `/cctoolkit:fix-bug`: a new plan has no `Progress` line and no checkbox on its steps. Nothing updated them: a plan delivered whole still read 0 %. The `✅ DONE` headings and the plan page give the progress.
+
+**Rules changed**: `rules/markdown-output.md` (one more frozen heading).
+
 ## 3.5.3 — 2026-12-30
 
 - `cctoolkit` `cctoolkit plan-review`: a plan run again after a block no longer shows its batches blocked. They go back to *to do* once the run's preflight has passed (under `--only` or `--until`, the batch named), and to *running* at their launch. Each stayed blocked until one of its own agents reported, so a batch waiting its turn looked stuck.

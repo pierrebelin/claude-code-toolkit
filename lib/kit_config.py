@@ -63,8 +63,10 @@ CLOSING_CHANGES = re.compile(r"[AMD]+")
 SUITE_REQUIRES = {"docker"}
 # A suite of `commands.finalCheck.suites` may also require a throwaway database: `cctoolkit with-postgres`.
 FINAL_REQUIRES = {"docker", "postgres"}
-# The final check of a stack the preset gives no `commands.suites`: doctor's example, per `testTag.framework`.
+# The final check of a stack the preset gives no `commands.suites`, when no manifest tells it (`final_suites`):
+# doctor's example, per `testTag.framework`.
 FINAL_EXAMPLES = {"rust": "{\"name\": \"all\", \"run\": \"cargo test --locked --no-fail-fast\"}"}
+NO_EXAMPLE = "{\"name\": \"all\", \"run\": \"<the whole test command>\"}"
 # `run` is stack-neutral: its defaults live here. One batch at a time; two at most share a checkout, the
 # second in a worktree of its own (`cctoolkit batch-worktree`), their long builds one at a time (`build-lock`).
 # Inside a batch, cycles whose files do not meet run side by side, `parallelCycles` at most: past 3 the
@@ -666,6 +668,69 @@ def validate(root):
     return out + validate_security(c, cfg.get("security")) + validate_knowledge(c, cfg.get("knowledge")) + validate_opencode(cfg.get("opencode"))
 
 
+def final_suites(root):
+    """`commands.finalCheck.suites` for this repo, off its manifests at the root and two folders down: what a preset
+    without `commands.suites` leaves the user to write. Empty when no manifest says how the tests run."""
+    found = {}
+    for base, dirs, files in os.walk(root):
+        rel = os.path.relpath(base, root).replace(os.sep, "/")
+        dirs[:] = [] if rel.count("/") + (rel != ".") >= 2 else sorted(
+            d for d in dirs if not d.startswith(".") and d not in ("node_modules", "target", "bin", "obj", "dist", "build", "vendor", "venv"))
+        for f in files:
+            found.setdefault(f, []).append("" if rel == "." else rel)
+
+    def text(folder, name):
+        try:
+            with open(os.path.join(root, folder, name), encoding="utf-8", errors="ignore") as fh:
+                return fh.read()
+        except OSError:
+            return ""
+
+    def where(name):
+        # A manifest at the root drives those below it (a workspace, a multi-module build).
+        at = sorted(found.get(name, []), key=lambda d: (d.count("/"), d))
+        return at[:1] if "" in at else at
+
+    out = []
+
+    def add(name, run):
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-")[:40]
+        if name not in [s["name"] for s in out]:
+            out.append({"name": name, "run": run})
+
+    def scoped(folder, name):
+        return f"{folder}-{name}" if folder else name
+
+    for d in where("Cargo.toml"):
+        add(scoped(d, "cargo"), "cargo test --locked --no-fail-fast" + (f" --manifest-path {shlex.quote(d + '/Cargo.toml')}" if d else ""))
+    slns = sorted((d.count("/"), d, f) for f, ds in found.items() if f.endswith((".sln", ".slnx")) for d in ds)
+    if slns:
+        add("dotnet", f"dotnet test {shlex.quote('/'.join(x for x in slns[0][1:] if x))}")
+    for d in where("pom.xml"):
+        add(scoped(d, "maven"), "mvn -q test" + (f" -f {shlex.quote(d)}" if d else ""))
+    for d in where("gradlew"):
+        add(scoped(d, "gradle"), f"{shlex.quote(d + '/gradlew')} -p {shlex.quote(d)} test" if d else "./gradlew test")
+    for d in sorted({d for f in ("pyproject.toml", "requirements.txt", "requirements-dev.txt", "pytest.ini", "setup.cfg", "tox.ini")
+                     for d in found.get(f, []) if f == "pytest.ini" or re.search(r"\bpytest\b", text(d, f))}):
+        add(scoped(d, "pytest"), f"pytest {shlex.quote(d)}" if d else "pytest")
+    workspace = False
+    for d in sorted(found.get("package.json", []), key=lambda d: (d.count("/"), d)):
+        try:
+            pkg = json.loads(text(d, "package.json") or "{}")
+        except ValueError:
+            continue
+        if not isinstance(pkg, dict) or d and workspace:
+            continue
+        workspace = workspace or not d and ("workspaces" in pkg or "" in found.get("pnpm-workspace.yaml", []))
+        locks = [t for t, f in (("pnpm", "pnpm-lock.yaml"), ("yarn", "yarn.lock")) if d in found.get(f, []) or "" in found.get(f, [])]
+        tool, at = (locks or ["npm"])[0], {"npm": "--prefix", "pnpm": "--dir", "yarn": "--cwd"}
+        scripts = pkg.get("scripts") if isinstance(pkg.get("scripts"), dict) else {}
+        for s in ("test", "lint", "build"):
+            if isinstance(scripts.get(s), str) and "no test specified" not in scripts[s]:
+                add(scoped(d, s), f"{tool} {at[tool] + ' ' + shlex.quote(d) + ' ' if d else ''}run {s}")
+    return out
+
+
 def validate_final_check(c, suites):
     fc = c.commands.get("finalCheck", {})
     shape = ("expects {\"env\": \"VAR=value\", \"args\": \"<runner arguments>\", \"suites\": [{\"name\", \"run\", \"env\", "
@@ -697,8 +762,10 @@ def validate_final_check(c, suites):
         out.append(("FAIL", "commands.finalCheck.expectedFailures", "expects [\"<test name as the log prints it, or its tail>\"]"))
     if not own and not (isinstance(suites, list) and suites):
         framework = c.test_tag.get("framework") if isinstance(c.test_tag, dict) else None
-        example = FINAL_EXAMPLES.get(framework, "{\"name\": \"all\", \"run\": \"<the whole test command>\"}")
-        out.append(("WARN", "commands.finalCheck", f"no suite: run-plan's final check runs nothing and each run-lot batch opens a repair agent to choose its suites — set commands.finalCheck.suites, e.g. [{example}]"))
+        own_suites = final_suites(c.root)
+        example = (f"from this repo's manifests: {json.dumps(own_suites, ensure_ascii=False)}" if own_suites else
+                   f"e.g. [{FINAL_EXAMPLES.get(framework, NO_EXAMPLE)}]")
+        out.append(("WARN", "commands.finalCheck", f"no suite: run-plan's final check runs nothing and each run-lot batch opens a repair agent to choose its suites — set commands.finalCheck.suites, {example}"))
     elif own and exp and named and not (isinstance(suites, list) and suites):
         out.append(("WARN", "commands.suites", "unset, and commands.finalCheck.expectedFailures keeps its suites out of the batches: each run-lot batch opens a repair agent to choose its suites — set commands.suites, a run without those tests"))
     return out

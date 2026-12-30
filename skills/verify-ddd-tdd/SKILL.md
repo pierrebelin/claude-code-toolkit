@@ -87,7 +87,7 @@ No green without exit code `0`. Distinguish not run, skipped, failed. The `Valid
 
 - **Blocking** — any of the four rules of `test-scope.md` §5, RM/CU with no code owner, unclassified id, rule applied with no owner, red `ArchitectureTests`, diff touching `src/{{PRODUCT}}.Infrastructure/` with no integration test and no written waiver, cycle without observed RED (or TDD evidence ticked without observation on a sheet without `## Cycles`), any Correctness deviation carrying breaking scenario.
 - **Major** — missed reuse of named existing element, unbounded cost, business rule outside its aggregate, resource limit outside its owner (APP-05: WebAPI `RequestLimits`, `PaginationBounds`, `ReadLimits`), comment in production, stale plan moving an RM/CU, hunk outside batch scope.
-- **Minor** — simplification with no functional consequence, pre-existing dead code or cost reported (observation, not request to fix), stale plan with no RM/CU moving. Pre-existing defect worsened by batch is never Minor by origin: severity of its axis.
+- **Minor** — simplification with no functional consequence, pre-existing dead code or cost reported (observation, not request to fix), stale plan with no RM/CU moving; a planned test absent under its name whose case another test proves: axis Plan, both names in backticks, `` `<planned test>` covered by `<actual test>` `` — the plan page reads it, without it the test shows as missing. Pre-existing defect worsened by batch is never Minor by origin: severity of its axis.
 
 Verdict `GAPS` as soon as Blocking or Major exists. Minors listed under `VALID` verdict without calling it into question.
 

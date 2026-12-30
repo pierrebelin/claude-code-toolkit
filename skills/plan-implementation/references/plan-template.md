@@ -6,6 +6,8 @@ Structure expected by the `run-plan` / `run-lot` workflows. Two levels:
 
 **Principle**: global plan = WHAT + WHY + ORDER. Batch sheet = WHAT + HOW for that batch alone. A fact belongs to exactly one of the two — element lists, decisions, test names, applied rule ids live in the sheet only.
 
+**Marks**: one, the `✅ DONE (<date>)` the run writes on a batch heading at its close. No counter and no checkbox on a step: nothing would update them, `cctoolkit plan-review` shows the rest live.
+
 **Templates below reproduced verbatim** — produced artefacts, read by the team. Copy the structure as-is, fill the placeholders. Every `<!-- kit:… -->` anchor is copied as is; the prose around it — titles included — is written in `language.docs` (`.claude/rules/markdown-output.md`).
 
 ---
@@ -20,8 +22,6 @@ Structure expected by the `run-plan` / `run-lot` workflows. Two levels:
 
 ## 0. Summary <!-- kit:summary -->
 
-**Progress**: `X / N` (`Y %`)
-
 ### Batch execution
 
 | Batch | Intent | RM/CU | Depends on | Repo | Execution | Reason |
@@ -34,10 +34,10 @@ Structure expected by the `run-plan` / `run-lot` workflows. Two levels:
 `Repo`: path relative to the root of this repository, `.` by default — read by `cctoolkit plan-next-batch` for `/run-plan`, which runs a batch of another repository from this one (that repository needs its own `.claude/kit.config.json`: `/cctoolkit:kit-init` there first, and is put on this checkout's branch). `Depends on`: `F3(package)`, the qualifier verbatim, when the batch consumes F3's code of another repository through the package it publishes — `/run-plan` packs F3 into the local feed and points this batch at that prerelease; one per batch, toward another repository only. `sequential` is the default. Mark `parallelisable` only if the prerequisites are finished and the batches touch neither the same aggregate, handler, endpoint, project, DI, migration, route nor test fixture.
 
 ### Batch F1 — [Name] — ⬜
-- [ ] 1. [Step title]
+1. [Step title]
 
 ### Batch F2 — [Name] — ⬜
-- [ ] 1. [Step title]
+1. [Step title]
 
 ## 1. Scope <!-- kit:scope -->
 

@@ -52,7 +52,7 @@ Links: <PFX>-RM-<nnn>
 | F1 | Fix: <title> | <ids> | — | sequential | bug fix |
 
 ### Batch F1 — Fix: <title> — ⬜
-- [ ] 1. <the behaviour once fixed>
+1. <the behaviour once fixed>
 
 ## 1. Scope <!-- kit:scope -->
 

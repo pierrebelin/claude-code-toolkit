@@ -5,9 +5,11 @@ set -uo pipefail
 
 # Audit capture — the deterministic material for /verify-ddd-tdd, in one file.
 # Usage:
-#   cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green <S1,S2>]
+#   cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green '<S1,S2>']
 # --base: run work file with the batch's `batch-baseline snapshot`: the diff is the batch's own.
-# --suites-green: writes `suites-green` in `run-work shared <batch>`, read by lib/guard-auditor.sh.
+# --suites-green: writes `suites-green` in `run-work shared <batch>`, read by lib/guard-auditor.sh. A name may hold
+# spaces (`frontend lint`), so the list is one quoted argument; one the test command itself holds (`cargo test`) tells
+# no suite apart from another and stays out of the marker.
 # Targeted test filters are left to the audit: only build and ArchitectureTests run here.
 # The `## Mechanical audit — F<n>` section (table Axis | Check | Result | Evidence) states
 # what the capture itself established: ok / gap / not checked. Read by ddd-tdd-auditor.
@@ -15,10 +17,11 @@ set -uo pipefail
 # spy / double-state assertion, Infrastructure change with no integration test. Cost: access-cost.py.
 
 usage() {
-    echo "Usage: cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green <S1,S2>]" >&2
+    [[ $# -gt 0 ]] && echo "audit-capture: $1" >&2
+    echo "Usage: cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green '<S1,S2>']" >&2
     exit 2
 }
-[[ $# -ge 3 ]] || usage
+[[ $# -ge 3 ]] || usage "expects <batch> <sheet.md> <output>, got $# argument(s): $*"
 BATCH="$1"
 SHEET="$2"
 OUT="$3"
@@ -27,9 +30,9 @@ BASE=""
 GREEN=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --base) [[ $# -ge 2 ]] || usage; BASE="$2"; shift 2 ;;
-        --suites-green) [[ $# -ge 2 ]] || usage; GREEN="$2"; shift 2 ;;
-        *) usage ;;
+        --base) [[ $# -ge 2 ]] || usage "--base without its value"; BASE="$2"; shift 2 ;;
+        --suites-green) [[ $# -ge 2 ]] || usage "--suites-green without its value"; GREEN="$2"; shift 2 ;;
+        *) usage "unexpected argument '$1'${GREEN:+ — a suite name with a space? quote the whole list: --suites-green '$GREEN $*'}" ;;
     esac
 done
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,7 +65,9 @@ if [[ -n "$GREEN" ]]; then
     VERB="$(python3 "$KIT_PY" command test X 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) { if ($i == "rtk") continue; if ($i ~ /^-|\//) break; v = v (v ? " " : "") $i } print v }')"
     {
         printf 'verb: %s\nroots: %s\n' "$VERB" "$KIT_SOURCE_DIRS $KIT_TEST_DIRS"
-        tr ',' '\n' <<<"$GREEN" | sed -n 's/^ *\([^ ]\{1,\}\) *$/suite: \1/p'
+        tr ',' '\n' <<<"$GREEN" | sed 's/^ *//; s/ *$//' | while IFS= read -r s; do
+            [[ -z "$s" || " $VERB " == *" $s "* ]] || printf 'suite: %s\n' "$s"
+        done
     } >"$MARKER"
 fi
 

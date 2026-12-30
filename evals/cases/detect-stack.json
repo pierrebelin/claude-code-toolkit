@@ -58,6 +58,14 @@
         "exit": 0,
         "stdout": "opencode|true"
       }
+    },
+    {
+      "name": "finalCheck.suites proposed off the manifests: the crate, then the test, lint and build scripts of a frontend/ package with its own package manager, npm init's placeholder test left out; a workspace root speaks for its packages; no manifest, none",
+      "cmd": "R={{FIX}}/ds-{{SID}}\nmkdir -p $R/a/frontend $R/a/tools $R/b/packages/x $R/c/src\nprintf '[package]\\nname = \"shop\"\\n' > $R/a/Cargo.toml\nprintf '{\"scripts\":{\"dev\":\"vite\",\"test\":\"vitest run\",\"lint\":\"eslint .\",\"build\":\"vite build\"}}' > $R/a/frontend/package.json\nprintf '{\"scripts\":{\"test\":\"echo \\\\\"Error: no test specified\\\\\" && exit 1\",\"build\":\"tsc\"}}' > $R/a/tools/package.json\nprintf x > $R/a/tools/pnpm-lock.yaml\nprintf '{\"workspaces\":[\"packages/*\"],\"scripts\":{\"test\":\"vitest run\"}}' > $R/b/package.json\nprintf '{\"scripts\":{\"test\":\"vitest run\"}}' > $R/b/packages/x/package.json\nfor r in a b c; do python3 {{KIT}}/scripts/detect-stack.py $R/$r | jq -r '[.finalCheck.suites[] | .name + \": \" + .run] | join(\" | \")'; done",
+      "expect": {
+        "exit": 0,
+        "stdout": "cargo: cargo test --locked --no-fail-fast | frontend-test: npm --prefix frontend run test | frontend-lint: npm --prefix frontend run lint | frontend-build: npm --prefix frontend run build | tools-build: pnpm --dir tools run build\ntest: npm run test\n"
+      }
     }
   ]
 }
