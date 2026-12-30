@@ -137,6 +137,14 @@
         "exit": 0,
         "stdout": "purged: 1 line(s)|cycle F7 preexisting F7 "
       }
+    },
+    {
+      "name": "shared hands out one folder of the git folder whatever $TMPDIR, the common one from a linked worktree; the temp folder outside a repository",
+      "cmd": "R={{FIX}}/rws-{{SID}}; N=$(cd \"$(mktemp -d \"${TMPDIR:-/tmp}/rws.XXXXXX\")\" && pwd -P); rm -rf $R; mkdir -p $R $N/t && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && git commit -q --allow-empty -m init && git worktree add -q --detach wt && s(){ CLAUDE_PROJECT_DIR=$1 TMPDIR=$2 python3 {{KIT}}/scripts/run-work.py shared F1; } && a=$(s $R $R) && b=$(s $R $N) && w=$(s $R/wt $R) && n=$(s $N $N/t) && [ \"$a\" = \"$b\" ] && [ \"$a\" != \"$w\" ] && [ -d \"$w\" ] && case \"$a|$w|$n\" in */rws-{{SID}}/.git/cctoolkit-run/*/F1\\|*/rws-{{SID}}/.git/cctoolkit-run/wt-*/F1\\|*/t/cctoolkit-run/*/F1) echo ok;; *) echo \"$a|$w|$n\";; esac; rm -rf \"$N\"",
+      "expect": {
+        "exit": 0,
+        "stdout": "ok"
+      }
     }
   ]
 }

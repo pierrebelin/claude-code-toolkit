@@ -75,9 +75,9 @@ if [ "$total" -gt "$max_bytes" ]; then
   exit 1
 fi
 
-msg=$(mktemp) || exit 1
-out=$(mktemp) || exit 1
-err=$(mktemp) || exit 1
+msg=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX") || exit 1
+out=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX") || exit 1
+err=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX") || exit 1
 # Two parallel workers kill each other: calls queue on a lock.
 lock_dir="${CLAUDE_BULK_READ_LOCK:-${TMPDIR:-/tmp}/claude-bulk-read.lock}"
 lock_wait="${CLAUDE_BULK_READ_LOCK_WAIT:-300}"

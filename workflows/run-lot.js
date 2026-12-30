@@ -43,7 +43,8 @@ const TMP = `\`<tmp>\` = the folder \`${tmpCommand}\` prints (system temp, never
 // A cycle ending on a failing GREEN or a BLOCKED RED: the TDD scope hook reruns its last test command and keeps the
 // failures there (lib/tdd_scope.py `save_failure`, docs/FROZEN-LITERALS.md) — the retry and the diagnosis read the
 // output, not a bare exit code.
-const failuresOf = c => `\`<tmp>/failures/${c.id}.txt\` (\`<tmp>\` = the folder \`${tmpCommand}\` prints)`
+// Written by a hook, outside the Bash sandbox: `shared`, never `tmp`, whose path follows $TMPDIR.
+const failuresOf = c => `\`<shared>/failures/${c.id}.txt\` (\`<shared>\` = the folder \`cctoolkit run-work shared ${batch}\` prints)`
 const ranAndFailed = reasons => reasons.some(r => /^(GREEN not observed|BLOCKED)/.test(r))
 const failureHint = c => `\n\nThe failing test runs of the earlier attempts, rerun by the TDD scope hook: ${failuresOf(c)}, one block per attempt, the last at the bottom; the whole output of the last run beside it, \`${c.id}.log\`. Read that file before writing: it names the failing tests and their assertions.`
 
@@ -762,7 +763,7 @@ if (pin) {
       '',
       `Batch ${batch} consumes batch ${pin.from} of another repository as a package: point it at the prerelease \`${pin.version}\` of the local feed before its first cycle. In this order, stop at the first failure:`,
       `1. One call: \`${at}cctoolkit config command usePackage --version ${pin.version} --feed '${pin.feed}'\` → the pin command. Nothing printed → \`ok\` false, \`detail\` \`commands.usePackage unset\`.`,
-      `2. One call (timeout 600000), the printed command run literally, never through \`eval\`: \`${at}f=$(mktemp); <printed command> > "$f" 2>&1; echo "use=$?"; tail -3 "$f"; rm -f "$f"\`. \`use\` other than 0 → \`ok\` false, \`detail\` = \`use=<code>\` followed by the lines printed.`,
+      `2. One call (timeout 600000), the printed command run literally, never through \`eval\`: \`${at}f=$(mktemp "\${TMPDIR:-/tmp}/cctoolkit.XXXXXX"); <printed command> > "$f" 2>&1; echo "use=$?"; tail -3 "$f"; rm -f "$f"\`. \`use\` other than 0 → \`ok\` false, \`detail\` = \`use=<code>\` followed by the lines printed.`,
       `3. One call: \`${at}cctoolkit batch-package note ${sheet} --work ${workFile} --batch ${batch} --from ${pin.from} --version ${pin.version} --feed '${pin.feed}'\` → \`files\` = the lines it printed (the files the pin changed, now a row of the sheet's assumptions). \`ok\` true, \`detail\` empty.`,
     ].join('\n'),
     { schema: obj({ ok: bool, files: arr(str), detail: str }), phase: 'Design', label: 'package pin', model: 'haiku', effort: 'low' },

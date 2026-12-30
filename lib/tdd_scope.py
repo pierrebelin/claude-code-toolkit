@@ -22,7 +22,8 @@ each attempt started or refused as a `cycle-agent` line.
                                     from `stubs`, a test failing on the stub once rerun) run at the
                                     checkpoint, `cctoolkit tdd-scope red`
 
-State: `work_file.tmp_dir("tdd-scope")` of the session's main worktree, shared by its linked worktrees; swept
+State: `work_file.shared_dir("tdd-scope")` of the session's main worktree, shared by its linked worktrees and
+by the hook and the CLI, whose `$TMPDIR` differ when Bash is sandboxed; swept
 of agents older than two days at start. `evidence.jsonl` lies in the state folder of the tree judged, where
 `cctoolkit tdd-scope evidence`, run from that tree, prints it.
 
@@ -78,7 +79,7 @@ def state_dir(root=None):
     if root is None and _LOCATED:
         return _LOCATED
     # Keyed on the main worktree: the CLI, run from a linked worktree, finds the records the hook wrote.
-    d = work_file.tmp_dir("tdd-scope", kit_config.main_worktree(root or kit_config.project_root()))
+    d = work_file.shared_dir("tdd-scope", kit_config.main_worktree(root or kit_config.project_root()))
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
 
@@ -830,8 +831,8 @@ def failure_excerpt(cfg, output):
 
 def save_failure(cfg, agent_id, prompt, phase):
     """A run-lot cycle ending on a failing GREEN or a BLOCKED RED: its last test command rerun, the failures
-    appended to `failures/<cycle>.txt` of the batch's tmp folder in the agent's tree (where run-lot, run from
-    that tree, reads it), the whole output in `<cycle>.log` — what
+    appended to `failures/<cycle>.txt` of the batch's shared folder in the agent's tree (where run-lot, run
+    from that tree, reads it: `cctoolkit run-work shared`), the whole output in `<cycle>.log` — what
     run-lot's retry and diagnosis read instead of a bare exit code (docs/FROZEN-LITERALS.md)."""
     batch, cycle = BATCH.search(prompt or ""), CYCLE_OF.search(prompt or "")
     if not batch or not cycle:
@@ -841,7 +842,7 @@ def save_failure(cfg, agent_id, prompt, phase):
         return
     seg, code, out = ran
     try:
-        folder = work_file.tmp_dir(batch.group(1), cfg.root) / "failures"
+        folder = work_file.shared_dir(batch.group(1), cfg.root) / "failures"
         folder.mkdir(parents=True, exist_ok=True)
         with open(folder / f"{cycle.group(1)}.log", "w", encoding="utf-8") as fh:
             fh.write(out)

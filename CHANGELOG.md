@@ -4,6 +4,11 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.5.1 — 2026-12-30
+
+- `cctoolkit` With Claude Code's Bash sandbox on, every RED checkpoint was refused (`no `tdd-cycle` agent … known to the TDD scope hook`) and the batch blocked: the hooks and the sandboxed commands do not have the same `$TMPDIR`, and the agent's record was looked up in the wrong one. What goes between a hook and a command now lies in the repository's git folder, `.git/cctoolkit-run/`: the agents' records, the failures kept for a cycle's retry, the marker that keeps the auditor from rerunning a green suite. New `cctoolkit run-work shared <name>`, which prints that folder.
+- `cctoolkit` On macOS with the Bash sandbox on, `pre-audit`, `audit-capture`, `bulk-read` and the build commands of `run-lot` and `run-plan` could not create their temporary file (`mktemp: … Operation not permitted`): a bare `mktemp` ignores `$TMPDIR` there. They now name it under `$TMPDIR`.
+
 ## 3.5.0 — 2026-12-29
 
 - `cctoolkit` `cctoolkit plan-review`: a behaviour shows as being worked on as soon as its agent starts, with its attempt number, several at once when a wave runs them side by side. It stayed "to do" until its red test was accepted, so a batch at work looked idle. A run already started with an earlier version keeps the former display.

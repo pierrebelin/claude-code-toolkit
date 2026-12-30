@@ -15,8 +15,11 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
     cctoolkit run-work tmp <name>
         creates and prints `$TMPDIR/cctoolkit-run/<repo>-<hash>/<name>`, the same path on
         every call of the same repo
+    cctoolkit run-work shared <name>
+        same, for what a hook writes and a command reads or the reverse, whose `$TMPDIR` differ
+        under a Bash sandbox: `<git common dir>/cctoolkit-run/<repo>-<hash>/<name>`
     cctoolkit run-work rm-tmp <name>...
-        removes those folders of `tmp`; a name holding `/` or `..`, or empty, is refused.
+        removes those folders of `tmp` and `shared`; a name holding `/` or `..`, or empty, is refused.
         Replaces `rm -rf "$(cctoolkit run-work tmp <name>)"`, which Claude Code's guard
         holds for confirmation (unresolvable target) and denies in an unattended session
     cctoolkit run-work purge <run folder> [<stamp>]
@@ -36,7 +39,7 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
         - the 3 most recent runs (`<stamp>.md`, `<stamp>/`, `<stamp>-aside-FX.patch`),
           <stamp> counted among them; the patch of a batch done since and an empty
           `<stamp>/` folder removed;
-        - the temp folder of the repo removed. An empty work file is removed.
+        - the temp and shared folders of the repo removed. An empty work file is removed.
 Exit 0, 2 on usage error.
 """
 import contextlib
@@ -60,6 +63,7 @@ KEEP_RUNS = 3
 
 
 tmp_dir = work_file.tmp_dir
+shared_dir = work_file.shared_dir
 
 
 def rm_tmp(names: list[str]) -> int:
@@ -69,6 +73,7 @@ def rm_tmp(names: list[str]) -> int:
         return 2
     for name in names:
         shutil.rmtree(tmp_dir(name), ignore_errors=True)
+        shutil.rmtree(shared_dir(name), ignore_errors=True)
     return 0
 
 
@@ -225,6 +230,7 @@ def purge(run: Path, stamp: str | None) -> int:
     shutil.rmtree(run / ".agents", ignore_errors=True)  # last tool of each agent of the runs before
     old = rotate(run, stamp)
     shutil.rmtree(tmp_dir(""), ignore_errors=True)
+    shutil.rmtree(shared_dir(""), ignore_errors=True)
     print(f"purged: {dropped} line(s){f', runs removed: {', '.join(old)}' if old else ''}")
     return 0
 
@@ -234,8 +240,8 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 2
     command, target, rest = argv[0], Path(argv[1]), argv[2:]
-    if command == "tmp":
-        folder = tmp_dir(argv[1])
+    if command in ("tmp", "shared"):
+        folder = (tmp_dir if command == "tmp" else shared_dir)(argv[1])
         folder.mkdir(parents=True, exist_ok=True)
         print(folder.as_posix())
         return 0

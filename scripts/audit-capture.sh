@@ -7,7 +7,7 @@ set -uo pipefail
 # Usage:
 #   cctoolkit audit-capture <batch> <sheet.md> <output> [--base <work>] [--suites-green <S1,S2>]
 # --base: run work file with the batch's `batch-baseline snapshot`: the diff is the batch's own.
-# --suites-green: writes `suites-green` beside the output, read by lib/guard-auditor.sh.
+# --suites-green: writes `suites-green` in `run-work shared <batch>`, read by lib/guard-auditor.sh.
 # Targeted test filters are left to the audit: only build and ArchitectureTests run here.
 # The `## Mechanical audit — F<n>` section (table Axis | Check | Result | Evidence) states
 # what the capture itself established: ok / gap / not checked. Read by ddd-tdd-auditor.
@@ -55,7 +55,8 @@ read -ra SOURCE_INCLUDES <<<"$KIT_SOURCE_INCLUDES"
 mkdir -p "$(dirname "$OUT")"
 : > "$OUT"
 
-MARKER="$(dirname "$OUT")/suites-green"
+# Not beside the output: the hook reading it has another $TMPDIR than a sandboxed command.
+MARKER="$(python3 "$SCRIPTS/run-work.py" shared "${BATCH//[\/\\:]/_}")/suites-green" || exit 2
 rm -f "$MARKER"
 if [[ -n "$GREEN" ]]; then
     VERB="$(python3 "$KIT_PY" command test X 2>/dev/null | awk '{ for (i = 1; i <= NF; i++) { if ($i == "rtk") continue; if ($i ~ /^-|\//) break; v = v (v ? " " : "") $i } print v }')"
@@ -75,7 +76,7 @@ section() { printf '\n=== %s ===\n' "$1" >>"$OUT"; }
 run_check() {
     local label="$1" cmd="$2"
     local log rc
-    log="$(mktemp)"
+    log=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX")
     eval "$cmd" >"$log" 2>&1
     rc=$?
     section "$label"

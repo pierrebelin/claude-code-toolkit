@@ -75,11 +75,51 @@ KINDS = ("preexisting", "cycle", "question", "answer", "journal", "audit-round",
 
 def tmp_dir(name: str, root=None) -> Path:
     """`$TMPDIR/cctoolkit-run/<repo>-<hash>/<name>`: the run's scratch folder, stable per repo, outside it.
-    `root` defaults to `kit_config.project_root()`."""
+    `root` defaults to `kit_config.project_root()`. For the files one side alone reads and writes: a sandboxed
+    command and a hook do not have the same `$TMPDIR`; what goes from one to the other lies in `shared_dir`."""
+    root = _root(root)
+    return Path(tempfile.gettempdir()) / "cctoolkit-run" / _repo(root) / name
+
+
+def shared_dir(name: str, root=None) -> Path:
+    """`<git common dir>/cctoolkit-run/<repo>-<hash>/<name>`: what a hook writes and a `cctoolkit` command reads, or
+    the reverse. Hooks run outside Claude Code's Bash sandbox, commands inside it, with another `$TMPDIR` and no
+    write to the hooks' one; the git folder is the same for both. `tmp_dir` outside a git repository."""
+    root = _root(root)
+    common = _git_common_dir(root)
+    return common / "cctoolkit-run" / _repo(root) / name if common else tmp_dir(name, root)
+
+
+def _root(root) -> Path:
     import kit_config
-    root = Path(root or kit_config.project_root()).resolve()
-    repo = f"{root.name}-{hashlib.sha1(str(root).encode()).hexdigest()[:8]}"
-    return Path(tempfile.gettempdir()) / "cctoolkit-run" / repo / name
+    return Path(root or kit_config.project_root()).resolve()
+
+
+def _repo(root: Path) -> str:
+    return f"{root.name}-{hashlib.sha1(str(root).encode()).hexdigest()[:8]}"
+
+
+def _git_common_dir(root: Path) -> Path | None:
+    """What `git rev-parse --git-common-dir` answers from `root`, read off the files: no git call in a hook."""
+    import kit_config
+    for folder in (root, *root.parents):
+        dot = folder / ".git"
+        if dot.is_dir():
+            return dot
+        if not dot.is_file():
+            continue
+        try:
+            line = dot.read_text(encoding="utf-8").strip()
+            if not line.startswith("gitdir:"):
+                return None
+            gitdir = (folder / kit_config._native(line[len("gitdir:"):].strip())).resolve()
+            common = gitdir / "commondir"
+            if common.is_file():
+                return (gitdir / kit_config._native(common.read_text(encoding="utf-8").strip())).resolve()
+            return gitdir if gitdir.is_dir() else None
+        except OSError:
+            return None
+    return None
 
 
 def work_path(run_root) -> Path:

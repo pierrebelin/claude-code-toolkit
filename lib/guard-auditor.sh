@@ -24,12 +24,11 @@ if [[ "$cmd" =~ $grep_re ]]; then
   deny "Recursive grep refused in the audit: it reads every bin/ and obj/ file (121 s measured against 3 s). Use \`git grep -n -e <pattern> -- <paths>\`, same patterns, ignored build output skipped."
 fi
 
-# No marker of any repository: nothing below can deny. A bash glob, no fork, before the
-# project root, the worktree and the hash of the marker's own folder are worked out.
-if [ -z "${HOOK_SUITES_MARKER:-}" ]; then
-  tmp="${TMPDIR:-/tmp}"
-  any=("${tmp%/}"/cctoolkit-run/*/*/suites-green)
-  [ -e "${any[0]}" ] || exit 0
+# No marker in the checkout's git folder and no other repository registered: nothing below can deny.
+# A bash glob, no fork, before the project root, the worktree and the hash of the marker's folder are worked out.
+if [ -z "${HOOK_SUITES_MARKER:-}" ] && [ -d "${CLAUDE_PROJECT_DIR:-}/.git" ]; then
+  any=("$CLAUDE_PROJECT_DIR"/.git/cctoolkit-run/*/*/suites-green)
+  [ -e "${any[0]}" ] || [ -f "$CLAUDE_PROJECT_DIR/.git/cctoolkit-linked-repos" ] || exit 0
 fi
 
 . "${BASH_SOURCE[0]%/*}/project-root.sh"
@@ -57,9 +56,10 @@ fi
 # HOOK_SUITES_MARKER: the evals point at a fixture marker.
 marker="${HOOK_SUITES_MARKER:-}"
 if [ -z "$marker" ]; then
-  tmp="${TMPDIR:-/tmp}"
-  tmp="${tmp%/}"
-  base="$tmp/cctoolkit-run/$(basename "$root")-$(printf '%s' "$root" | { shasum 2>/dev/null || sha1sum; } | cut -c1-8)"
+  # lib/work_file.py `shared_dir`: the git folder, the one place a sandboxed command and this hook both see.
+  shared="$(cd "$root" && cd "$(git rev-parse --git-common-dir 2>/dev/null || echo /nonexistent)" 2>/dev/null && pwd -P)"
+  [ -n "$shared" ] || { shared="${TMPDIR:-/tmp}"; shared="${shared%/}"; }
+  base="$shared/cctoolkit-run/$(basename "$root")-$(printf '%s' "$root" | { shasum 2>/dev/null || sha1sum; } | cut -c1-8)"
   marker="$(ls -t "$base"/*/suites-green 2>/dev/null | head -1)"
 fi
 [ -n "$marker" ] && [ -f "$marker" ] || exit 0

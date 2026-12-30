@@ -12,12 +12,12 @@ ver=${1:?usage: bash dev/bump.sh <version>}
 jq -r '.plugins[].source' .claude-plugin/marketplace.json | while read -r source; do
   dir=${source#./}; [ "$dir" = . ] && dir=""
   manifest="${dir:+$dir/}.claude-plugin/plugin.json"
-  tmp=$(mktemp); jq --arg v "$ver" '.version = $v' "$manifest" >"$tmp" && mv "$tmp" "$manifest"
+  tmp=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX"); jq --arg v "$ver" '.version = $v' "$manifest" >"$tmp" && mv "$tmp" "$manifest"
   echo "$manifest → $ver"
 done
 for manifest in package.json opencode/package.json opencode/package-lock.json; do
   [ -f "$manifest" ] || continue
-  tmp=$(mktemp)
+  tmp=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX")
   jq --arg v "$ver" 'if has("packages") then .version = $v | .packages[""].version = $v else .version = $v end' "$manifest" >"$tmp" && mv "$tmp" "$manifest"
   echo "$manifest → $ver"
 done

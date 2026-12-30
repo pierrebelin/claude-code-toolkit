@@ -62,7 +62,7 @@ batch_diff() {
     done
 }
 
-DIFF_FILE="$(mktemp)"
+DIFF_FILE=$(mktemp "${TMPDIR:-/tmp}/cctoolkit.XXXXXX")
 batch_diff >"$DIFF_FILE"
 CHANGED="$(git diff --name-only 2>/dev/null; git ls-files --others --exclude-standard 2>/dev/null)"
 
