@@ -32,6 +32,8 @@ run_note_due() {
   local batch="" work="" body="" name
   IFS=$'\t' read -r batch work <"$RN_STATE" || true
   [ "$batch" != - ] && [ -n "$work" ] || return 1
+  # The agent's last tool, for the plan page: a redirection, no fork.
+  [ -d "${work%/*}/.agents" ] && printf '%s' "${HOOK_TOOL_NAME:-Edit}" 2>/dev/null >"${work%/*}/.agents/$2"
   for name in .pane.jsonl .page.jsonl; do
     [ -f "${work%/*}/$name" ] || continue
     body=""
@@ -48,6 +50,16 @@ run_note() {
   [[ ${1:-} =~ \"permissionDecision\"[[:space:]]*:[[:space:]]*\"(deny|ask)\" ]] && return 0
   command -v python3 >/dev/null 2>&1 || return 0
   RUN_NOTE=$(HOOK_INPUT="$HOOK_INPUT" HOOK_STATE="$RN_STATE" python3 "${BASH_SOURCE[0]%/*}/run_notes.py" 2>/dev/null) || RUN_NOTE=""
+}
+
+# run_agent_end SID AID — the `ended` line of an agent of a run, once its structured output passes.
+run_agent_end() {
+  RN_STATE="/tmp/claude-runnotes-${1:-unknown}-${2:-}"
+  [ -n "${2:-}" ] && [ -f "$RN_STATE" ] || return 0
+  local batch="" work=""
+  IFS=$'\t' read -r batch work <"$RN_STATE" || true
+  [ "$batch" != - ] && [ -n "$work" ] && command -v python3 >/dev/null 2>&1 || return 0
+  HOOK_INPUT="$HOOK_INPUT" HOOK_STATE="$RN_STATE" python3 "${BASH_SOURCE[0]%/*}/run_notes.py" end >/dev/null 2>&1 || return 0
 }
 
 # context_graft DECISION TEXT — DECISION with TEXT added to its additionalContext (a PreToolUse answer made of

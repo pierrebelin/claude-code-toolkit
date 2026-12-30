@@ -5,7 +5,8 @@ Scope: `agent_type` ending in `tdd-cycle` (the RED and GREEN agents it absorbed 
 no workflow); every other caller passes. A `tdd-cycle` agent writes a cycle's RED then its GREEN: an author until its RED checkpoint
 (`cctoolkit tdd-scope red`, the author's final checks run on the tree, then a new snapshot), an
 implementer after it; its structured output carries the checkpointed `red` and its `green`. Under run-lot
-the hook saves both as the cycle's `cycle` line of the run work file, from the prompt's `Cycle state:` line.
+the hook saves both as the cycle's `cycle` line of the run work file, from the prompt's `Cycle state:` line, and
+each attempt started or refused as a `cycle-agent` line.
 
     start    SubagentStart          snapshot (hash and copy) of every dirty file under the roots
     edit     PreToolUse Edit|Write  every write under a root logged
@@ -774,6 +775,41 @@ def save_cycle_state(cfg, prompt, red, green=None):
         return
 
 
+ATTEMPT_N = re.compile(r'^\{"kind":"attempt",.*?"n":(\d+)', re.M)
+
+
+def cycle_agent(cfg, prompt, state, reason=""):
+    """One `cycle-agent` line of the work file, for the plan page: this attempt of the cycle started, or refused.
+    A cycle has no `cycle` line before its RED is accepted: until then the page showed it as not begun."""
+    line, work = CYCLE_STATE.search(prompt or ""), WORK_FILE.search(prompt or "")
+    if not line or not work:
+        return
+    n = ATTEMPT_N.search(prompt)
+    try:
+        cycle = json.loads(line.group(1))
+        record = {"kind": "cycle-agent", "batch": cycle["batch"], "slug": cycle["slug"], "behaviour": cycle["state"]["behaviour"],
+                  "n": int(n.group(1)) if n else 1, "state": state, **({"reason": reason[:400]} if reason else {})}
+        work_file.append(os.path.join(cfg.root, kit_config._native(work.group(1).strip("`"))), record)
+    except (ValueError, KeyError, TypeError, OSError):
+        return
+
+
+def announce(cfg, d):
+    """`started`, once per agent, at its first event where its prompt is on disk: not always the case at SubagentStart.
+    A marker file, never the record: the hooks of one message run side by side."""
+    marker = os.path.join(state_dir(), f"{d['agent_id']}.started")
+    if os.path.exists(marker):
+        return
+    prompt = prompt_of(d.get("transcript_path", ""), d["agent_id"])
+    if not prompt:
+        return
+    try:
+        os.close(os.open(marker, os.O_CREAT | os.O_EXCL))
+    except OSError:
+        return
+    cycle_agent(cfg, prompt, "started")
+
+
 FAILURE_LINES = 40
 FAILURE_BLOCK_LINES = 8
 
@@ -841,7 +877,9 @@ def final(cfg, d, kind):
                      "(agents/tdd-cycle.md), then the GREEN, then this output. A RED you cannot complete goes out as "
                      "`red` with `status: BLOCKED`.")
             else:
-                save_failure(cfg, agent_id, prompt_of(transcript, agent_id), "RED")
+                prompt = prompt_of(transcript, agent_id)
+                cycle_agent(cfg, prompt, "refused", str(red.get("diagnostic") or red.get("expectedFailure") or ""))
+                save_failure(cfg, agent_id, prompt, "RED")
             return
         if _canon(red) != _canon(record.get("red")):
             deny("`red` differs from the report the RED checkpoint accepted: return that report unchanged, field for field.")
@@ -851,6 +889,7 @@ def final(cfg, d, kind):
         save_cycle_state(cfg, prompt, red, ti.get("green"))
         green = ti.get("green")
         if isinstance(green, dict) and (str(green.get("status", "")) == "BLOCKED" or green.get("exit") not in (0, None)):
+            cycle_agent(cfg, prompt, "refused", str(green.get("diagnostic") or "") or f"GREEN exit {green.get('exit')}")
             save_failure(cfg, agent_id, prompt, "GREEN")
         return
 
@@ -947,9 +986,12 @@ def hook(event):
         return 0
     if event == "start":
         start(cfg, d["agent_id"], d.get("agent_type", ""))
+        announce(cfg, d)
         return 0
     record = load_record(d["agent_id"])
     cfg = follow(cfg, d, event, record)
+    if record is not None:
+        announce(cfg, d)
     if event == "edit":
         edit(cfg, d)
     elif event == "final":

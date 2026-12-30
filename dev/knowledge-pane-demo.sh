@@ -20,6 +20,7 @@ check=${1:-}
 command -v python3 >/dev/null || { echo "FAIL  python3 missing: the demo index cannot be checked"; exit 2; }
 
 index() { # <repo> — the index the example gives, in <repo>/docs/business/.index/
+  [ -d "${1:-}" ] || { echo "FAIL  index: no repo given" >&2; return 1; }
   rm -rf "$1/docs/business/.index"
   CLAUDE_PROJECT_DIR=$1 python3 scripts/knowledge-index.py >/dev/null || return 1
   rm -f "$1/docs/business/.index/files.json"
@@ -30,8 +31,13 @@ if [ "$check" = --check ]; then
     echo "FAIL  $base differs from $src — bash dev/knowledge-pane-demo.sh"
     exit 1
   fi
-  tmp=$(mktemp -d)
-  cp -R "$demo/." "$tmp/"
+  # Under TMPDIR: macOS's bare `mktemp -d` ignores it, and fails in a sandbox. An empty `tmp` would send
+  # `index` to `/docs/business`, and the Python it runs to the current repo.
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/knowledge-pane-demo.XXXXXX") && [ -d "$tmp" ] || {
+    echo "FAIL  no temporary directory under ${TMPDIR:-/tmp} (mktemp -d): the demo index cannot be checked"
+    exit 2
+  }
+  cp -R "$demo/." "$tmp/" || { rm -rf "$tmp"; echo "FAIL  copy of $demo into $tmp"; exit 2; }
   if ! index "$tmp" || ! cmp -s "$tmp/docs/business/.index/knowledge.jsonl" "$base/.index/knowledge.jsonl"; then
     rm -rf "$tmp"
     echo "FAIL  $base/.index/knowledge.jsonl is not what $src gives — bash dev/knowledge-pane-demo.sh"

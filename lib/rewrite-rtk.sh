@@ -15,8 +15,9 @@ command -v rtk >/dev/null 2>&1 || exit 0
 # Pre-filter, no fork: `rtk hook claude` rewrites only the commands of its registry (`rtk rewrite`).
 # A command naming none of the words below, needing no path or dotnet normalisation, is left as
 # written — the answer rtk would give. The list is generous (a word rtk ignores costs one fork, a
-# word missing here costs a rewrite): extend it when `rtk rewrite "<word> …"` starts answering.
-rtk_words='ls|tree|git|gh|glab|aws|psql|pnpm|find|diff|grep|egrep|fgrep|rg|ast-grep|dotnet|docker|podman|kubectl|oc|wget|wc|curl|jest|vitest|ctest|prisma|tsc|eslint|prettier|playwright|npx|npm|bun|bunx|bundle|rspec|rubocop|rake|gradle|gradlew|mvn|make|helm|biome|turbo|nx|stat|du|df|ps|pytest|mypy|ruff|pip|pip3|uv|uvx|go|golangci-lint|cargo|next|php|composer|python|python3|deno|gcloud|az|ping|jq|pio|swift|terraform|tofu|systemctl|journalctl|yarn|ng|sed|rtk|proxy|bypass|err|json|read|smart|summary|log|deps|format|lint|test|env|time|nohup|xargs|sort|uniq|less|ss|lsof|tar|unzip|node|flutter|poetry|mix|cmake|bazel|mise'
+# word missing here costs a rewrite): extend it when `rtk rewrite "<word> …"` starts answering
+# (compared with rtk 1.4.0). Left out on purpose: `yadm`, `mvnw`, `rails`, which rtk swaps for another program.
+rtk_words='ls|tree|git|gh|glab|aws|psql|pnpm|find|diff|grep|egrep|fgrep|rg|ast-grep|dotnet|docker|podman|kubectl|oc|wget|wc|curl|jest|vitest|ctest|prisma|tsc|eslint|prettier|playwright|npx|npm|bun|bunx|bundle|rspec|rubocop|rake|gradle|gradlew|mvn|make|helm|biome|turbo|nx|stat|du|df|ps|pytest|mypy|ruff|pip|pip3|uv|uvx|go|golangci-lint|cargo|next|php|composer|python|python3|deno|gcloud|az|ping|jq|pio|swift|terraform|tofu|systemctl|journalctl|yarn|ng|sed|rtk|proxy|bypass|err|json|read|smart|summary|log|deps|format|lint|test|env|time|nohup|xargs|sort|uniq|less|ss|lsof|tar|unzip|node|flutter|poetry|mix|cmake|bazel|mise|sqlfluff|sbt|phpunit|phpstan|pest|paratest|ecs|pint|ansible-playbook|brew|hadolint|markdownlint|mvnd|pre-commit|pulumi|quarto|rsync|shellcheck|shopify|nix|trunk|yamllint|gt|liquibase|xcodebuild|basedpyright|gcc|jj|ty|task|oxlint|just'
 rtk_re="(^|[^A-Za-z0-9_-])($rtk_words)([^A-Za-z0-9_-]|$)"
 if ! [[ $cmd =~ $rtk_re ]] && [ "${cmd%$'\n'}" = "$cmd" ]; then
   case "$cmd" in */bin/*) ;; *) exit 0 ;; esac
@@ -83,14 +84,15 @@ esac
 # cat, head and tail stay as written: `rtk read` saved 0.5 % on 4 085 calls, and a bare one is
 # already bounded by guard-cat-bounds. They are parked behind a placeholder in command position
 # (rtk leaves an unknown word alone), so `cat a && git status` still gets `rtk git status`, and
-# put back in rtk's answer. Not behind a single `|`: rtk rewrites `git log | head` only while it
-# reads `head` there, and never turns a pipe's `head` into `rtk read`. Absent from rtk_words:
-# a bare `cat x` never reaches rtk.
+# put back in rtk's answer. Behind a single `|` too: from 0.49, rtk rewrites the command a `cat`,
+# `head` or `tail` reads, and its filtered output is not the one asked for (`rtk git log | tail -3`
+# ends at the 50th commit, not at the first of the repo). Not knowing the word, rtk leaves that
+# pipe as written, whatever its version. Absent from rtk_words: a bare `cat x` never reaches rtk.
 parked=$normalized
 if [[ $normalized =~ (^|[^A-Za-z0-9_-])(cat|head|tail)([^A-Za-z0-9_-]|$) ]]; then
   case "$normalized" in
     *'<<'*) ;;
-    *) parked=$(printf '%s' "$normalized" | sed -E 's#(^|[;&(]|[|][|])([[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)(cat|head|tail)([[:space:]]|$)#\1\2@@KIT\4@@\5#g') ;;
+    *) parked=$(printf '%s' "$normalized" | sed -E 's#(^|[;&|(])([[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*)(cat|head|tail)([[:space:]]|$)#\1\2@@KIT\4@@\5#g') ;;
   esac
 fi
 

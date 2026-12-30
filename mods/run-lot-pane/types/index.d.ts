@@ -134,6 +134,7 @@ export type SheetCycle = {
   state: CycleState
   unreachable: string[]
   live?: 'RED' | 'GREEN'
+  refused?: 'RED' | 'GREEN'
   rmcu?: string
   level?: string
   testClass?: string

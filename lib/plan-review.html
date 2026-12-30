@@ -43,7 +43,7 @@ input[type=search]{width:min(300px,100%)}textarea{width:100%;min-height:56px;mar
 select{font-weight:600;max-width:min(640px,100%);text-overflow:ellipsis}.home{grid-template-columns:minmax(0,1fr)}.home #nav{display:none}.home main{margin:0 auto;width:100%}
 .load{display:grid;justify-items:center;gap:14px;padding:18vh 16px;text-align:center}.load i{width:38px;height:38px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--accent);animation:tour .9s linear infinite}
 @keyframes tour{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){.load i{animation-duration:4s}}
-.bar .run{background:var(--accent)}.plan{padding:16px 0;border-top:1px solid var(--line)}.plan:first-child{border-top:0}.plan p{margin-top:8px;overflow-wrap:anywhere}
+.bar .run{background:var(--accent)}.phases{display:flex;flex-wrap:wrap;gap:4px 18px;list-style:none;margin:10px 0 0;padding:0}.phases .done{color:var(--mute)}.phases .todo{color:var(--mute);opacity:.7}.phases .on{color:var(--accent);font-weight:600}.crew p{margin-top:2px}.k.run{color:var(--accent);background:var(--soft)}.plan{padding:16px 0;border-top:1px solid var(--line)}.plan:first-child{border-top:0}.plan p{margin-top:8px;overflow-wrap:anywhere}
 .box.stop{border-left:4px solid var(--del)}.box.stop p{margin-top:6px;overflow-wrap:anywhere}
 .q{font-weight:600}.ask{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.box.stop .ask>p:first-child{margin-top:0}.ask .on{color:var(--accent);font-weight:600}.opts{display:grid;gap:6px;margin-top:10px}.opts .btn{text-align:left;padding:8px 12px;font-size:14px}.opts .k{margin-left:8px}
 .cmd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:10px}.cmd code{font:12.5px/1.5 "Cascadia Code",Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:4px 8px;overflow-wrap:anywhere;min-width:0}
@@ -98,6 +98,8 @@ const COLON=L(': ');for(const e of document.querySelectorAll('[aria-label]'))e.a
 const KIND={added:L('new'),removed:L('removed'),assert:L('changed'),snapshot:L('changed'),setup:L('setup'),trait:L('tag'),unchanged:L('unchanged'),missing:L('missing'),todo:L('to write')};
 const STATE={done:L('Delivered'),running:L('Running'),blocked:L('Blocked'),todo:L('To do'),nocommit:L('Delivered, commit not found'),wip:L('Not committed')};
 const PROG={red:L('red test'),green:L('green'),todo:L('to do')};
+// A behaviour as its last agent leaves it: at work, refused, or as its tests say.
+const stage=x=>{const a=x.agent;return !a?PROG[x.progress]:!a.on?L('attempt {0} refused',a.n):(x.progress==='red'?L('making it green'):L('writing the red test'))+(a.n>1?' · '+L('attempt {0}',a.n):'')},tint=x=>!x.agent?x.progress:x.agent.on?'run':'blocked';
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null&&k!==false));return e};
 let pk,cur,tab,PLANS=null,error='';
 const where=()=>{const h=decodeURIComponent(location.hash.slice(1)).split('/'),k=LIVE?h.shift():'-';if(k!==pk&&LIVE)D=null;pk=k||'';cur=h[0]||'plan';tab=h[1]||''};where();
@@ -173,7 +175,15 @@ const pill=s=>el('span',{className:'st '+s,textContent:STATE[s]});
 const shipped=b=>b.state==='done'||b.state==='nocommit',greens=b=>shipped(b)?b.behaviours.length:b.behaviours.filter(x=>x.progress==='green').length;
 const STEP={green:'✓',red:'●',todo:'○'},steps=xs=>el('ul',{className:'steps'},...xs.map(x=>el('li',{className:x.progress},el('i',{role:'img',ariaLabel:PROG[x.progress],title:PROG[x.progress],textContent:STEP[x.progress]}),el('span',{textContent:x.text}))));
 // What a running batch is on: its last event, and the refusals since its last red or green test.
-const nowBox=b=>{const at=b.events.findLastIndex(e=>e.step==='red'||e.step==='green'),e=b.events[at]||b.events.at(-1);if(b.state!=='running'||!e)return null;
+const PHASE={done:'✓',on:'●',todo:'○'},phases=b=>b.phases.length>0&&el('ul',{className:'phases small',ariaLabel:L('Phases of the batch')},...b.phases.map(p=>el('li',{className:p.state,title:p.at?time(p.at):''},PHASE[p.state]+' '+L(p.title)+(p.wave?' · '+L('wave {0}/{1}',...p.wave):'')+(p.at&&p.end?' · '+span(p.end-p.at):''),...(p.at&&!p.end?[' · ',since(p.at)]:[]))));
+const span=s=>s<60?Math.max(1,Math.round(s))+' s':lasted(s),run=e=>{e.textContent=span(Date.now()/1000-e.dataset.since)},since=at=>{const e=el('span',{className:'since'});e.dataset.since=at;run(e);return e};
+// An agent's last tool, moved by each poll without drawing the page again; amber once silent.
+const beat=(e,[tool,at])=>{e.dataset.tool=tool;e.dataset.at=at;const s=Date.now()/1000-at;e.textContent=(tool||L('at work'))+' · '+(s<60?L('just now'):past(at));e.classList.toggle('warn',s>QUIET);e.title=L('Last command or edit; reading a file does not show.')};
+const crew=b=>b.crew.map(a=>{const x=b.behaviours.find(x=>x.id===(a.label.match(/^RED (\S+) w/)||[])[1]),e=el('span',{className:'beat'}),why=x&&b.events.findLast(e=>e.bad&&e.ref===x.text);e.dataset.agent=a.id;beat(e,[a.tool,a.last]);
+ return el('div',{className:'crew'},el('b',{textContent:x?x.id+COLON:''}),x?x.text:a.name,el('p',{className:'small mute'},(x?stage({...x,agent:x.agent&&x.agent.on?x.agent:{on:true,n:a.n}}):L(a.phase)+(a.n>1?' · '+L('attempt {0}',a.n):''))+' · ',since(a.at),' · ',e),why&&el('p',{className:'small bad'},why.text))});
+const nowBox=b=>{const at0=b.state==='running'?crew(b):[],held=new Set(b.crew.map(a=>(a.label.match(/^RED (\S+) w/)||[])[1])),busy=b.state==='running'?b.behaviours.filter(x=>x.agent&&!held.has(x.id)):[];
+ if(at0.length||busy.length)return el('div',{className:'now'},...at0,...busy.map(x=>{const why=b.events.findLast(e=>e.bad&&e.ref===x.text);return el('div',{},el('b',{textContent:x.id+COLON}),x.text,el('span',{className:'small '+(x.agent.on?'mute':'bad')},' · ',stage(x),' · ',ago(x.agent.at)),why&&el('p',{className:'small bad'},why.text))}));
+ const at=b.events.findLastIndex(e=>e.step==='red'||e.step==='green'),e=b.events[at]||b.events.at(-1);if(b.state!=='running'||!e)return null;
  const later=b.events.slice(at+1).filter(x=>x!==e).slice(-2);
  return el('div',{className:'now'},el('b',{textContent:L('Now')+COLON}),e.ref||e.text,el('span',{className:'mute small'},' · ',...(e.ref?[e.text,' · ']:[]),ago(e.at)),...later.map(x=>el('p',{className:'small '+(x.bad?'bad':'warn')},x.text)))};
 // The most serious first, what is already answered last.
@@ -184,7 +194,7 @@ const time=s=>{const d=new Date(s*1000),j=d.toDateString()===new Date().toDateSt
 function vBeh(b){const out=[];
  for(const x of b.behaviours){const h=match(x.text,x.ids.join(' ')),ts=x.tests.filter(t=>h||hit(t));if(!h&&!ts.length)continue;
   const plan=ts.filter(t=>t.planned),off=ts.filter(t=>!t.planned);
-  out.push(fold('b:'+x.id,'row',[el('span',{textContent:x.text}),el('span',{className:'n'},b.state==='running'?el('span',{className:'k '+x.progress,textContent:PROG[x.progress]}):tally(ts)||L('no test'))],()=>[
+  out.push(fold('b:'+x.id,'row',[el('span',{textContent:x.text}),el('span',{className:'n'},b.state==='running'?el('span',{className:'k '+tint(x),textContent:stage(x)}):tally(ts)||L('no test'))],()=>[
    ...x.ids.map(i=>small(i+(D.rules[i]?' — '+D.rules[i]:''))),...plan.map(test),
    ...(off.length?[fold('o:'+x.id,'sub',[pl(off.length,'other test touched, not announced by the sheet','other tests touched, not announced by the sheet')+COLON+tally(off)],()=>off.map(test),!!query)]:[])],!!query))}
  return out.length?out:[el('p',{className:'mute',textContent:query?L('No result.'):L('No behaviour described: these changes follow no sheet.')})]}
@@ -206,15 +216,15 @@ function vCheck(b){const out=[],r=b.report,su=surprise(b).filter(hit);
 const clock=s=>new Date(s*1000).toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'});
 const dayOf=s=>new Date(s*1000).toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'});
 const lasted=s=>{const m=Math.max(1,Math.round(s/60));return m<60?m+' min':Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')};
-const bar=b=>el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} behaviours green',b.behaviours.filter(x=>x.progress==='green').length,b.behaviours.length)},...b.behaviours.map(x=>el('i',{className:x.progress,title:x.text+COLON+PROG[x.progress]})));
+const bar=b=>el('div',{className:'bar',role:'img',ariaLabel:L('{0} of {1} behaviours green',b.behaviours.filter(x=>x.progress==='green').length,b.behaviours.length)},...b.behaviours.map(x=>el('i',{className:tint(x),title:x.text+COLON+stage(x)})));
 // One pass per behaviour, from red test to green; a new red after a green opens another pass.
 function passes(b){const out=[],last=new Map();for(const e of b.events){let g=e.ref&&last.get(e.ref);
-  if(!g||(e.step==='red'&&g.green)){g={ref:e.ref,at:e.at,red:0,green:0,lines:[],title:e.ref||e.text,bad:e.bad};out.push(g);if(e.ref)last.set(e.ref,g);else continue}
-  if(e.step==='red')g.red=g.red||e.at;else if(e.step==='green')g.green=e.at;else if(!g.lines.some(l=>l.text===e.text))g.lines.push(e)}
+  if(!g||((e.step==='red'||e.step==='start')&&g.green)){g={ref:e.ref,at:e.at,red:0,green:0,lines:[],title:e.ref||e.text,bad:e.bad};out.push(g);if(e.ref)last.set(e.ref,g);else continue}
+  if(e.step==='red')g.red=g.red||e.at;else if(e.step==='green')g.green=e.at;else if(e.step==='start')g.start=e.at;else if(!g.lines.some(l=>l.text===e.text))g.lines.push(e)}
  return out.reverse()}
 function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state);if(b.state==='blocked')out.push(stopBox(b));
- if(b.behaviours.length&&(b.events.length||can)){const n=k=>b.behaviours.filter(x=>x.progress===k).length;
-  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):L('No activity'))),bar(b),nowBox(b),
+ if(b.behaviours.length&&(b.events.length||b.phases.length||can)){const n=k=>b.behaviours.filter(x=>x.progress===k).length;
+  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):L('No activity'))),b.tally[1]>0&&el('p',{className:'mute small',textContent:L('Green tests: {0} of {1}',...b.tally)}),bar(b),phases(b),nowBox(b),
    n('green')<b.behaviours.length&&b.state==='done'&&el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered: for the other behaviours, the journal did not record the green.')})))}
  if(can||b.notes.length){const box=el('div',{className:'box'});
   if(can){const ta=el('textarea',{id:'note',value:draft,placeholder:L('E.g. a product not found must give null, not an empty string.'),ariaLabel:L('Message to the batch')}),bt=el('button',{className:'send',textContent:L('Send to the batch'),disabled:!LIVE});
@@ -228,10 +238,10 @@ function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state
   out.push(box)}
  out.push(el('h3',{textContent:L('Run journal')}));let day='';
  for(const g of passes(b)){const d=dayOf(g.at);if(d!==day){day=d;out.push(el('div',{className:'day',textContent:d}))}
-  const st=!g.ref?'':g.green?'green':'red';
+  const st=!g.ref?'':g.green?'green':g.red?'red':'',x=b.behaviours.find(x=>x.text===g.ref);
   out.push(el('div',{className:'ev'},el('span',{className:'mute small',textContent:clock(g.at)}),el('i',{className:g.bad?'bad':st}),
    el('div',{},el('span',{className:g.bad&&!g.ref?'bad':'',textContent:g.title}),...g.lines.map(l=>el('p',{className:'small '+(l.bad?'bad':'warn'),textContent:clock(l.at)+' · '+l.text}))),
-   el('span',{className:'mute small',textContent:!g.ref?'':g.green?(g.red?L('green in {0}',lasted(g.green-g.red)):PROG.green):b.state==='running'?PROG.red:L('green not recorded')})))}
+   el('span',{className:'mute small',textContent:!g.ref?'':g.green?(g.red?L('green in {0}',lasted(g.green-g.red)):PROG.green):b.state==='running'?(x?stage(x):PROG.red):L('green not recorded')})))}
  if(!b.events.length)out.push(el('p',{className:'mute',textContent:L('Nothing recorded for this batch.')}));
  return out}
 function batch(b){
@@ -305,14 +315,17 @@ function draw(){
  if(f&&$(f[0])){$(f[0]).focus();$(f[0]).setSelectionRange(f[1],f[2])}}
 const status=(cls,t)=>$('fresh').replaceChildren(LIVE?el('span',{className:'live '+cls}):'',t);
 const keys=s=>(JSON.parse(s)||[]).map(p=>p.key+p.branch).join();
+let PULSE={};
 async function poll(force){const k=pk;try{const r=await fetch('/data?plan='+encodeURIComponent(k)+'&v='+(D&&!force?D.version:''),{headers:{'X-Token':TOKEN}});if(r.status===403&&!draft)return location.reload();if(!r.ok)throw Error();
   const j=await r.json();if(k!==pk)return;const seen=JSON.stringify(PLANS),was=error;if(j.plans)PLANS=j.plans;error=j.error||'';if(j.data)D=j.data;
+  PULSE=j.pulse||{};
   if(j.data||error!==was||!$('plans').dataset.sig||(!pk||!D?seen!==JSON.stringify(PLANS):keys(seen)!==keys(JSON.stringify(PLANS))))render();
+  for(const e of document.querySelectorAll('.beat'))if(PULSE[e.dataset.agent])beat(e,PULSE[e.dataset.agent]);
   status(error?'off':'on',error&&D?error:D?L('Live · last change {0}',D.generated.slice(11)):L('Live now'))}catch{if(k===pk)status('off',L('Connection lost: run cctoolkit plan-review, then reload the page'))}}
 $('q').oninput=e=>{query=e.target.value.trim().toLowerCase();render()};
 $('plans').onchange=e=>openPlan(e.target.value);
 onpopstate=()=>{where();render();if(LIVE)poll()};
-setInterval(()=>document.querySelectorAll('.ago').forEach(tick),20000);
+setInterval(()=>document.querySelectorAll('.ago').forEach(tick),20000);setInterval(()=>{document.querySelectorAll('.since').forEach(run);document.querySelectorAll('.beat').forEach(e=>beat(e,[e.dataset.tool,+e.dataset.at]))},5000);
 render();status('on',LIVE?L('Live now'):L('Frozen on {0}',D.generated));
 if(LIVE)(async()=>{for(;;){if(!document.hidden)await poll();await new Promise(r=>setTimeout(r,2500))}})();
 </script></body></html>

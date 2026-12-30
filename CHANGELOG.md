@@ -4,6 +4,16 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.5.0 — 2026-12-29
+
+- `cctoolkit` `cctoolkit plan-review`: a behaviour shows as being worked on as soon as its agent starts, with its attempt number, several at once when a wave runs them side by side. It stayed "to do" until its red test was accepted, so a batch at work looked idle. A run already started with an earlier version keeps the former display.
+- `cctoolkit` `cctoolkit plan-review`: a refused attempt is listed under its behaviour, with the number of the attempt refused. It was tied to none, and numbered as the attempt that followed.
+- `cctoolkit` `cctoolkit plan-review`: a guard, a behaviour already in place and one whose tests were not needed count as green. They stayed at "red test". A GREEN that reports a failing command no longer counts.
+- `cctoolkit` `cctoolkit plan-review`: the Live tab shows the phases of the batch with their time and the wave, the green tests out of those planned, and each agent at work, audit and suites included: its attempt, how long it has run, its last command or edit, amber after 15 minutes of silence. Written by the hooks already running in those agents, no token spent.
+- `run-lot-pane`: in the sheet, every cycle an agent works on is marked as current, not the first one alone. A cycle whose attempt ended without being accepted shows `✗`: it looked not started.
+- `cctoolkit`: a command read by `head`, `tail` or `cat` runs as written, without `rtk`. With rtk 0.49 or later, `git log --oneline | tail -3` showed the wrong commits: rtk stops at 50 and `tail` read the last of those. `grep`, `find` and `ls` were cut the same way.
+- `cctoolkit`: checked with rtk 1.4.0. The commands it has learnt to compress are now passed to it: `shellcheck`, `just`, `task`, `pre-commit`, `pulumi`, `phpunit`, `gcc` and others.
+
 ## 3.4.0 — 2026-12-24
 
 - `cctoolkit` `run-lot`: a repo that sets `commands.finalCheck.suites` and no `commands.suites` no longer opens a repair agent at every batch, green or not, to choose its suites. The batch runs the final check's suites, each whole. Measured on 10 batches of one Rust repo: 45 to 70 s each, no red test. With `commands.finalCheck.expectedFailures` set, an agent still chooses: those suites are red by design. A final suite too slow for every batch: set `commands.suites`.

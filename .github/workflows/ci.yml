@@ -38,7 +38,7 @@ jobs:
       - name: ast-grep and rtk
         env:
           AST_GREP_VERSION: 0.45.3
-          RTK_VERSION: 0.50.0
+          RTK_VERSION: 1.4.0
         run: |
           python -m pip install "ast-grep-cli==${AST_GREP_VERSION}"
           ast-grep --version

@@ -14,6 +14,12 @@ One line of JSON per event:
         one audit fix round (`after`, `diverged` written once the audit answered); the last line of a round wins
     {"kind": "attempt", "batch": "F2", "step": "GREEN …", "n": 2, "reason": "..."}
         a rejected attempt of a step and why, written with the next attempt
+    {"kind": "cycle-agent", "batch": "F2", "slug": "<behaviour slug>", "behaviour": "...", "n": 2, "state": "started"|"refused", "reason"?: "..."}
+        attempt `n` of a cycle: its agent at work, or gone out on a BLOCKED RED or a failing GREEN; written by
+        lib/tdd_scope.py, read by the plan page
+    {"kind": "agent", "batch": "F2", "id": "<agent id>", "state": "started"|"ended", "run"?: "<workflow run>", "label"?: "...", "phase"?: "..."}
+        an agent of run-lot at its first Bash, Edit or Write, then at its structured output (lib/run_notes.py); its last
+        tool in between: `run/.agents/<agent id>`, the tool's name, the file's date the call's (lib/run-notes.sh)
     {"kind": "breaker", "run": "<stamp>", "asides": [...], "decision": "stop"|"continue", "cause": "..."}
         run-plan's check of the batches set aside for a common cause
     {"kind": "ack", "batch": "F2", "ref": "<id>", "what": "note-taken"|"applied", "agent"?: "<id>", "reopened"?: true}
@@ -64,7 +70,7 @@ else:
         fcntl.flock(f, fcntl.LOCK_UN)
 
 NAME = ".work.jsonl"
-KINDS = ("preexisting", "cycle", "question", "answer", "journal", "audit-round", "attempt", "breaker", "ack", "closing", "test-edit")
+KINDS = ("preexisting", "cycle", "question", "answer", "journal", "audit-round", "attempt", "breaker", "ack", "closing", "test-edit", "cycle-agent", "agent")
 
 
 def tmp_dir(name: str, root=None) -> Path:
@@ -81,7 +87,7 @@ def work_path(run_root) -> Path:
 
 
 # The lines that describe a batch's code: dropped together when that code is gone and the batch starts over.
-START_OVER = ("cycle", "test-edit", "closing", "attempt")
+START_OVER = ("cycle", "test-edit", "closing", "attempt", "cycle-agent", "agent")
 
 
 def aside_ref(work, batch: str) -> str:

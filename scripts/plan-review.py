@@ -395,24 +395,131 @@ def read_lines(path):
     return [d for d in out if isinstance(d, dict)]
 
 
+CYCLE_STEP = re.compile(r"^(RED|GREEN) (.+)$")
+
+
+def same_start(whole, cut):
+    """`cut` is `whole`, or its beginning closed by `…` (`short` of run-lot)."""
+    return whole == cut or cut.endswith("…") and whole.startswith(cut[:-1])
+
+
+def cycle_done(state):
+    """Its GREEN passed, or none is due: a behaviour already in place, or a RED that wrote no test and says why."""
+    red, green = state.get("red") or {}, state.get("green") or {}
+    if green.get("status") == "GREEN" and green.get("exit") in (0, None):
+        return True
+    if red.get("status") == "ALREADY_GREEN":
+        return not red.get("pendingRipple")
+    return red.get("table") == [] and bool(red.get("removed") or red.get("unreachable"))
+
+
+def lot_phases():
+    """The phases of run-lot, read off its `meta`: the one list of them."""
+    meta = (LIB.parent / "workflows" / "run-lot.js").read_text(encoding="utf-8").split("\n}\n", 1)[0]
+    return re.findall(r"\{ title: '([^']+)'", meta)
+
+
+# An agent the engine gave no phase, by its label (`label:` of run-lot.js).
+PHASE_OF = [(r"RED |GREEN |diagnose ", 1), (r"suites", 2), (r"pre-audit", 3), (r"audit|capture|security|fix|review", 4), (r"report", 5)]
+
+
+def read_agents(mem, waves, working):
+    """(phases of the batch's last run, its agents still at work). A phase runs while one of its agents does, or while
+    it is the last one begun; an agent silent longer than `ACTIVE` was cut."""
+    every = list(mem.get("crew", {}).values())
+    run = every[-1]["run"] if every else ""
+    every = [a for a in every if a["run"] == run]
+    if not every:
+        return [], []
+    titles, now, by, tries = lot_phases(), time.time(), {}, {}
+    for a in every:
+        if a["phase"] not in titles:
+            a["phase"] = titles[next((i for p, i in PHASE_OF if re.match(p, a["label"])), 0)]
+        name = re.sub(r"( \+GREEN)?( (haiku|sonnet|opus))?$", "", a["label"])
+        tries[name] = a["n"] = tries.get(name, 0) + 1
+        a["name"] = name
+        by.setdefault(a["phase"], []).append(a)
+    begun = max(titles.index(p) for p in by)
+    out = []
+    for i, title in enumerate(titles):
+        mine = by.get(title, [])
+        on = working and (i == begun or any(not a["end"] and now - a["last"] < ACTIVE for a in mine))
+        p = {"title": title, "state": "on" if on and mine else "done" if i <= begun else "todo"}
+        if mine:
+            p["at"], p["end"] = min(a["at"] for a in mine), 0 if on else max(a["end"] or a["last"] for a in mine)
+        seen = [int(m[1]) for a in mine if (m := re.match(r"RED \S+ w(\d+)\b", a["label"]))]
+        if seen:
+            p["wave"] = [max(seen), max(seen + waves)]
+        out.append(p)
+    return out, [a for a in every if working and not a["end"] and now - a["last"] < ACTIVE]
+
+
+def pulse(run):
+    """{agent id: [last tool, when]} (`run/.agents`), read at each poll: no file of the plan moves with it."""
+    out = {}
+    for f in (run / ".agents").glob("*"):
+        try:
+            out[f.name] = [f.read_text(encoding="utf-8"), f.stat().st_mtime]
+        except OSError:
+            pass
+    return out
+
+
+def method_of(test):
+    """The method alone, as the run-lot-pane mod reads it (`methodNameOf`)."""
+    return [x for x in re.split(r"::|[.\\/]", re.split(r"[\s(]", test.replace("`", "").strip())[0]) if x and x.lower() != "cs"][-1:]
+
+
+def tally_tests(cycles, behaviours, written):
+    """[green, total] of the batch's tests: planned and written, an unreachable one left out."""
+    green = total = 0
+    for c, x in zip(cycles, behaviours):
+        table, gone = written.get(x["text"], ((), ()))
+        names = {n for m in (*c.get("methods", []), *table) for n in method_of(str(m))} - {n for m in gone for n in method_of(str(m))}
+        total += len(names)
+        green += len(names) if x["progress"] == "green" else 0
+    return [green, total]
+
+
 def read_journal(run):
     """({batch: progress of its cycles, events, time set aside and why}, {batch: messages}, {entry: answer of the user})
     from the work file and the pane files."""
-    batches, taken, notes, applied = {}, {}, {}, {}
+    batches, taken, notes, applied, beats = {}, {}, {}, {}, pulse(run)
     for d in read_lines(run / ".work.jsonl"):
         aside = ASIDE.match(str(d.get("text", ""))) if d.get("kind") == "journal" else None
-        b = batches.setdefault(aside[1] if aside else d.get("batch"), {"progress": {}, "events": [], "aside": (0, "")})
+        b = batches.setdefault(aside[1] if aside else d.get("batch"), {"progress": {}, "agents": {}, "crew": {}, "written": {}, "events": [], "aside": (0, "")})
         if aside:
             b["aside"] = (d.get("at", 0), aside[2])
         kind, at, text, bad, ref, step = d.get("kind"), d.get("at", 0), None, False, "", d.get("kind")
         if kind == "cycle":
             state = d.get("state") or {}
-            name, green = state.get("behaviour", ""), bool((state.get("green") or {}).get("status") == "GREEN")
+            name, green = state.get("behaviour", ""), cycle_done(state)
             b["progress"][name] = "green" if green else "red"
+            red = state.get("red") or {}
+            b["written"][name] = ([t.get("test", "") for t in red.get("table") or [] if isinstance(t, dict)],
+                                  [u.get("method", "") for u in red.get("unreachable") or [] if isinstance(u, dict)])
+            if green:
+                b["agents"].pop(name, None)
             text, ref, step = say("Green") if green else say("Red test written"), name, "green" if green else "red"
+        elif kind == "agent" and d.get("state") == "started":
+            b["crew"].setdefault(d.get("id"), {
+                "id": d.get("id"), "run": d.get("run", ""), "label": d.get("label") or say("agent"), "phase": d.get("phase", ""),
+                "at": at, "end": 0, "tool": beats.get(d.get("id"), ["", 0])[0], "last": max(at, beats.get(d.get("id"), ["", 0])[1])})
+        elif kind == "agent":
+            if d.get("id") in b["crew"]:
+                b["crew"][d["id"]]["end"] = at
+        elif kind == "cycle-agent":
+            ref, n, on = d.get("behaviour", ""), d.get("n", 1), d.get("state") == "started"
+            b["agents"][ref] = {"on": on, "n": n, "at": at}
+            step, bad = "start" if on else "refused", not on
+            text = (say("Attempt {0} started", n) if on else
+                    say("Attempt {0} refused: {1} {2}", n, "", d.get("reason", "")).replace("  ", " ")[:420])
         elif kind == "attempt":
-            text, bad = say("Attempt {0} refused: {1} {2}", d.get("n", "?"), d.get("step", ""), d.get("reason", ""))[:420], True
-            ref = (re.search(r"\bC\d+\b", d.get("step", "")) or [""])[0]
+            # Written by attempt n: why the one before it was refused. Its step cuts the behaviour at 60 characters.
+            n, cycle = d.get("n"), CYCLE_STEP.match(d.get("step", ""))
+            n, ref = n - 1 if isinstance(n, int) else "?", cycle[2] if cycle else ""
+            if not (ref and any(e["step"] == "refused" and e["n"] == n and same_start(e["ref"], ref) for e in b["events"])):
+                text, bad = say("Attempt {0} refused: {1} {2}", n, d.get("step", "") if not cycle else cycle[1], d.get("reason", ""))[:420], True
         elif kind == "test-edit" and (d.get("removed") or d.get("added")):
             text = say("Expectation changed after the red test: {0}", Path(d.get("file", "")).name)
             ref = d.get("cycle") or ""
@@ -433,7 +540,7 @@ def read_journal(run):
             applied[d.get("ref")] = d
             b["reopened"] = b.get("reopened") or bool(d.get("reopened"))
         if text:
-            b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step})
+            b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step, "n": d.get("n")})
     lines, answers = pane_file.read(run), {}
     replies = pane_file.last_by_id(lines, "reply")
     for b in batches.values():
@@ -487,7 +594,8 @@ def blocked(run, bid, mem):
     stopped = re.search(r"^## (?:STATUS|STATUT) — (?:BLOCKED|BLOQUÉ)", text, re.M)
     at = max([mem.get("aside", (0, ""))[0], report.stat().st_mtime if stopped else 0,
               *(p.stat().st_mtime for p in run.glob(f"*-aside-{bid}.patch"))])
-    since = max((e["at"] for e in mem.get("events", []) if e["step"] != "question"), default=0)
+    since = max([e["at"] for e in mem.get("events", []) if e["step"] != "question"]
+                + [a["at"] for a in mem.get("crew", {}).values()], default=0)
     if not at or at < since - 1:
         return ""
     why = re.search(r"^(?:Reason|Raison)\s*:\s*(.+)$", text, re.M) if stopped else None
@@ -509,7 +617,7 @@ def state_of(b, commits, delivered, why, working):
 
 
 def last_event(mem):
-    return max((e["at"] for e in mem.get("events", [])), default=0)
+    return max([e["at"] for e in mem.get("events", [])] + [max(a["last"], a["end"]) for a in mem.get("crew", {}).values()], default=0)
 
 
 def worked(events):
@@ -781,10 +889,20 @@ def build(plan):
         b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
             changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
         mem = mem_of(b)
-        for x in b["behaviours"]:
+        for c, x in zip(sheet["cycles"], b["behaviours"]):
             x["progress"] = mem["progress"].get(x["text"], "todo")
+            if c.get("guard") and x["progress"] == "red":  # a guard has no GREEN: its test passes at once
+                x["progress"] = "green"
+            x["agent"] = mem.get("agents", {}).get(x["text"]) if b["state"] == "running" and x["progress"] != "green" else None
+        b["phases"], b["crew"] = read_agents(mem, [c["wave"] for c in sheet["cycles"] if isinstance(c.get("wave"), int)],
+                                             b["state"] == "running")
+        b["tally"] = tally_tests(sheet["cycles"], b["behaviours"], mem.get("written", {}))
         texts = {x["id"]: x["text"] for x in b["behaviours"]}
-        b["events"] = [{**e, "ref": texts.get(e["ref"], e["ref"])} for e in mem["events"][-200:]]
+
+        def whole(ref):
+            return texts.get(ref) or next((t for t in texts.values() if ref and same_start(t, ref)), ref)
+
+        b["events"] = [{**e, "ref": whole(e["ref"])} for e in mem["events"][-200:]]
         b["notes"] = notes.get(b["id"], [])
         b["worked"], b["lastAt"] = round(worked(mem["events"])), last_event(mem)
         b["hasSheet"] = bool(sheet_text)
@@ -805,7 +923,8 @@ def build(plan):
         batches.append({"id": "WIP-" + repo.name, "title": say("Uncommitted changes"), "intent": "", "deps": [], "state": "wip",
                         "repoName": repo.name, "behaviours": behaviours, "unexpected": unexpected, "neutral": neutral,
                         "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
-                        "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0})
+                        "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0,
+                        "phases": [], "crew": [], "tally": [0, 0]})
     return {"title": title, "code": code, "rules": rules, "batches": batches, "run": run_state(run),
             "relaunch": f"/cctoolkit:run-plan {plan.relative_to(root).as_posix()}",
             "apply": f"cctoolkit run-validate apply {(run / '.work.jsonl').relative_to(root).as_posix()}",
@@ -892,12 +1011,15 @@ class Live:
                 why[b["id"]] = "" if b["done"] or of[b["id"]][1] else blocked(run, b["id"], mem)
                 sheet = folder / f"{self.plan.stem}-{b['id']}.md"
                 b["done"] = b["done"] or sheet.is_file() and "✅" in sheet.read_text(encoding="utf-8").split("\n", 1)[0]
-            self.brief, self.brief_mark = (title, batches, seen, why, of), mark
-        title, batches, seen, why, of = self.brief
+            moved = {b["id"]: last_event(events.get(b["id"], {})) for b in batches}
+            crew = {b["id"]: set(events.get(b["id"], {}).get("crew", {})) for b in batches}
+            self.brief, self.brief_mark = (title, batches, seen, why, of, moved, crew), mark
+        title, batches, seen, why, of, moved, crew = self.brief
+        beats = pulse(run)
         now, last = time.time(), max(seen.values(), key=lambda e: e["at"], default=None)
         return {"key": self.key, "title": title, "code": self.plan.parent.name, "branch": self.branch, "where": self.root.name,
                 "batches": [{"id": b["id"], "title": b["title"], "blocked": why[b["id"]],
-                             "state": state_of(b, *of[b["id"]], why[b["id"]], b["id"] in seen and now - seen[b["id"]]["at"] < ACTIVE)}
+                             "state": state_of(b, *of[b["id"]], why[b["id"]], now - max(moved[b["id"]], *(t for i, (_, t) in beats.items() if i in crew[b["id"]]), 0) < ACTIVE)}
                             for b in batches],
                 "at": last["at"] if last else self.plan.stat().st_mtime,
                 "last": last and {"text": last["text"], "ref": last["ref"], "bad": last["bad"]}}
@@ -1163,6 +1285,7 @@ def serve(folder, port, idle):
                     out["error"] = say("This plan no longer exists: archived, or its worktree removed.")
                 elif live:
                     data = live.get()
+                    out["pulse"] = pulse(live.plan.parent / "run")
                     if data["version"] != q.get("v", [""])[0]:
                         out["data"] = data
             except (SystemExit, OSError, ValueError, IndexError) as e:  # sheet or commit being written: tried again

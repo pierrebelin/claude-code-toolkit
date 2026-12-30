@@ -6,7 +6,8 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
 
     cctoolkit run-work append <work>
         appends the JSON object read on stdin (`kind` among preexisting, cycle, question,
-        answer, journal, audit-round, attempt, breaker, ack, closing, test-edit). A `cycle` without `slug` gets the slug of `state.behaviour`.
+        answer, journal, audit-round, attempt, breaker, ack, closing, test-edit, cycle-agent,
+        agent). A `cycle` without `slug` gets the slug of `state.behaviour`.
     cctoolkit run-work journal <work> <stamp> [<text>]
         with <text>: appends a journal line of run <stamp>; without: prints the run's lines
     cctoolkit run-work drop <work> [--batch FX] [--run STAMP] [--kind k1,k2]
@@ -22,7 +23,7 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
         keeps, for every run:
         - journal and breaker lines of run <stamp> only; question and answer lines
           never;
-          audit-round and attempt lines of a batch still open only; ack lines always (an
+          audit-round, attempt, cycle-agent and agent lines of a batch still open only; ack lines always (an
           answer of the pane applied twice would write its decision twice);
         - per batch: `cycle` lines when `batches/FX.md` says `## STATUS — DONE`, or the plan heading `### Batch FX` says `✅ DONE`
           (TDD evidence), or when the batch stopped and was never set aside (resume),
@@ -203,7 +204,7 @@ def purge(run: Path, stamp: str | None) -> int:
             return bool(stamp) and r.get("run") == stamp
         if kind == "ack":
             return True
-        if kind in ("audit-round", "attempt"):
+        if kind in ("audit-round", "attempt", "cycle-agent", "agent"):
             return state == "open"
         if kind in ("question", "answer"):
             return False
@@ -221,6 +222,7 @@ def purge(run: Path, stamp: str | None) -> int:
     for folder in run.iterdir():
         if folder.is_dir() and STAMP.match(folder.name) and not any(folder.iterdir()):
             folder.rmdir()
+    shutil.rmtree(run / ".agents", ignore_errors=True)  # last tool of each agent of the runs before
     old = rotate(run, stamp)
     shutil.rmtree(tmp_dir(""), ignore_errors=True)
     print(f"purged: {dropped} line(s){f', runs removed: {', '.join(old)}' if old else ''}")

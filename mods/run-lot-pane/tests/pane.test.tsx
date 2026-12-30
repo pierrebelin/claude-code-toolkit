@@ -1739,6 +1739,21 @@ describe('sheet-driven cycles', () => {
     expect(phaseTitleOf({ phases: ['Design', 'RED', 'GREEN'] } as WorkflowRun, 'RED')).toBe('RED')
   })
 
+  test('live cycles: an attempt ended without its cycle done is refused, two cycles of a wave both live', () => {
+    const sheet = parseSheet(CYCLES_SHEET, SHEET_PATH)
+    const [first, second] = sheet.cycles!
+    const pending = { ...sheet, cycles: sheet.cycles!.map(one => ({ ...one, state: 'pending' as const })) }
+    const agent = (label: string, state: WorkflowAgent['state']) => ({ label, state }) as WorkflowAgent
+    const tried = agent(`RED ${second!.id} w1 y +GREEN opus`, 'done')
+    const live = withLiveCycles(pending, [agent(`RED ${first!.id} w1 x +GREEN`, 'running'), tried])
+    expect(live.cycles!.map(one => [one.live, one.refused]).slice(0, 2)).toEqual([['RED', undefined], [undefined, 'RED']])
+    const again = withLiveCycles(pending, [agent(`RED ${first!.id} w1 x +GREEN`, 'running'), tried, agent(`RED ${second!.id} w1 y +GREEN`, 'running')])
+    expect(again.cycles!.map(one => [one.live, one.refused]).slice(0, 2)).toEqual([['RED', undefined], ['RED', undefined]])
+    const red = { ...pending, cycles: pending.cycles.map(one => ({ ...one, state: 'red' as const })) }
+    expect(withLiveCycles(red, [tried]).cycles![1]!.refused).toBe('GREEN')
+    expect(withLiveCycles({ ...red, cycles: red.cycles.map(one => ({ ...one, state: 'done' as const })) }, [tried]).cycles![1]!.refused).toBeUndefined()
+  })
+
   test('phase of a label: ternary paired branch by branch, parameter resolved at its call sites', () => {
     const script = [
       "const readIndex = (target, phaseName) => agent(",

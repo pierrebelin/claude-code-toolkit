@@ -1488,7 +1488,10 @@ export const withLiveCycles = (sheet: Sheet, agents: WorkflowAgent[]): Sheet => 
     const red = runningAs('RED', one.id)
     if (red !== undefined && BOTH_STAGES.test(red) && one.state !== 'pending') return { ...one, state: 'red', live: 'GREEN' }
     if (red !== undefined) return { ...one, state: 'pending', live: 'RED' }
-    return runningAs('GREEN', one.id) === undefined ? one : { ...one, state: one.state === 'done' ? 'red' : one.state, live: 'GREEN' }
+    if (runningAs('GREEN', one.id) !== undefined) return { ...one, state: one.state === 'done' ? 'red' : one.state, live: 'GREEN' }
+    // Its agent is gone and the cycle is not done: that attempt was refused, a `✓` on the agent only says it ended.
+    const isTried = agents.some(agent => (agent.state === 'done' || agent.state === 'error') && BOTH_STAGES.test(agent.label) && agent.label.startsWith(`RED ${one.id} `))
+    return isTried && one.state !== 'done' ? { ...one, refused: one.state === 'red' ? 'GREEN' : 'RED' } : one
   })
   return { ...sheet, cycles }
 }
@@ -5065,7 +5068,10 @@ export const register: Register = on => {
         ]
       })
 
-    const currentCycle = sheet?.cycles?.find(one => one.state !== 'done')
+    // The cycles of a wave run side by side: each one an agent works on is current, else the first left to start.
+    const liveCycles = sheet?.cycles?.filter(one => one.live !== undefined) ?? []
+    const nextCycle = sheet?.cycles?.find(one => one.state !== 'done' && one.refused === undefined)
+    const isCurrentCycle = (one: SheetCycle) => (liveCycles.length > 0 ? one.live !== undefined : one === nextCycle)
     const cycleMarks = (cycle: SheetCycle) => (
       <Box key={`cycle-marks-${cycle.id}`} width={marksWidth} flexShrink={0} justifyContent="flex-end">
         <Text wrap="truncate-end">
@@ -5081,7 +5087,7 @@ export const register: Register = on => {
               {cycle.live === label ? (
                 <Text color="claude">{spin}</Text>
               ) : (
-                <Text color={isReached ? 'success' : 'inactive'}>{isReached ? '✓' : '·'}</Text>
+                <Text color={cycle.refused === label ? 'warning' : isReached ? 'success' : 'inactive'}>{cycle.refused === label ? '✗' : isReached ? '✓' : '·'}</Text>
               )}
             </Text>
           ))}
@@ -5091,18 +5097,18 @@ export const register: Register = on => {
     const cycleRows = (cycles: SheetCycle[]) =>
       cycles.flatMap(one => {
         const isDone = one.state === 'done'
-        const isStarted = one.state === 'red'
+        const isStarted = one.state === 'red' || one.live !== undefined || one.refused !== undefined
         const titleWidth = columns - 6 - marksWidth - 1
         return [
           row(
             `cycle-${one.id}`,
             <Text wrap="truncate-end">
               {'  '}
-              <Text color={isDone ? 'success' : isStarted ? 'claude' : 'inactive'}>{sheetGlyph(isDone, isStarted, one === currentCycle)} </Text>
+              <Text color={isDone ? 'success' : isStarted ? 'claude' : 'inactive'}>{sheetGlyph(isDone, isStarted, isCurrentCycle(one))} </Text>
               <Text
-                {...staged(isDone ? 'done' : one === currentCycle ? 'running' : 'pending', {
-                  bold: one === currentCycle,
-                  color: isDone || one === currentCycle ? undefined : 'inactive',
+                {...staged(isDone ? 'done' : isCurrentCycle(one) ? 'running' : 'pending', {
+                  bold: isCurrentCycle(one),
+                  color: isDone || isCurrentCycle(one) ? undefined : 'inactive',
                 })}
               >
                 {fit(`${one.id} ${one.behaviour}`, titleWidth)}

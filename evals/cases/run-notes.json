@@ -46,6 +46,14 @@
       "hook": "hooks/tdd-scope-guard.sh",
       "input": {},
       "expect": {"decision": "none", "exit": 0}
+    },
+    {
+      "name": "an agent of a run-lot batch is one `agent` line `started`, with the label and phase the engine gives it, one `ended` at its structured output, its last tool in run/.agents; an agent outside a run writes nothing",
+      "cmd": ". {{KIT}}/lib/platform.sh; R={{FIX}}/rna-{{SID}}; kit_path R; D=$R/s/subagents/workflows/wf_1; W=$R/todo/x/run/.work.jsonl; mkdir -p $D $R/todo/x/run && cd $R && git init -q && export CLAUDE_PROJECT_DIR=$R\nfor a in a1 a2; do printf '{\"type\":\"started\",\"agentId\":\"%s\",\"label\":\"pre-audit\",\"phase\":\"x\"}\\n' $a >> $D/journal.jsonl; printf '{\"workflowPhase\":\"Closing\"}' > $D/agent-$a.meta.json; done\njq -nc --arg w todo/x/run/.work.jsonl '{type:\"user\",message:{content:(\"Workflow run-lot, batch F1. Global plan: p. Batch sheet: s. Run work file: \"+$w+\".\\nx\")}}' > $D/agent-a1.jsonl\nprintf '%s\\n' '{\"type\":\"user\",\"message\":{\"content\":\"Explore the repo.\"}}' > $D/agent-a2.jsonl\ncd /\npay() { jq -nc --arg t $1 --argjson i \"$2\" --arg p $R/s.jsonl --arg a $3 '{hook_event_name:\"PreToolUse\",tool_name:$t,session_id:\"rn-{{SID}}\",transcript_path:$p,agent_id:$a,agent_type:\"x\",tool_input:$i}'; }\nfor a in a1 a2; do pay Bash '{\"command\":\"ls\"}' $a | bash {{KIT}}/hooks/bash-dispatch.sh; pay Bash '{\"command\":\"ls\"}' $a | bash {{KIT}}/hooks/bash-dispatch.sh; done >/dev/null; t=$(cat $R/todo/x/run/.agents/a1)\nfor a in a1 a2; do pay Edit '{\"file_path\":\"x.md\"}' $a | bash {{KIT}}/hooks/tdd-scope-guard.sh; pay StructuredOutput '{\"ok\":true}' $a | bash {{KIT}}/hooks/tdd-scope-guard.sh; done\necho \"$t $(cat $R/todo/x/run/.agents/a1) $(ls $R/todo/x/run/.agents | wc -l | tr -d ' ')\"; jq -r '\"\\(.kind) \\(.id) \\(.state) \\(.run) \\(.label) \\(.phase)\"' $W",
+      "expect": {
+        "exit": 0,
+        "stdout": "Bash Edit 1\nagent a1 started wf_1 pre-audit Closing\nagent a1 ended null null null"
+      }
     }
   ]
 }

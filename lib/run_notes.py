@@ -15,7 +15,12 @@ next Bash, Edit or Write call.
 
 State: `HOOK_STATE` (`/tmp/claude-runnotes-<session>-<agent>`) caches `<batch>\\t<work file>`,
 `-` for an agent outside a run. Not written while the agent's transcript cannot be read.
+
+The same first call writes the agent's `agent` line of the work file, `started`, for the plan page: its label and
+phase as the workflow engine names them beside its transcript (`journal.jsonl`, `agent-<id>.meta.json`), left out when they cannot
+be read. `run_notes.py end`, at its structured output, writes `ended`.
 """
+import glob
 import json
 import os
 import re
@@ -23,12 +28,38 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import kit_config  # noqa: E402
 import pane_file  # noqa: E402
 import tdd_scope  # noqa: E402
 import work_file  # noqa: E402
 
 # Frozen literal (docs/FROZEN-LITERALS.md): the first line of run-lot.js's FRAME.
 FRAME = re.compile(r"^Workflow run-lot, batch (\S+)\. .*Run work file: (.+)\.$", re.M)
+
+
+def named(transcript_path, agent):
+    """{run, label, phase} of an agent, what of it can be read."""
+    base = os.path.splitext(kit_config._native(transcript_path))[0]
+    found = glob.glob(os.path.join(glob.escape(base), "subagents", "**", f"agent-{agent}.jsonl"), recursive=True)
+    if not found:
+        return {}
+    folder = Path(found[0]).parent
+    out = {"run": folder.name}
+    try:
+        meta = json.loads((folder / f"agent-{agent}.meta.json").read_text(encoding="utf-8"))
+        out["phase"] = meta.get("workflowPhase")
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        for line in (folder / "journal.jsonl").read_text(encoding="utf-8").splitlines():
+            if agent in line:
+                entry = json.loads(line)
+                if entry.get("type") == "started" and entry.get("agentId") == agent:
+                    out["label"], out["phase"] = entry.get("label"), out.get("phase") or entry.get("phase")
+                    break
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {k: v for k, v in out.items() if isinstance(v, str) and v}
 
 
 def run_of(d, state):
@@ -41,11 +72,20 @@ def run_of(d, state):
     if not prompt:
         return "-", ""
     m = FRAME.search(prompt)
-    batch, work = (m.group(1), m.group(2)) if m else ("-", "")
+    # The prompt's path is relative to the project, the hook runs where the agent's shell stands.
+    batch, work = (m.group(1), os.path.join(kit_config.project_root(), kit_config._native(m.group(2))).replace(os.sep, "/")) if m else ("-", "")
     try:
         Path(state).write_text(f"{batch}\t{work}\n", encoding="utf-8")
     except OSError:
         pass
+    if work:
+        try:
+            (Path(work).parent / ".agents").mkdir(parents=True, exist_ok=True)
+            (Path(work).parent / ".agents" / d["agent_id"]).write_text(d.get("tool_name", ""), encoding="utf-8")
+            work_file.append(Path(work), {"kind": "agent", "batch": batch, "id": d["agent_id"], "state": "started",
+                                          **named(d.get("transcript_path", ""), d["agent_id"])})
+        except (OSError, ValueError):
+            pass
     return batch, work
 
 
@@ -61,6 +101,9 @@ def main():
     if batch == "-" or not work:
         return
     work = Path(work)
+    if sys.argv[1:] == ["end"]:
+        work_file.append(work, {"kind": "agent", "batch": batch, "id": agent, "state": "ended"})
+        return
     notes = pane_file.pending_notes(work.parent, work, batch, agent)
     if not notes:
         return
