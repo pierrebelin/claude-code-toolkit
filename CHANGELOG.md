@@ -4,6 +4,11 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.5.3 — 2026-12-30
+
+- `cctoolkit` `cctoolkit plan-review`: a plan run again after a block no longer shows its batches blocked. They go back to *to do* once the run's preflight has passed (under `--only` or `--until`, the batch named), and to *running* at their launch. Each stayed blocked until one of its own agents reported, so a batch waiting its turn looked stuck.
+- `run-lot-pane`: a batch blocked, then taken up again in the same run, shows running, then its new result. It kept `BLOCKED` to the end, even once delivered. A run resumed under the same id no longer reads the report of before.
+
 ## 3.5.2 — 2026-12-30
 
 - `cctoolkit` `/cctoolkit:run-plan`, `/cctoolkit:run-lot`, `/cctoolkit:run-change`: the address of the plan page is given in the conversation as soon as the run is launched, `/cctoolkit:fix-bug`'s included. `run-plan` only wrote it in its log, under `/workflows`, the others nowhere. For a change given in words, it is the list of plans, where the change appears once its plan is drafted.

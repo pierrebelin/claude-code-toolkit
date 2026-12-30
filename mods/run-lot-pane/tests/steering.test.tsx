@@ -69,6 +69,8 @@ describe('run files', () => {
     // Answered by the user, the batch is taken up again by the run.
     const resumed = lines({ kind: 'journal', text: 'F3 ✗ — set aside — why' }, { kind: 'ack', batch: 'F3', ref: 'F3-1', what: 'resumed', text: 'RETRY' })
     expect(asidesOf(resumed)).toEqual({})
+    const launched = lines({ kind: 'journal', text: 'F3 ✗ — set aside — why' }, { kind: 'journal', text: 'F3 launched — /p/CAT-PLAN-F3.md' })
+    expect(asidesOf(launched)).toEqual({})
   })
 
   test('pane file: notes pending or taken, the last answer of an entry and its application', () => {
@@ -508,4 +510,69 @@ test('a real run-plan: run files read from disk, the breaker stop, answers and n
   expect(await ui.find({ type: 'Text', text: /F2 {2}from the page/ })).toBeDefined()
   expect(writes.every(path => path === paneFile)).toBe(true)
   await ui.unmount()
+})
+
+test('a blocked batch taken up again: running then done in the same run, its old report not read again when the run is resumed', async ($, on) => {
+  const report = '/repo/todo/cat/run/batches/F1.md'
+  const files: Record<string, string> = {
+    '/h/script.js': "export const meta = { name: 'run-plan', phases: [{ title: 'Batch' }] }\nconst r = await workflow('run-lot', b.sheet)\n",
+    '/repo/todo/cat/CAT-PLAN.md': RUN_PLAN,
+    [report]: '## STATUS — BLOCKED\n\nReason: no lock owner\n',
+  }
+  for (const [id, title] of [['a1', 'Report'], ['a2', 'Design'], ['a3', 'Report'], ['a4', 'Design']]) {
+    files[`/h/.claude/projects/p/s1/subagents/workflows/wf_1/agent-${id}.meta.json`] = JSON.stringify({ workflowPhase: title })
+  }
+  const { clock, touch } = planWorld(on, files)
+  let spawned = 0
+  on('agent.spawn', () => ({ agentId: `a${++spawned}`, model: 'claude-haiku-4-5' }))
+  on('turn.complete', () => ({ text: '' }))
+  const launchPlan = () => $.tool.call({ tool: 'Workflow', tool_use_id: 'w1', name: 'run-plan', args: '/repo/todo/cat/CAT-PLAN.md' } as Parameters<typeof $.tool.call>[0])
+  const spawnF1 = (description: string, agentIndex: number) =>
+    $.agent.spawn({
+      tool_use_id: 'w1', description, subagentType: 'general-purpose', provider: { plugin: 'engine', tier: 'core' },
+      prompt: 'Workflow run-lot, batch F1. Batch sheet: /repo/todo/cat/CAT-PLAN-F1.md. Run work file: /repo/todo/cat/run/.work.jsonl.',
+      parentModel: 'claude-opus-5-5', background: true, fork: false, workflow: { runId: 'wf_1', agentIndex },
+    } as Parameters<typeof $.agent.spawn>[0])
+  const end = (agentId: string) => $.turn.complete({ answer: 'ok', reason: 'answer', durationMs: 1, isAborted: false, turnId: 't', agentId } as unknown as Parameters<typeof $.turn.complete>[0])
+  const graphHas = async (text: RegExp) => {
+    const ui = await $.ui.mount({ plugin: 'run-lot-pane', surface: 'terminal', ...PANE })
+    await ui.press({ key: 'open-graph' })
+    const found = await ui.find({ type: 'Text', text })
+    await ui.press({ key: 'back' })
+    await ui.unmount()
+    return found !== undefined
+  }
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await launchPlan()
+  await spawnF1('report', 1)
+  await clock.advance(1_000)
+  await end('a1')
+  await clock.advance(5_000)
+  expect(await graphHas(/^✗ F1 Archive · set aside — no lock owner/)).toBe(true)
+
+  // Resumed under the same run id: nothing of F1 yet, then its agents.
+  await launchPlan()
+  await clock.advance(5_000)
+  expect(await graphHas(/^○ F1 Archive/)).toBe(true)
+  await spawnF1('resume state', 2)
+  await clock.advance(1_000)
+  await end('a2')
+  await spawnF1('report', 3)
+  await clock.advance(1_000)
+  await end('a3')
+  await clock.advance(5_000)
+  expect(await graphHas(/^✗ F1 Archive · set aside — no lock owner/)).toBe(true)
+
+  // Taken up again within the run, after the user's answer.
+  await spawnF1('resume state', 4)
+  await clock.advance(5_000)
+  expect(await graphHas(/^● F1 Archive/)).toBe(true)
+  await end('a4')
+  files['/h/.claude/projects/p/s1/subagents/workflows/wf_1/agent-a5.meta.json'] = JSON.stringify({ workflowPhase: 'Report' })
+  await spawnF1('report', 5)
+  await clock.advance(1_000)
+  touch(report, '## STATUS — DONE\n')
+  await end('a5')
+  await clock.advance(5_000)
+  expect(await graphHas(/^✓ F1 Archive/)).toBe(true)
 })

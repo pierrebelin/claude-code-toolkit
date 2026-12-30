@@ -780,7 +780,8 @@ export const lotStateOf = (run: WorkflowRun, entry: PlanLot): LotState => {
     return agents.some(agent => agent.state === 'running') ? 'running' : 'waiting'
   }
   if (entry.outcome !== null) return LOT_DONE.includes(entry.outcome.label) ? 'completed' : 'failed'
-  if (agents.length === 0) return entry.isDone ? 'done' : 'pending'
+  // A run resumed under its id keeps the agents of before: they say nothing of a batch it has not taken up again.
+  if (!agents.some(agent => agent.startedAt >= run.launchedAt)) return entry.isDone ? 'done' : 'pending'
   if (agents.some(agent => agent.state === 'running')) return 'running'
   const latest = [...run.agents].filter(agent => agent.lot !== null).sort((a, b) => b.index - a.index)[0]?.lot
   if (latest !== entry.lot) return 'completed'
@@ -1973,6 +1974,8 @@ export const asidesOf = (lines: WorkLine[]): Record<string, Aside> => {
   const found: Record<string, Aside> = {}
   for (const line of recordsOf(lines)) {
     const set = line.kind === 'journal' ? ASIDE_LINE.exec(textOf(line.text) ?? '') : null
+    const taken = line.kind === 'journal' ? /^(F\d+) launched — /.exec(textOf(line.text) ?? '')?.[1] : undefined
+    if (taken !== undefined) delete found[taken]
     if (set?.[1] !== undefined) found[set[1]] = { reason: set[2] ?? '', patch: set[3] ?? null }
     if (line.kind === 'breaker' && Array.isArray(line.asides)) for (const lot of line.asides.map(String)) found[lot] = found[lot] ?? { reason: '', patch: null }
     // The user answered its question: the run took the batch up again.
@@ -3051,7 +3054,9 @@ async function refreshLots($: EngineInterface, run: WorkflowRun): Promise<void> 
       for (const path of [`${root}/batches/${entry.lot}.md`]) {
         const report = await readText($, path)
         const outcome = report === null ? null : reportOutcomeOf(report, path)
-        if (outcome !== null) {
+        // Blocked before this launch: the run has the batch to do again.
+        const isPast = outcome !== null && USER_WAITING.includes(outcome.label) && !agents.some(agent => agent.startedAt >= run.launchedAt)
+        if (outcome !== null && !isPast) {
           outcomes[entry.lot] = outcome
           if (LOT_DONE.includes(outcome.label)) await keepFigures($, run, entry.sheet, agents)
           break
@@ -3600,7 +3605,12 @@ export const register: Register = on => {
         ...run,
         status: 'running',
         agents: [...run.agents.filter(one => one.id !== agentId), agent],
-        lots: found === null || run.child === null ? run.lots : withLot(run.lots, found.lot, one => ({ ...one, sheet: found.sheet, ...(found.work === undefined ? {} : { work: found.work }) })),
+        lots: found === null || run.child === null ? run.lots : withLot(run.lots, found.lot, one => ({
+          ...one,
+          // Blocked, then taken up again in this run (the user answered): its next report is read.
+          outcome: one.outcome !== null && USER_WAITING.includes(one.outcome.label) ? null : one.outcome,
+          sheet: found.sheet, ...(found.work === undefined ? {} : { work: found.work }),
+        })),
       })),
     )
     const owner = (await read($, runs)).find(run => run.runId === runId)

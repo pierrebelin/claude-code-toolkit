@@ -484,12 +484,22 @@ def tally_tests(cycles, behaviours, written):
 def read_journal(run):
     """({batch: progress of its cycles, events, time set aside and why}, {batch: messages}, {entry: answer of the user})
     from the work file and the pane files."""
-    batches, taken, notes, applied, beats = {}, {}, {}, {}, pulse(run)
+    batches, taken, notes, applied, beats, start = {}, {}, {}, {}, pulse(run), None
+
+    def of(bid):
+        return batches.setdefault(bid, {"progress": {}, "agents": {}, "crew": {}, "written": {}, "events": [], "aside": (0, ""), "launched": 0})
     for d in read_lines(run / ".work.jsonl"):
-        aside = ASIDE.match(str(d.get("text", ""))) if d.get("kind") == "journal" else None
-        b = batches.setdefault(aside[1] if aside else d.get("batch"), {"progress": {}, "agents": {}, "crew": {}, "written": {}, "events": [], "aside": (0, "")})
+        said = str(d.get("text", "")) if d.get("kind") == "journal" else ""
+        aside, started = ASIDE.match(said), START.match(said)
+        b = of(aside[1] if aside else d.get("batch"))
         if aside:
             b["aside"] = (d.get("at", 0), aside[2])
+        elif started:
+            start = d.get("at", 0), started[1]
+        else:
+            begun = LAUNCHED.match(said) or TOGETHER.match(said)
+            for bid in begun.groups() if begun else ():
+                of(bid)["launched"] = d.get("at", 0)
         kind, at, text, bad, ref, step = d.get("kind"), d.get("at", 0), None, False, "", d.get("kind")
         if kind == "cycle":
             state = d.get("state") or {}
@@ -543,6 +553,13 @@ def read_journal(run):
             b["events"].append({"at": at, "text": text, "bad": bad, "ref": ref, "step": step, "n": d.get("n")})
     lines, answers = pane_file.read(run), {}
     replies = pane_file.last_by_id(lines, "reply")
+    if start:
+        # The run takes up every batch of the plan: one an earlier run blocked waits for nobody any more. Under
+        # `--only` and `--until`, the batch named; one it depends on, at its own launch.
+        at, scope = start
+        for bid in {p[1] for p in map(BATCH_FILE.search, map(str, [*run.glob("batches/F*.md"), *run.glob("*-aside-F*.patch")])) if p} | {x for x in batches if x}:
+            if scope in (None, bid):
+                of(bid)["taken"] = at
     for b in batches.values():
         q = b.get("question")
         if q:
@@ -584,18 +601,22 @@ def run_state(run):
 
 
 ASIDE = re.compile(r"^(F\d+) ✗ — set aside — (.*?)(?: — patch (\S+))?$")
+START = re.compile(r"^start .* — scope (?:--(?:only|until) (F\d+)|.*)$")
+LAUNCHED = re.compile(r"^(F\d+) launched — ")
+TOGETHER = re.compile(r"^(F\d+) ∥ (F\d+) — ")
+BATCH_FILE = re.compile(r"(F\d+)\.(?:md|patch)$")
 
 
 def blocked(run, bid, mem):
     """Why a batch without a commit waits for the user, "" when it does not: set aside or its report `BLOCKED`, nothing
-    recorded since. The journal line goes at the next run, the patch and the report stay."""
+    recorded since, no later run having it to do. The journal line goes at the next run, the patch and the report stay."""
     report = run / "batches" / f"{bid}.md"
     text = report.read_text(encoding="utf-8") if report.is_file() else ""
     stopped = re.search(r"^## (?:STATUS|STATUT) — (?:BLOCKED|BLOQUÉ)", text, re.M)
     at = max([mem.get("aside", (0, ""))[0], report.stat().st_mtime if stopped else 0,
               *(p.stat().st_mtime for p in run.glob(f"*-aside-{bid}.patch"))])
     since = max([e["at"] for e in mem.get("events", []) if e["step"] != "question"]
-                + [a["at"] for a in mem.get("crew", {}).values()], default=0)
+                + [a["at"] for a in mem.get("crew", {}).values()] + [mem.get("taken", 0), mem.get("launched", 0)])
     if not at or at < since - 1:
         return ""
     why = re.search(r"^(?:Reason|Raison)\s*:\s*(.+)$", text, re.M) if stopped else None
@@ -617,7 +638,7 @@ def state_of(b, commits, delivered, why, working):
 
 
 def last_event(mem):
-    return max([e["at"] for e in mem.get("events", [])] + [max(a["last"], a["end"]) for a in mem.get("crew", {}).values()], default=0)
+    return max([e["at"] for e in mem.get("events", [])] + [max(a["last"], a["end"]) for a in mem.get("crew", {}).values()] + [mem.get("launched", 0)])
 
 
 def worked(events):
