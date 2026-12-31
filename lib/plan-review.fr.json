@@ -204,10 +204,6 @@
     "autres tests touchés, non annoncés par la fiche"
   ],
   "plan written {0}": "plan écrit {0}",
-  "production file the sheet does not name": [
-    "fichier de production non cité par la fiche",
-    "fichiers de production non cités par la fiche"
-  ],
   "received by {0}": "reçu par {0}",
   "recommended": "recommandé",
   "red test": "test rouge",
@@ -257,5 +253,29 @@
   "The plan is delivered and archived. To change its code: {0}": "Le plan est livré et archivé. Pour changer son code : {0}",
   "The run chose without you.": "Le run a tranché sans toi.",
   "Delivered and archived: read only.": "Livré et archivé : lecture seule.",
-  "this plan is archived, nothing reads an answer any more": "ce plan est archivé, plus rien ne lit une réponse"
+  "this plan is archived, nothing reads an answer any more": "ce plan est archivé, plus rien ne lit une réponse",
+  "changed file the sheet does not name": [
+    "fichier modifié que la fiche ne cite pas",
+    "fichiers modifiés que la fiche ne cite pas"
+  ],
+  "file changed outside the code and test folders": [
+    "fichier modifié hors des dossiers de code et de tests",
+    "fichiers modifiés hors des dossiers de code et de tests"
+  ],
+  "production file": [
+    "fichier de production",
+    "fichiers de production"
+  ],
+  "test file": [
+    "fichier de tests",
+    "fichiers de tests"
+  ],
+  "Changed: {0}": "Modifiés : {0}",
+  "Fixed, not audited again": "Corrigé, non réaudité",
+  "The batch fixed these audit gaps and no second audit checked the fix.": "Le lot a corrigé ces écarts d’audit, sans second audit pour vérifier la correction.",
+  "fixed": "corrigé",
+  "not kept": "non conservé",
+  "Progress not kept": "Progression non conservée",
+  "Work time not kept": "Durée non conservée",
+  "The batch is delivered. The run’s work file, which held the rest, is gone.": "Le lot est livré. Le fichier de travail du run, qui contenait le reste, a été supprimé."
 }

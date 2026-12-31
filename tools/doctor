@@ -264,6 +264,13 @@ fi
 # --- full run only from here: none of it ever failed at a session start ----------
 if [ "$QUICK" -eq 0 ]; then
 
+# Test files no suite of the final check seems to run: a hint, silent as soon as one command is not understood.
+uncovered=$(CLAUDE_PROJECT_DIR="$ROOT" python3 -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import kit_config, test_cover
+print(", ".join(test_cover.lines(kit_config.load())))' "$KIT/lib" 2>/dev/null)
+[ -n "$uncovered" ] && report WARN "commands.finalCheck" "no suite seems to run the tests of $uncovered — add one to commands.finalCheck.suites"
+
 # A merge left staged by run-plan: the base misses a delivered feature. Not at session
 # start: a merge left pending for weeks is a decision taken, repeated on every session.
 kmerge=$(CLAUDE_PROJECT_DIR="$ROOT" python3 -c 'import os, sys

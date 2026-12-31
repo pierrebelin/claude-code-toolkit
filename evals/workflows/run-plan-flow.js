@@ -8,12 +8,13 @@
 // distinct also gives F1 (set aside) and F3 (kept) an irreversible choice: only F3's heads the report, `## Irreversible choices`.
 // finalred: the final check finds a suite red — one count everywhere, the tests that did not run told apart.
 // finalempty: no suite configured — the final check ran nothing, said in To validate, its section and the last line.
+// finaluncovered: a green final check, test files no suite runs — a To validate entry and the result's warning, still DONE.
 // finalexpected: a suite whose only failures are declared expected — not red, the tests listed apart.
 // answer: run.answerWait — F1 blocked asks the user, F2 and F3 go on, then the run waits (one PENDING agent) and F1
 // resumes in the same run: every batch DONE, F1 counted once. answercommon: a cause shared by F1 and F2 waits instead of
 // stopping the plan. answernone: no answer in time, the run ends as without a question. answerstop: left aside on the
 // user's word, nothing waited for further. answerlate: an answer given after the last run is written before F1 starts.
-// Usage: node run-plan-flow.js <run-plan.js> answer|answercommon|answernone|answerstop|answerlate|common|distinct|merge|nomerge|finalred|finalempty|finalexpected
+// Usage: node run-plan-flow.js <run-plan.js> answer|answercommon|answernone|answerstop|answerlate|common|distinct|merge|nomerge|finalred|finalempty|finalexpected|finaluncovered
 const fs = require('fs')
 const src = fs.readFileSync(process.argv[2], 'utf8').replace(/^export const meta/m, 'const meta')
 const variant = process.argv[3] || 'common'
@@ -76,6 +77,7 @@ const agent = async (prompt, o) => {
   if (l === 'final check' && !prompt.includes('`cctoolkit suites-plan --failures <log>`')) console.log('WARN final check without the failures read off the log')
   if (l === 'final check' && variant === 'finalred') return { suites: [{ name: 'IntegrationTests', exit: 2, report: FINAL_RED }] }
   if (l === 'final check' && variant === 'finalexpected') return { suites: [{ name: 'all', exit: 101, report: { failed: 0, total: 40, listed: 0, fromRunner: true, setup: [], assertion: [], expected: ['dossier::a', 'dossier::b'] } }] }
+  if (l === 'final check' && variant === 'finaluncovered') return { suites: [{ name: 'cargo', exit: 0, report: { failed: 0, total: 1761, tests: 'counted', listed: 0, fromRunner: true, setup: [], assertion: [] } }], uncovered: ['web/tests (3 test files)'] }
   if (l === 'final check') return { suites: [] }
   if (l === 'report') {
     if (variant === 'distinct' && !(prompt.includes('partial work kept under `refs/cctoolkit/aside/x/F1`') && prompt.includes('aside-F2.patch` (`git apply` to take it back), the next run starts the batch over'))) console.log('WARN report without where the work set aside waits')
@@ -91,6 +93,7 @@ const agent = async (prompt, o) => {
       if (!/"text": "IntegrationTests exit=2: 4 failed of 492[\s\S]{0,120}3 did not run[\s\S]{0,200}not validated/.test(prompt) || !prompt.includes('X.LiveFixture')) console.log('WARN To validate without the count, the tests not run or their message')
       if (!prompt.includes('final check red: IntegrationTests (4 failed, 3 did not run)')) console.log('WARN last line without the tests not run')
     }
+    if (variant === 'finaluncovered' && (!/"step": "Final check",\s*"text": "no suite seems to run the tests of web\/tests \(3 test files\)/.test(prompt) || !prompt.includes('| cargo | 0 | 0 of 1761 | 0 | 0 |'))) console.log('WARN report without the tests no suite runs')
     if (variant === 'finalempty') {
       if (!/"step": "Final check",\s*"text": "no suite configured: nothing ran — set commands.finalCheck.suites/.test(prompt)) console.log('WARN To validate without the empty final check')
       if (!prompt.includes('No suite ran: no suite configured: nothing ran')) console.log('WARN final check section without the empty check')
@@ -122,7 +125,7 @@ const lotResult = async b => {
   tries[b] = (tries[b] || 0) + 1
   if (asks && (tries[b] > 1 || variant === 'answerlate' || (b === 'F2' && variant !== 'answercommon'))) return { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [], built: [] }
   const security = variant === 'merge' && b === 'F2' ? [{ step: 'Security', text: 'Major — archive reachable from another organisation', why: 'src/A.cs:12 ; proposed fix: check the organisation link' }] : []
-  return b === 'F3' || ['merge', 'nomerge', 'finalred', 'finalempty', 'finalexpected'].includes(variant)
+  return b === 'F3' || ['merge', 'nomerge', 'finalred', 'finalempty', 'finalexpected', 'finaluncovered'].includes(variant)
     ? { status: 'DONE', reason: '—', report: `todo/x/run/batches/${b}.md`, toReview: security, hypotheses: b === 'F1' ? ['H1 — archive date from the server clock'] : [], minors: b === 'F2' ? ['Simplification — guard never reached — src/A.cs:3'] : [], built: ['Archive (CAT-RM-003) — `Product.cs`'] }
     : { status: 'BLOCKED', reason: b === 'F1' ? 'design ambiguity on archive date' : 'archive date read from the request', report: `todo/x/run/batches/${b}.md`, toReview: [], hypotheses: [], minors: [], ...(b === 'F1' ? { next: 'state the archive date source in C1; then /cctoolkit:run-plan todo/x/X-PLAN.md' } : {}) }
 }

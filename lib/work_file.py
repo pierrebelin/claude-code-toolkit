@@ -232,3 +232,19 @@ def preexisting(records, batch: str) -> dict | None:
     """Files dirty at the batch start: the FIRST snapshot of the batch, a resumed batch keeps it."""
     lines = of(records, "preexisting", batch)
     return lines[0].get("files", {}) if lines else None
+
+
+def keep_summary(folder) -> None:
+    """`run/summary.json` of a plan folder brought up to date (`write_summary` of scripts/plan-review.py), before the lines
+    it is read from go. It only serves the plan page: a failure is said, and stops neither a purge nor an archive."""
+    import importlib.util
+    import sys
+    if not work_path(Path(folder) / "run").is_file():
+        return
+    try:
+        spec = importlib.util.spec_from_file_location("plan_review", Path(__file__).resolve().parent.parent / "scripts" / "plan-review.py")
+        page = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(page)
+        page.write_summary(folder)
+    except (Exception, SystemExit) as e:
+        print(f"run/summary.json not written: {e}", file=sys.stderr)

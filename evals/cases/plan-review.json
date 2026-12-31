@@ -1,6 +1,12 @@
 {
   "serial": true,
-  "fixtures": [],
+  "fixtures": [
+    {
+      "path": "pr/shop.sh",
+      "kind": "text",
+      "content": "# shop.sh DIR: Rust under src, a front, Node scripts beside it, a spec in RM-01, two delivered batches; the declared folders are the preset's, src and tests\nrm -rf \"$1\"; mkdir -p \"$1\" && cd \"$1\" && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false\nmkdir -p .claude todo/shop/run/batches src/domain web/src web/tests reels/scripts reels/tests migrations .github/workflows\nprintf '{\"preset\": \"hexagonal\", \"testTag\": {\"framework\": \"rust\"}, \"language\": {\"docs\": \"en\"}, \"commands\": {\"finalCheck\": {\"suites\": [{\"name\": \"cargo\", \"run\": \"cargo test --locked --no-fail-fast\"}, {\"name\": \"web\", \"run\": \"cd web && npm run lint && npm run build\"}]}}}' > .claude/kit.config.json\nprintf 'todo/*/run/\\n*.html\\n' > .gitignore\nprintf '[package]\\nname = \"shop\"\\n' > Cargo.toml\nprintf '{\"scripts\": {\"lint\": \"eslint .\", \"build\": \"vite build\", \"test\": \"node --test tests/\"}}' > web/package.json\nprintf '# SHOP — Totals\\n\\n| Batch | Intent | Depends on |\\n|---|---|---|\\n| F1 | Totals | — |\\n| F2 | Reels | F1 |\\n\\n### Batch F1 — Totals — ⬜\\n### Batch F2 — Reels — ⬜\\n' > todo/shop/SHOP-PLAN.md\nprintf '# Spec\\n\\n### CU-01 — See the totals\\n\\n### RM-01 — Additions are counted\\n\\n### RM-02 — Removals are counted <!-- kit:new -->\\n' > todo/shop/SPEC-shop.md\nprintf '# F1 — Totals\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"Totals count additions\", \"rmcu\": \"RM-01, RM-02 / CU-01\", \"methods\": [\"week_totals.should_count_the_additions\", \"week_totals.should_count_the_removals\", \"week_totals.should_only_be_mentioned\", \"week_totals.should_be_todo\"]}, {\"id\": \"C2\", \"behaviour\": \"The product adds\", \"rmcu\": \"RM-01\", \"methods\": [\"product.should_add\"]}]}\\n```\\n\\nFiles: `src/domain/product.rs`, `web/src/week.ts`\\n' > todo/shop/SHOP-PLAN-F1.md\nprintf '# F2 — Reels\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"A reel is cut\", \"rmcu\": \"RM-02\", \"methods\": [\"cut_reel.should_cut\"]}]}\\n```\\n' > todo/shop/SHOP-PLAN-F2.md\ngit add -A && git commit -qm init\nprintf '#[test]\\nfn should_add() {}\\n' > src/domain/product.rs\nprintf 'export const week = 1;\\n' > web/src/week.ts; printf 'select 1;\\n' > migrations/001.sql; printf 'on: push\\n' > .github/workflows/ci.yml\ncat > web/tests/week-totals.test.mjs <<'T'\nimport { test } from 'node:test';\ntest('week_totals.should_count_the_additions', () => {});\ntest.each([1])(\"week_totals.should_count_the_removals\", () => {});\n// test('week_totals.should_only_be_mentioned') comes later\ntest.todo('week_totals.should_be_todo');\nT\ngit add -A && git commit -qm 'feat(shop): batch F1'\nprintf 'export const cut = 1;\\n' > reels/scripts/cut.mjs; printf \"it('should_cut', () => {});\\n\" > reels/tests/cut-reel.spec.ts\ngit add -A && git commit -qm 'feat(shop): batch F2'\nprintf '## STATUS — DONE\\n\\nVerdict: GAPS carried\\n\\n## To validate\\n\\n- Audit — Blocking — Test — gap one (e ; fixed without a second review: x)\\n- Design — a choice (w)\\n\\n## Audit gaps\\n\\n- Blocking — Test — gap one (evidence: e). Fix: x; applied in round 1: x.\\n' > todo/shop/run/batches/F1.md\nW=todo/shop/run/.work.jsonl\nprintf '{\"kind\": \"cycle\", \"batch\": \"F1\", \"at\": 1000, \"state\": {\"behaviour\": \"Totals count additions\", \"red\": {\"table\": [{\"test\": \"week_totals.should_count_the_additions\"}]}}}\\n{\"kind\": \"cycle\", \"batch\": \"F1\", \"at\": 1600, \"state\": {\"behaviour\": \"Totals count additions\", \"red\": {\"table\": [{\"test\": \"week_totals.should_count_the_additions\"}]}, \"green\": {\"status\": \"GREEN\", \"exit\": 0}}}\\n{\"kind\": \"cycle\", \"batch\": \"F1\", \"at\": 1900, \"state\": {\"behaviour\": \"The product adds\", \"red\": {\"table\": [{\"test\": \"product.should_add\"}]}, \"green\": {\"status\": \"GREEN\", \"exit\": 0}}}\\n' > $W\n"
+    }
+  ],
   "cases": [
     {
       "name": "plan-review: one server per repository — a second call, from a worktree too, gives the same address; --stop ends it and removes its state",
@@ -91,11 +97,11 @@
       }
     },
     {
-      "name": "plan-review: an audit entry of a gap still open is one line with it; one of a gap already fixed is listed among the decisions",
+      "name": "plan-review: an audit entry of a gap still open is one line with it; one of a gap already fixed is listed apart, under neither",
       "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/pr-{{SID}}-j; rm -rf $R; mkdir -p $R/.claude $R/todo/cat/run/batches $R/tests/T $R/src && cd $R && git init -q && git config user.name eval && git config user.email eval@example.invalid && git config commit.gpgsign false && printf '{\"language\": {\"docs\": \"en\"}}' > .claude/kit.config.json && printf 'todo/*/run/\\n.claude/worktrees/\\n*.html\\n' > .gitignore && printf '# CAT — Archive\\n\\n| Batch | Intent | RM/CU | Depends on | Execution | Reason |\\n|---|---|---|---|---|---|\\n| F1 | Archive | x | — | sequential | y |\\n| F2 | Restore | x | F1 | sequential | y |\\n| F3 | List | x | F1, F2 | sequential | y |\\n\\n### Batch F1 — Archive — ⬜\\n### Batch F2 — Restore — ⬜\\n### Batch F3 — List — ⬜\\n' > todo/cat/CAT-PLAN.md && for b in F1 F2 F3; do printf '# %s\\n\\n## Cycles\\n\\n```json\\n{\"cycles\": [{\"id\": \"C1\", \"behaviour\": \"%s works\", \"methods\": [\"%sTests.Should_%s\"]}]}\\n```\\n' $b $b $b $b > todo/cat/CAT-PLAN-$b.md; done; W=todo/cat/run/.work.jsonl; t() { printf 'public class %sTests\\n{\\n    [Fact]\\n    public void Should_%s() { Assert.True(true); }\\n}\\n' $1 $1; }; ev() { printf '{\"kind\": \"cycle\", \"batch\": \"%s\", \"at\": %s, \"state\": {\"behaviour\": \"%s works\", \"red\": {\"table\": []}}}\\n' $1 $2 $1 >> $W; }; now=$(date +%s); P=\"python3 {{KIT}}/scripts/plan-review.py\"; states() { $P todo/cat/CAT-PLAN.md --out p.html >/dev/null && python3 -c 'import json,re\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1])\nfor b in d[\"batches\"]: print(\" \".join(x for x in (b[\"id\"],b[\"state\"],\"+\".join(b[\"deps\"]),b.get(\"blocked\",\"\")) if x))'; }; git add -A && git commit -qm init && printf '## STATUS — DONE\\n\\n## To validate\\n\\n- Audit — Blocking — Correctness — gap one (e ; fixed without a second review: x)\\n- Audit — Major — Scope — gap two (e ; proposed fix: y)\\n\\n## Audit gaps\\n\\n- Blocking — Correctness — gap one (evidence: e). Fix: x; applied in round 1: x.\\n- Major — Scope — gap two (evidence: e). Fix: y; not applied.\\n' > todo/cat/run/batches/F1.md && $P todo/cat/CAT-PLAN.md --out p.html >/dev/null && python3 -c 'import json,re\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1])\nr=d[\"batches\"][0][\"report\"]; print([(e[\"text\"],bool(e.get(\"shown\"))) for e in r[\"entries\"]], [\"entry\" in g for g in r[\"gaps\"]])'",
       "expect": {
         "exit": 0,
-        "stdout": "[('Blocking — Correctness — gap one', False), ('Major — Scope — gap two', True)] [False, True]"
+        "stdout": "[('Blocking — Correctness — gap one', True), ('Major — Scope — gap two', True)] [False, True]"
       }
     },
     {
@@ -176,6 +182,54 @@
       "expect": {
         "exit": 0,
         "stdout": ""
+      }
+    },
+    {
+      "name": "plan-review: a planned test in a file the batch wrote outside the declared folders is found — `week-totals.test.mjs` for `week_totals`, `.spec.ts`, a title `module.method` or the method alone; one only mentioned in a comment, or `test.todo`, stays missing",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && look 'print(*[t[\"test\"]+\"=\"+t[\"kind\"] for b in (F1,F2) for x in b[\"behaviours\"] for t in x[\"tests\"]],sep=\"\\n\"); print(F1[\"missing\"],F2[\"missing\"])'",
+      "expect": {
+        "exit": 0,
+        "stdout": "week_totals.should_count_the_additions=added\nweek_totals.should_count_the_removals=added\nweek_totals.should_only_be_mentioned=missing\nweek_totals.should_be_todo=missing\nproduct.should_add=added\ncut_reel.should_cut=added\n['week_totals.should_be_todo', 'week_totals.should_only_be_mentioned'] []"
+      }
+    },
+    {
+      "name": "plan-review: no changed file is passed over — outside the declared folders, code counts as production, a test as a test, the rest is listed; the sheet's silence covers them all, the plan's own documents aside",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && look 'for b in (F1,F2): print(b[\"id\"],b[\"production\"],b[\"testFiles\"],b[\"others\"],b[\"offSheet\"])'",
+      "expect": {
+        "exit": 0,
+        "stdout": "F1 3 1 ['.github/workflows/ci.yml'] ['.github/workflows/ci.yml', 'migrations/001.sql']\nF2 1 1 [] ['reels/scripts/cut.mjs']"
+      }
+    },
+    {
+      "name": "plan-review: rules written `RM-01` and `CU-01`, without a prefix, reach the behaviours with their label",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && look 'print([i+\" \"+d[\"rules\"][i] for i in F1[\"behaviours\"][0][\"ids\"]])' && node {{KIT}}/evals/workflows/plan-page-text.js p.html F1/beh | grep -E '^(RM|CU)' | head -3",
+      "expect": {
+        "exit": 0,
+        "stdout": "['RM-01 Additions are counted', 'RM-02 Removals are counted', 'CU-01 See the totals']\nRM-01 — Additions are counted\nRM-02 — Removals are counted\nCU-01 — See the totals"
+      }
+    },
+    {
+      "name": "plan-review: an audit gap fixed with no second audit is listed as such, no longer among the decisions to confirm",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && node {{KIT}}/evals/workflows/plan-page-text.js p.html F1/chk | grep -A3 -E '^(Fixed, not audited again|Decisions taken)'",
+      "expect": {
+        "exit": 0,
+        "stdout": "Decisions taken by the run (1)\nThe run chose without you. Keep, reject or amend each one.\nto confirma choice\nDesign\n--\nFixed, not audited again (1)\nThe batch fixed these audit gaps and no second audit checked the fix.\nfixedBlocking — Test — gap one\ne ; fixed without a second review: x"
+      }
+    },
+    {
+      "name": "plan-review: a plan archived keeps the progress, the tests and the work time of its batches (run/summary.json); a delivered batch with nothing recorded says not kept, never zero",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && python3 {{KIT}}/scripts/plan-archive.py todo/shop/SHOP-PLAN.md --commit >/dev/null && P docs/archives/shop/SHOP-PLAN.md && look 'for b in (F1,F2): print(b[\"id\"],[x[\"progress\"] for x in b[\"behaviours\"]],b[\"tally\"],b[\"worked\"])' && rm docs/archives/shop/run/summary.json && P docs/archives/shop/SHOP-PLAN.md && look 'for b in (F1,F2): print(b[\"id\"],[x[\"progress\"] for x in b[\"behaviours\"]],b[\"tally\"],b[\"worked\"])' && node {{KIT}}/evals/workflows/plan-page-text.js p.html F1/live | grep -iE 'kept| of '",
+      "expect": {
+        "exit": 0,
+        "stdout": "F1 ['green', 'green'] [3, 5] 900\nF2 ['unrecorded'] None None\nF1 ['unrecorded', 'unrecorded'] None None\nF2 ['unrecorded'] None None\n"
+      }
+    },
+    {
+      "name": "plan-review: a purge of the work file (the next run's start) leaves the work time of a delivered batch as it was",
+      "cmd": "F=$(cygpath -m {{FIX}} 2>/dev/null || echo {{FIX}}); R=$F/shop-{{SID}}; bash {{FIX}}/pr/shop.sh $R && cd $R && export CLAUDE_PROJECT_DIR=$R && P() { python3 {{KIT}}/scripts/plan-review.py $1 --out p.html >/dev/null; }; look() { python3 -c 'import json,re,sys\nd=json.loads(re.search(r\"id=.data.>(.*?)</script>\",open(\"p.html\",encoding=\"utf-8\").read(),re.S)[1]); F1,F2=d[\"batches\"][:2]\n'\"$1\"; }; P todo/shop/SHOP-PLAN.md && printf '{\"kind\": \"cycle-agent\", \"batch\": \"F1\", \"behaviour\": \"The product adds\", \"n\": 1, \"state\": \"started\", \"at\": 2500}\\n' >> todo/shop/run/.work.jsonl && P todo/shop/SHOP-PLAN.md && look 'print(F1[\"worked\"])' && python3 {{KIT}}/scripts/run-work.py purge todo/shop/run 2026-01-02-1000 >/dev/null && grep -c cycle-agent todo/shop/run/.work.jsonl; P todo/shop/SHOP-PLAN.md && look 'print(F1[\"worked\"],F1[\"tally\"])'",
+      "expect": {
+        "exit": 0,
+        "stdout": "1500\n0\n1500 [3, 5]"
       }
     }
   ]

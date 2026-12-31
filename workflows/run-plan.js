@@ -69,7 +69,7 @@ const SEALED = obj({ ok: bool, commit: str })
 const FIX = obj({ fixed: arr(str), files: arr(str), validations: arr(str) })
 const REPORT = obj({ path: str, lastLine: str })
 const FAILURE_GROUP = obj({ message: str, tests: arr(str) })
-const FINAL = obj({ suites: arr(obj({ name: str, exit: int, report: obj({ failed: int, total: int, listed: int, fromRunner: bool, setup: arr(FAILURE_GROUP), assertion: arr(FAILURE_GROUP), expected: arr(str) }, ['total', 'expected']), last: arr(str), stalled: bool }, ['report', 'last', 'stalled'])) })
+const FINAL = obj({ suites: arr(obj({ name: str, exit: int, report: obj({ failed: int, total: int, listed: int, fromRunner: bool, tests: str, setup: arr(FAILURE_GROUP), assertion: arr(FAILURE_GROUP), expected: arr(str) }, ['total', 'expected', 'tests']), last: arr(str), stalled: bool }, ['report', 'last', 'stalled'])), uncovered: arr(str) }, ['uncovered'])
 const BREAKER = obj({ commonCause: bool, cause: str, batches: arr(str), fixBeforeRelaunch: str })
 const PAIR = obj({ batches: arr(obj({ batch: str, repo: str, sheet: str })), apart: arr(obj({ batch: str, reason: str })) })
 const WORKTREE = obj({ ok: bool, path: str, detail: str })
@@ -87,14 +87,18 @@ const FINAL_SILENT_MIN = 10
 // One suite of the final check, counted once: the `To validate` entry, the `## Final check` table, the last line and
 // the result all read these numbers. `failed` is the runner's (`suites-plan --failures`), never a count of relayed names.
 const testsIn = groups => (groups || []).reduce((n, g) => n + g.tests.length, 0)
+// A total of 0 is never a count: `none`, the suite holds no test, or `unread`, its log gave no number.
 const finalCounts = x => ({
   failed: x.report ? x.report.failed : 0,
-  total: x.report && Number.isInteger(x.report.total) ? x.report.total : null,
+  total: x.report && x.report.total > 0 && x.report.tests !== 'none' ? x.report.total : null,
+  tests: x.report && x.report.tests === 'none' ? 'none' : x.report && x.report.total > 0 ? 'counted' : 'unread',
   listed: x.report ? x.report.listed : 0,
   didNotRun: x.report ? testsIn(x.report.setup) : 0,
   onTest: x.report ? testsIn(x.report.assertion) : 0,
 })
 const ofTotal = n => (n.total === null ? `${n.failed}` : `${n.failed} of ${n.total}`)
+const NO_COUNT = { none: 'no test in this suite', unread: 'number of tests not read' }
+const failedCell = n => (n.tests === 'counted' || n.failed ? ofTotal(n) : NO_COUNT[n.tests])
 const shortList = n => (n.listed !== n.failed ? `the log names ${n.listed} of them, the other ${n.failed - n.listed} unread` : '')
 const NOT_VALIDATED = 'these tests did not run, so the code of the batches is not validated on them, whatever status a batch shows'
 // The tests `commands.finalCheck.expectedFailures` declares (a real database filled, a key): listed apart, never red.
@@ -108,6 +112,7 @@ function finalText(x, job) {
   const n = finalCounts(x)
   const stop = x.exit === 124 ? (x.stalled ? ` (stopped: its log silent ${FINAL_SILENT_MIN} min)` : ` (stopped after ${FINAL_TIMEOUT_MIN} min)`) : ''
   const logLine = `log: \`${x.repo ? `cd '${x.repo}' && ` : ''}cctoolkit bg log ${job} --lines 40\``
+  if (n.tests === 'none' && !n.failed) return `${x.name} exit=${x.exit}${stop}: the command failed, no test in this suite — ${logLine}`
   if (!n.failed && !n.listed) return `${x.name} exit=${x.exit}${stop}: no test result read from its log, the suite gives no verdict on the batches — ${logLine}`
   const causes = ((x.report || {}).setup || []).map(g => `"${g.message}" (${g.tests.length})`).join(' ; ')
   return [
@@ -123,7 +128,7 @@ function finalSection(suites) {
   if (!suites.length) return `No suite ran: ${NOTHING_RAN}.`
   const rows = suites.map(x => {
     const n = finalCounts(x)
-    return x.exit !== 0 && !x.report ? `| ${x.name} | ${x.exit} | — | — | — |` : `| ${x.name} | ${x.exit} | ${ofTotal(n)} | ${n.didNotRun} | ${n.onTest} |`
+    return x.exit !== 0 && !x.report ? `| ${x.name} | ${x.exit} | — | — | — |` : `| ${x.name} | ${x.exit} | ${failedCell(n)} | ${n.didNotRun} | ${n.onTest} |`
   })
   const groups = (title, gs) => (gs || []).flatMap(g => [`**${title}** — ${g.message}`, ...g.tests.map(t => `- \`${t}\``), ''])
   const details = suites.filter(x => x.report).flatMap(x => {
@@ -851,10 +856,10 @@ const finalIn = (at, label) => agent(
     FRAME + treeLine(at),
     '',
     `Final check of the plan, after its last batch: every suite runs whole once, \`IntegrationTests\` included. The result is reported, never a stop: fix nothing.`,
-    `1. One call: \`cctoolkit suites-plan --final ${pre.stamp}\`. It prints \`suites\` (each with \`name\`, \`job\`, \`start\`, \`log\`) and \`notRun\`: copy each line literally, never rebuild nor \`eval\` one — the suite's env prefix, the integration guard's \`KIT_FINAL_CHECK=1\` marker, the Docker start and the throwaway database (\`cctoolkit with-postgres\`) are in it. \`suites\` empty → \`suites\` empty, stop.`,
+    `1. One call: \`cctoolkit suites-plan --final ${pre.stamp}\`. It prints \`suites\` (each with \`name\`, \`job\`, \`start\`, \`log\`) and \`notRun\`: copy each line literally, never rebuild nor \`eval\` one — the suite's env prefix, the integration guard's \`KIT_FINAL_CHECK=1\` marker, the Docker start and the throwaway database (\`cctoolkit with-postgres\`) are in it. \`uncovered\` = the array it prints under that name, verbatim, left out when absent. \`suites\` empty → \`suites\` empty, stop.`,
     '2. Every `start` line in a single message, one Bash call each: each suite runs detached, a `cctoolkit bg` job.',
     `3. Then each job in turn, Bash timeout 600000: \`cctoolkit bg wait <job> --seconds 540 --silent ${FINAL_SILENT_MIN * 60}\`. It prints \`DONE exit=<n>\`, \`FAILED exit=<n>\` (\`exit=none\`: the process died without an exit code), \`RUNNING <seconds>s\` or \`STALLED <seconds>s\` (its log silent ${FINAL_SILENT_MIN} min: the suite hangs). \`RUNNING\` under ${FINAL_TIMEOUT_MIN * 60} s → the same call again; ${FINAL_TIMEOUT_MIN * 60} s or more → \`cctoolkit bg stop <job>\`, that suite's \`exit\` = 124. \`STALLED\` → \`cctoolkit bg stop <job>\`, \`exit\` = 124, \`stalled\` = true. No other wait loop, no \`sleep\`.`,
-    '4. One entry per suite: `name`, `exit` = the code `bg wait` printed (`exit=none` → 125), `report` = for an exit other than 0, the JSON `cctoolkit suites-plan --failures <log>` prints, verbatim, those calls in one message; none for a green suite. A suite at 124 also gets `last` = the lines `cctoolkit bg log <job> --lines 8` prints (the log fills test by test: they name the test the suite stopped on). Never open a log beyond that.',
+    '4. One entry per suite: `name`, `exit` = the code `bg wait` printed (`exit=none` → 125), `report` = the JSON `cctoolkit suites-plan --failures <log>` prints, verbatim, for every suite, green ones too, those calls in one message: a field it does not print is left out, never filled in. A suite at 124 also gets `last` = the lines `cctoolkit bg log <job> --lines 8` prints (the log fills test by test: they name the test the suite stopped on). Never open a log beyond that.',
   ].join('\n'),
   { schema: FINAL, phase: 'Final check', label, ...SHELL },
 ).catch(() => null)
@@ -866,17 +871,23 @@ function unchecked(text) {
   notChecked.push(text)
   log(`final check: ${text}`)
 }
+// Test files no suite seems to run: a green final check says nothing of them.
+const notCovered = (f, where) => {
+  if (f && f.uncovered && f.uncovered.length) unchecked(`${where}no suite seems to run the tests of ${f.uncovered.join(', ')} — add one to commands.finalCheck.suites`)
+}
 const nothingRan = where => unchecked(`${where}${NOTHING_RAN}`)
 if (finalWanted) {
   phase('Final check')
   finalCheck = await finalIn(null, 'final check')
   if (!finalCheck) unchecked('final check agent without result: suites not run whole')
   else if (!finalCheck.suites.length) nothingRan('')
+  notCovered(finalCheck, '')
   for (const repo of [...new Set(ran.filter(r => r.status === DONE && r.repo).map(r => r.repo))]) {
     const name = repo.replace(/^.*\//, '')
     const f = await finalIn(repo, `final check ${name}`)
     if (!f) unchecked(`final check agent without result in ${repo}: its suites not run whole`)
     else if (!f.suites.length) nothingRan(`${repo}: `)
+    notCovered(f, `${repo}: `)
     if (f) finalCheck = { suites: [...(finalCheck ? finalCheck.suites : []), ...f.suites.map(x => ({ ...x, name: `${name}/${x.name}`, suite: x.name, repo }))] }
   }
 }
@@ -976,7 +987,7 @@ return {
   status: reason ? BLOCKED : DONE,
   reason: reason || '—',
   // To relay with the status: a plan DONE whose final check ran nothing is not a plan checked.
-  ...(notChecked.length ? { warning: `Final check: ${finalCheck && finalCheck.suites.length ? 'some suites did not run' : 'no suite ran'} — ${notChecked.join(' ; ')}` } : {}),
+  ...(notChecked.length ? { warning: `Final check: ${finalCheck && finalCheck.suites.length ? 'some tests did not run' : 'no suite ran'} — ${notChecked.join(' ; ')}` } : {}),
   // The page serves an archived plan at the address it had under todo/.
   ...(planPage ? { page: planPage } : {}),
   irreversible,
@@ -984,6 +995,6 @@ return {
   ...(closed ? { close: { ok: !!closed.ok, archived: closed.archived, commit: closed.commit, ...(closed.ok ? {} : { next: `the plan's archive or the knowledge-base update is not committed (${closed.commit || 'no output'}): \`cctoolkit plan-archive ${planDir}/<CODE>-PLAN.md --commit --knowledge\` once the cause is fixed` }) } } : {}),
   ...(reason ? { setAside: aside.map(x => ({ batch: x.batch, reason: x.reason, patch: x.patch, dependents: x.dependents })), next: RESTART } : {}),
   batches: ran.map(r => ({ batch: r.batch, status: r.status, report: moved(r.report) || null, hypotheses: r.hypotheses, minors: r.minors, ...(r.with ? { with: r.with } : {}) })),
-  finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest, ...(expectedOf(x).length ? { expected: expectedOf(x) } : {}) } }) : null,
+  finalCheck: finalCheck ? finalCheck.suites.map(x => { const n = finalCounts(x); return { name: x.name, exit: x.exit, failed: n.failed, tests: n.tests, ...(n.total === null ? {} : { total: n.total }), didNotRun: n.didNotRun, onTest: n.onTest, ...(expectedOf(x).length ? { expected: expectedOf(x) } : {}) } }) : null,
   ...(merge && merge.state !== 'nothing' ? { merge: { state: merge.state, lines: merge.lines, warnings: merge.warnings || [], ...(merge.next ? { next: `${merge.next} — the merge is staged, not written: it shows the diff and writes it` } : {}) } } : {}),
 }

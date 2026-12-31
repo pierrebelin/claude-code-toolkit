@@ -48,6 +48,8 @@ LIB = Path(__file__).resolve().parent.parent / "lib"
 sys.path.insert(0, str(LIB))
 import kit_config  # noqa: E402
 import pane_file  # noqa: E402
+import planned_tests  # noqa: E402
+from planned_tests import houses, named  # noqa: E402
 
 PORT = 8791
 IDLE_HOURS = 4.0
@@ -85,6 +87,20 @@ def _roots(repo, _stamp):
 def roots(repo):
     """(source roots, test roots) of a repository, segment globs."""
     return _roots(str(repo), stamp(Path(kit_config.config_path(str(repo)))))
+
+
+@lru_cache(maxsize=64)
+def _archive(repo, _stamp):
+    try:
+        return kit_config.load(repo).archive_dir
+    except kit_config.KitConfigError:
+        return ""
+
+
+def paperwork(repo, path):
+    """The plans' own documents, live or archived, and the kit's worktrees: no batch is judged on them."""
+    archive = _archive(str(repo), stamp(Path(kit_config.config_path(str(repo)))))
+    return path.startswith(("todo/", ".claude/worktrees/", *([archive + "/"] if archive else [])))
 
 
 def under(path, globs):
@@ -240,9 +256,8 @@ def changed_files(repo, base, rev):
         if len(p) >= 2:
             out.append((p[0][0], p[1], p[-1]))
     if not rev:
-        extra = git(repo, "ls-files", "--others", "--exclude-standard", "--", *sum(roots(repo), ()))
-        out += [("A", p, p) for p in extra.splitlines()]
-    return out
+        out += [("A", p, p) for p in git(repo, "ls-files", "--others", "--exclude-standard").splitlines()]
+    return [x for x in out if not paperwork(repo, x[2])]
 
 
 def read_disk(repo, path):
@@ -251,16 +266,27 @@ def read_disk(repo, path):
 
 
 def diff_tests(repo, base, rev):
-    changes, support, production, snapshots = [], [], [], []
+    """(test changes, changed test files, production files, snapshots, files outside the declared folders). A file out
+    there is a test by its name or folder, production when it is code, neither otherwise; the last list holds them all."""
+    changes, support, production, snapshots, outside = [], [], [], [], []
     files = changed_files(repo, base, rev)
     source, testing = roots(repo)
-    texts = blobs(repo, [f"{base}:{old}" for s, old, new in files if s != "A" and under(old, testing)]
-                  + [f"{rev}:{new}" for s, old, new in files if rev and s != "D" and under(new, testing)])
+    declared = (*source, *testing)
+
+    def tested(path):
+        return under(path, testing) or not under(path, declared) and planned_tests.is_test(path)
+
+    texts = blobs(repo, [f"{base}:{old}" for s, old, new in files if s != "A" and tested(old)]
+                  + [f"{rev}:{new}" for s, old, new in files if rev and s != "D" and tested(new)])
     for status, old, new in files:
+        if not (under(new, declared) or under(old, declared)):
+            outside.append(new)
         if under(new, source) or under(old, source):
             production.append(new)
             continue
-        if not (under(new, testing) or under(old, testing)):
+        if not (tested(new) or tested(old)):
+            if planned_tests.is_code(new):
+                production.append(new)
             continue
         a = "" if status == "A" else texts.get(f"{base}:{old}", "")
         b = "" if status == "D" else texts.get(f"{rev}:{new}", "") if rev else read_disk(repo, new)
@@ -287,10 +313,10 @@ def diff_tests(repo, base, rev):
             continue
         if squash(ra) != squash(rb):
             support.append({"path": new, "diff": udiff(ra, rb)})
-    return changes, support, production, snapshots
+    return changes, support, production, snapshots, outside
 
 
-_COMMITS, _FOUND, _LOGS = {}, {}, {}
+_COMMITS, _FOUND, _TEXTS, _LOGS = {}, {}, {}, {}
 
 
 def commit_tests(repo, sha):
@@ -481,6 +507,48 @@ def tally_tests(cycles, behaviours, written):
         total += len(names)
         green += len(names) if x["progress"] == "green" else 0
     return [green, total]
+
+
+def progress_of(cycle, seen):
+    """`green` or `red` of a cycle among `seen` ({behaviour: progress}), "" when nothing was recorded."""
+    now = seen.get(cycle["behaviour"], "")
+    return "green" if cycle.get("guard") and now == "red" else now  # a guard has no GREEN: its test passes at once
+
+
+SUMMARY = "summary.json"
+
+
+def read_summary(run):
+    """{batch: what `write_summary` kept of it}, for a page read once the work file is gone."""
+    try:
+        kept = json.loads((run / SUMMARY).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return kept if isinstance(kept, dict) else {}
+
+
+def write_summary(folder):
+    """`run/summary.json`: per batch, the state of its cycles, its tests [green, total] and its work time, read off the
+    work file before a purge or the archive of the plan drops the lines they come from. What an earlier call kept stays
+    when the work file knows less by now."""
+    run = Path(folder) / "run"
+    journal, kept = read_journal(run)[0], read_summary(run)
+    for plan in Path(folder).glob("*-PLAN.md"):
+        for b in read_plan(plan)[1]:
+            mem, old = journal.get(b["id"]), kept.get(b["id"], {})
+            if not mem or not mem["events"]:
+                continue
+            cycles = read_sheet(plan.parent / f"{plan.stem}-{b['id']}.md")[0]["cycles"]
+            seen = {c["behaviour"]: progress_of(c, mem["progress"]) for c in cycles}
+            if not any(seen.values()) and not worked(mem["events"]):
+                continue
+            tests = tally_tests(cycles, [{"text": c, "progress": p} for c, p in seen.items()], mem["written"])
+            kept[b["id"]] = {"progress": {**old.get("progress", {}), **{c: p for c, p in seen.items() if p}},
+                             "tests": max(tests, old.get("tests", [0, 0])),
+                             "worked": max(round(worked(mem["events"])), old.get("worked", 0)),
+                             "lastAt": max(last_event(mem), old.get("lastAt", 0))}
+    if kept:
+        (run / SUMMARY).write_text(json.dumps(kept, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 def read_journal(run):
@@ -685,22 +753,26 @@ def read_report(path):
             entries.append(known := e)
         known["irreversible"] = True
     kept = "fix objection, gap left as it was: "  # frozen literal, written by run-lot
-    gaps, objections = [], []
+    gaps, objections, fixed = [], [], []
     for g in section("Audit gaps"):
         body = g.split(" (evidence:")[0]
         gaps.append({"text": body, "open": "; not applied" in g, "full": g})
     for e in [e for e in entries if e["step"] == "Audit"]:
-        # The same open gap, listed again to be answered: one line on the page. One already fixed is not listed as a gap.
-        gap = next((g for g in gaps if g["open"] and e["text"].startswith(g["text"])), None)
+        # The same open gap, listed again to be answered: one line on the page. One fixed with no second audit is no
+        # decision of the run: listed apart, the missing audit said.
+        same = [g for g in gaps if e["text"].startswith(g["text"])]
+        gap = next((g for g in same if g["open"]), None)
         if gap:
             gap["entry"] = e["id"]
+        elif same:
+            fixed.append({"text": e["text"], "entry": e["id"], "why": e["why"]})
         elif e["text"].startswith(kept):
             objections.append({"text": e["text"][len(kept):], "entry": e["id"]})
         else:
             continue
         e["shown"] = True
     closing = section("Closing summary")
-    return {"status": status[1] if status else "?", "gaps": gaps, "objections": objections, "entries": entries,
+    return {"status": status[1] if status else "?", "gaps": gaps, "objections": objections, "fixed": fixed, "entries": entries,
             "alone": section("Decided alone"),
             # Why a planned test is absent: the run's own list, then what the audit accepted — an open gap never does.
             "unwritten": section("Planned tests not written"),
@@ -731,6 +803,9 @@ def log_of(repo):
 
 # --- Assembly ---------------------------------------------------------------------------------------
 
+RULE_ID = r"(?:[A-Z][A-Z0-9]*-)*(?:RM|CU)-\d+"  # `CAT-RM-001` with a knowledge base, `RM-01` without
+
+
 def cites(text, test):
     """The sheet names this test, `Class.Method` or the method alone."""
     method = re.escape(test.split(".")[-1])
@@ -741,7 +816,7 @@ def assign(changes, sheet, sheet_text, cases, exists):
     """Files each test: under its behaviour, off the sheet, or with no change of behaviour."""
     behaviours, by_test, by_class, cited = [], {}, {}, set()
     for c in sheet["cycles"]:
-        ids = re.findall(r"[A-Z]+-(?:RM|CU)-\d+", c.get("rmcu", ""))
+        ids = list(dict.fromkeys(re.findall(rf"(?<![\w-]){RULE_ID}\b", c.get("rmcu") or "")))
         b = {"id": c["id"], "text": c["behaviour"], "ids": ids, "level": c.get("level", ""), "tests": []}
         behaviours.append(b)
         for m in c.get("methods", []):
@@ -798,54 +873,53 @@ def assign(changes, sheet, sheet_text, cases, exists):
     return behaviours, unexpected, neutral, missing
 
 
-def files_with(repo, rev, name):
-    """The files holding the word `name` at `rev`; rev None = the working tree, files not yet added to git included."""
-    if not rev or (repo, rev, name) not in _FOUND:
-        _FOUND[repo, rev, name] = [x.split(":")[-1] for x in git(
+def files_with(repo, rev, name, changed=()):
+    """The files holding the word `name` at `rev`, in the declared folders and the batch's own `changed` files; rev None
+    = the working tree, files not yet added to git included."""
+    key = repo, rev, name, tuple(changed)
+    if not rev or key not in _FOUND:
+        _FOUND[key] = [x.split(":", 1)[-1] if rev else x for x in git(
             repo, "grep", "-lw", *([] if rev else ["--untracked"]), "-e", name, *([rev] if rev else []), "--",
-            *sum(roots(repo), ()), check=False).splitlines()]
-    return _FOUND[repo, rev, name]
+            *planned_tests.pathspecs(sum(roots(repo), ()), changed), check=False).splitlines()]
+    return _FOUND[key]
 
 
-def named(test):
-    """(class or module, method) of a planned test."""
-    parts = re.split(r"::|\.", test)
-    return parts[-2] if len(parts) > 1 else "", parts[-1]
+def texts_with(repo, rev, name, changed=()):
+    """{path: text} of `files_with`, read once per process at a commit."""
+    if not rev:
+        return {p: read_disk(repo, p) for p in files_with(repo, rev, name, changed)}
+    key = repo, rev, name, tuple(changed)
+    if key not in _TEXTS:
+        paths = files_with(repo, rev, name, changed)
+        texts = blobs(repo, [f"{rev}:{p}" for p in paths])
+        _TEXTS[key] = {p: texts[f"{rev}:{p}"] for p in paths}
+    return _TEXTS[key]
 
 
-def houses(path, cls):
-    """The file of a class or module: Rust keeps unit tests in the source file, a module named by its file or its folder
-    (`<module>/mod.rs`)."""
-    p = Path(path)
-    return p.stem == cls or p.stem == "mod" and p.parent.name == cls
+def written_at(repo, rev, test, changed=()):
+    """The test is in the code at `rev`, under its class or module."""
+    return any(planned_tests.writes(p, t, test) for p, t in texts_with(repo, rev, named(test)[1], changed).items())
 
 
-def written_at(repo, rev, test):
-    """The test is in the code at `rev`, in the file of its class or module."""
-    cls, name = named(test)
-    return any(houses(p, cls) for p in files_with(repo, rev, name))
-
-
-def defined_in(repo, rev, name):
+def defined_in(repo, rev, name, changed=()):
     """The files defining `name` at `rev`, a function or a test title: a mere mention does not count."""
-    paths = files_with(repo, rev, name)
-    texts = blobs(repo, [f"{rev}:{p}" for p in paths]) if rev else {f"{rev}:{p}": read_disk(repo, p) for p in paths}
-    form = re.compile(rf"(?<![\w.:]){re.escape(name)}\s*[(<]|(['\"]){re.escape(name)}\1")
-    return {p for p in paths if form.search(texts[f"{rev}:{p}"])}
+    return {p for p, t in texts_with(repo, rev, name, changed).items() if planned_tests.owners(p, t, name)}
 
 
-def moved_to(repo, rev, base, test, planned):
+def moved_to(repo, rev, base, test, planned, changed=()):
     """The one file where the batch wrote a planned test under another class or module, "" when none or several do.
     Never a file that had it before the batch, nor the file of another planned test of that name. C# tests are told
     apart by class: `assign` pairs them."""
-    cls, name = named(test)
-    others = {named(x)[0] for x in planned if x != test and named(x)[1] == name}
-    found = {p for p in defined_in(repo, rev, name) if not p.endswith(".cs") and not any(houses(p, c) for c in (cls, *others))}
-    found -= defined_in(repo, base, name) if found and base else set()
+    name = named(test)[1]
+    others = [x for x in planned if x != test and named(x)[1] == name]
+    found = {p for p, t in texts_with(repo, rev, name, changed).items() if not p.endswith(".cs")
+             and planned_tests.owners(p, t, name) and not houses(p, named(test)[0])
+             and not any(houses(p, named(x)[0]) or planned_tests.writes(p, t, x) for x in others)}
+    found -= defined_in(repo, base, name, changed) if found and base else set()
     return found.pop() if len(found) == 1 else ""
 
 
-def explained(repo, rev, test, report):
+def explained(repo, rev, test, report, changed=()):
     """Why the batch did not write a planned test, in the words of its report; "" when it does not say. The run's own
     list of the tests it did not write is enough; an audit line has to name the test that covers it, written."""
     if not report:
@@ -857,7 +931,7 @@ def explained(repo, rev, test, report):
     for line in report["audited"]:
         if name.search(line):
             others = [w for w in dict.fromkeys(re.findall(r"\w{8,}", line)) if "_" in w and not name.fullmatch(w)]
-            if any(defined_in(repo, rev, w) for w in others[:6]):
+            if any(defined_in(repo, rev, w, changed) for w in others[:6]):
                 return line
     return ""
 
@@ -871,9 +945,9 @@ def batch_tree(repo, bid):
 def tree_changes(repo, tree):
     """`diff_tests` of a working tree; a batch worktree from where it left the checkout, its own commit included."""
     base = git(tree, "merge-base", "HEAD", git(repo, "rev-parse", "HEAD").strip(), check=False).strip() if tree != repo else ""
-    changes, support, production, snapshots = diff_tests(tree, base or "HEAD", None)
+    changes, support, production, snapshots, outside = diff_tests(tree, base or "HEAD", None)
     attach_snapshots(changes, snapshots)
-    return changes, support, production, []
+    return changes, support, production, [], outside
 
 
 def owners(batches, batch_repo, sheets, mem, why):
@@ -900,7 +974,7 @@ def owners(batches, batch_repo, sheets, mem, why):
         owner = owner or next((i for i, active in order if active and not why[i]), None)
         if owner:
             mine[owner] = parts
-        elif parts[0] or parts[2]:
+        elif parts[0] or set(parts[2]) - set(parts[4]):
             loose.append((repo, parts))  # nothing of a batch: a fix made beside the plan
     return mine, loose
 
@@ -927,6 +1001,12 @@ def repo_of(root, cell):
     return (main / cell).resolve()
 
 
+def count_files(changes, support, production, outside):
+    """(production files, test files, the files outside the declared folders that are neither) of a batch."""
+    tests = {x["path"] for x in (*changes, *support)}
+    return len(set(production)), len(tests), sorted(set(outside) - tests - set(production))
+
+
 def archive_of(root):
     """The folder delivered plans are archived in (`run.archive`), None when they stay under `todo/`."""
     try:
@@ -950,12 +1030,13 @@ def build(plan):
     cases = read_cases(folder / "run")
     rules = {}
     for spec in folder.glob("SPEC-*.md"):
-        for m in re.finditer(r"^### ([A-Z]+-(?:RM|CU)-\d+) — (.*?)\s*(?:<!--.*)?$", spec.read_text(encoding="utf-8"), re.M):
+        for m in re.finditer(rf"^### ({RULE_ID}) — (.*?)\s*(?:<!--.*)?$", spec.read_text(encoding="utf-8"), re.M):
             rules[m[1]] = m[2]
     batch_repo = {b["id"]: repo_of(root, b["repo"]) for b in batches}
     logs = {r: log_of(r) for r in set(batch_repo.values())}
     run = folder / "run"
     journal, notes, answers = read_journal(run)
+    summary = read_summary(run)
     commits_of = {b["id"]: find_commits(logs[batch_repo[b["id"]]][1], code, b["id"]) for b in batches}
     sheets = {b["id"]: read_sheet(folder / f"{plan.stem}-{b['id']}.md") for b in batches}
 
@@ -973,18 +1054,18 @@ def build(plan):
         b["done"] = b["done"] or "✅" in sheet_text.split("\n", 1)[0]
         report = read_report(run / "batches" / f"{b['id']}.md")
         commits = commits_of[b["id"]]
-        changes, support, production, snapshots, rev = [], [], [], [], logs[repo][0]
+        changes, support, production, snapshots, outside, rev = [], [], [], [], [], logs[repo][0]
         if b["id"] not in why:
             b["state"] = "done"
             rev = commits[-1][0]
             for sha, _ in commits:
                 parts = commit_tests(repo, sha)
-                for acc, part in zip((changes, support, production, snapshots), parts):
+                for acc, part in zip((changes, support, production, snapshots, outside), parts):
                     acc += part
             attach_snapshots(changes, snapshots)
         else:
             if b["id"] in mine:
-                changes, support, production, _ = mine[b["id"]]
+                changes, support, production, _, outside = mine[b["id"]]
                 repo, rev = batch_tree(repo, b["id"]) or repo, None
             b["blocked"] = why[b["id"]]
             b["question"] = mem_of(b).get("question") if b["blocked"] else None
@@ -998,30 +1079,35 @@ def build(plan):
             base = git(repo, "merge-base", "HEAD", logs[batch_repo[b["id"]]][0], check=False).strip()
 
         planned = [m for c in sheet["cycles"] for m in c.get("methods", [])]
+        touched = sorted({*(c["path"] for c in changes), *(x["path"] for x in support), *production, *outside})
 
         def exists(test, repo=repo, rev=rev, base=base, state=b["state"]):
             """(kind of a planned test no change shows, the file it moved to, why it was not written)."""
-            if written_at(repo, rev, test):
-                return "added" if base and not written_at(repo, base, test) else "unchanged", "", ""
-            path = moved_to(repo, rev, base, test, planned) if state != "todo" else ""
+            if written_at(repo, rev, test, touched):
+                return "added" if base and not written_at(repo, base, test, touched) else "unchanged", "", ""
+            path = moved_to(repo, rev, base, test, planned, touched) if state != "todo" else ""
             if path:
                 return "moved", path, ""
             if state != "done":
                 return "todo", "", ""
-            why = explained(repo, rev, test, None if commits and report and report["status"] != "DONE" else report)
+            why = explained(repo, rev, test, None if commits and report and report["status"] != "DONE" else report, touched)
             return "explained" if why else "missing", "", why
 
         b["behaviours"], b["unexpected"], b["neutral"], b["missing"] = assign(
             changes, sheet, sheet_text, cases.get(b["id"], {}), exists)
-        mem = mem_of(b)
+        mem, over = mem_of(b), b["state"] in ("done", "nocommit")
+        kept = summary.get(b["id"], {}) if over else {}
         for c, x in zip(sheet["cycles"], b["behaviours"]):
-            x["progress"] = mem["progress"].get(x["text"], "todo")
-            if c.get("guard") and x["progress"] == "red":  # a guard has no GREEN: its test passes at once
-                x["progress"] = "green"
+            x["progress"] = progress_of(c, mem["progress"]) or kept.get("progress", {}).get(x["text"]) or (
+                "unrecorded" if over else "todo")
             x["agent"] = mem.get("agents", {}).get(x["text"]) if b["state"] == "running" and x["progress"] != "green" else None
         b["phases"], b["crew"] = read_agents(mem, [c["wave"] for c in sheet["cycles"] if isinstance(c.get("wave"), int)],
                                              b["state"] == "running")
-        b["tally"] = tally_tests(sheet["cycles"], b["behaviours"], mem.get("written", {}))
+        b["tally"] = max(tally_tests(sheet["cycles"], b["behaviours"], mem.get("written", {})), kept.get("tests", [0, 0]))
+        if over:
+            green, total = b["tally"]  # one the code does not hold is not green, whatever its cycle says
+            green = min(green, total - len(b["missing"]))
+            b["tally"] = [green, total] if green > 0 else None  # its run not recorded: unknown, never zero
         texts = {x["id"]: x["text"] for x in b["behaviours"]}
 
         def whole(ref):
@@ -1029,12 +1115,15 @@ def build(plan):
 
         b["events"] = [{**e, "ref": whole(e["ref"])} for e in mem["events"][-200:]]
         b["notes"] = notes.get(b["id"], [])
-        b["worked"], b["lastAt"] = round(worked(mem["events"])), last_event(mem)
+        b["worked"] = max(round(worked(mem["events"])), kept.get("worked", 0)) or (None if over else 0)
+        b["lastAt"] = max(last_event(mem), kept.get("lastAt", 0))
         b["hasSheet"] = bool(sheet_text)
         b["support"] = support
-        b["offSheet"] = sorted({p for p in production if p not in sheet_text and Path(p).name not in sheet_text
-                                and Path(p).stem not in sheet_text})
-        b["production"] = len(set(production))
+        homes = {named(m)[0] for m in planned}
+        b["offSheet"] = sorted({p for p in (*production, *outside) if p not in sheet_text and Path(p).name not in sheet_text
+                                and not (Path(p).stem in sheet_text and (p not in outside or re.search(r"[A-Z_-]", Path(p).stem)))
+                                and not any(houses(p, x) for x in homes)})
+        b["production"], b["testFiles"], b["others"] = count_files(changes, support, production, outside)
         b["report"] = report
         for e in report["entries"] if report else []:
             e["answer"] = answers.get(e["id"])
@@ -1043,11 +1132,12 @@ def build(plan):
 
     with ThreadPoolExecutor(4) as pool:
         list(pool.map(fill, batches))
-    for repo, (changes, support, production, _) in loose:
+    for repo, (changes, support, production, _, outside) in loose:
         behaviours, unexpected, neutral, missing = assign(changes, {"cycles": []}, "", {}, None)
         batches.append({"id": "WIP-" + repo.name, "title": say("Uncommitted changes"), "intent": "", "deps": [], "state": "wip",
                         "repoName": repo.name, "behaviours": behaviours, "unexpected": unexpected, "neutral": neutral,
-                        "missing": missing, "support": support, "offSheet": [], "production": len(set(production)),
+                        "missing": missing, "support": support, "offSheet": [],
+                        **dict(zip(("production", "testFiles", "others"), count_files(changes, support, production, outside))),
                         "report": None, "stale": False, "hasSheet": False, "commits": [], "events": [], "notes": [], "worked": 0, "lastAt": 0,
                         "phases": [], "crew": [], "tally": [0, 0]})
     return {"title": title, "code": code, "archived": first_place(plan, root) != plan, "rules": rules, "batches": batches, "run": run_state(run),
@@ -1100,7 +1190,7 @@ class Live:
         sig.append([b for b, m in read_journal(folder / "run")[0].items() if time.time() - last_event(m) < ACTIVE])
         sig.append(run_state(folder / "run"))
         for r in sorted(r for r in repos | trees if r.is_dir()):
-            status = git(r, "status", "--porcelain", "-uall", "--", *sum(roots(r), ()))
+            status = git(r, "status", "--porcelain", "-uall", "--", ".", ":(exclude)todo")
             sig += [git(r, "rev-parse", "HEAD"), status]
             sig += [stamp(r / x[3:].split(" -> ")[-1].strip('"')) for x in status.splitlines()]
         return sig

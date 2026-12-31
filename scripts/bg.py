@@ -8,7 +8,7 @@
     cctoolkit bg log <name> [--lines 20]       # last lines of the log
 
 `<command>` is one shell string run by `bash -c` (several words are joined). The job's
-folder is `<temp>/cctoolkit-bg/<name>/`: `pid`, `exit`, `log`. `wait` prints one line,
+folder is `<temp>/cctoolkit-bg/<name>/`: `pid`, `exit`, `log`, `command`. `wait` prints one line,
 `DONE exit=0`, `FAILED exit=<n>`, `RUNNING <seconds>s` or, under `--silent N`, `STALLED <seconds>s`
 as soon as a running job's log has not grown for N seconds — a hung suite told apart from a slow
 one — then the last log lines. The job runs with `CCTOOLKIT_BG_JOB=<name>`: a container it starts labelled
@@ -125,6 +125,8 @@ def start(name, words):
         except (FileNotFoundError, PermissionError):
             pass
     command = words[0] if len(words) == 1 else shlex.join(words)
+    with open(os.path.join(d, "command"), "w", encoding="utf-8") as f:
+        f.write(command)
     exit_file = shlex.quote(os.path.join(d, "exit").replace(os.sep, "/"))
     wrapped = f"( {command} ); echo $? > {exit_file}"
     detach = {"start_new_session": True}

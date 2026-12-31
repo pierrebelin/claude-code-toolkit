@@ -2,7 +2,8 @@
 """A delivered plan folder moved out of `todo/`, so the repo keeps its trace and `todo/` only what is in flight.
 
     cctoolkit plan-archive <todo/<code>/<CODE>-PLAN.md>
-        moves every `.md` of the plan folder (spec, plans, sheets, and the run and batch reports of `run/`) to
+        moves every `.md` of the plan folder (spec, plans, sheets, and the run and batch reports of `run/`), with
+        `run/summary.json` (progress, tests and work time per batch, for the plan page, written first), to
         `<run.archive>/<code>/`, same relative paths, and prints `archived: <dir> (<n> file(s))`; the reports'
         own `<plan folder>/run/` paths follow. The first archive writes `<run.archive>/.ignore` (`*`): Grep and
         Glob, ripgrep underneath, never return an archived plan into an agent's context. The rest of the folder
@@ -34,6 +35,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lib"))
 import kit_config  # noqa: E402
+import work_file  # noqa: E402
 
 ROOT = Path(kit_config.project_root()).resolve()
 IGNORE = "# Delivered plans (cctoolkit plan-archive): kept out of Grep and Glob, opened on purpose only.\n*\n"
@@ -59,8 +61,8 @@ def target_of(folder: Path, archive: str) -> Path:
 
 
 def to_archive(folder: Path) -> list[Path]:
-    """The plan's documents: every `.md` of the folder, the reports of its run folder included."""
-    return sorted(p for p in folder.rglob("*.md") if p.is_file())
+    """The plan's documents: every `.md` of the folder, the reports of its run folder included, and the run's summary."""
+    return sorted(p for p in (*folder.rglob("*.md"), folder / "run" / "summary.json") if p.is_file())
 
 
 def follow(report: Path, folder: Path, target: Path) -> None:
@@ -73,6 +75,7 @@ def follow(report: Path, folder: Path, target: Path) -> None:
 
 
 def archive(folder: Path, target: Path) -> int:
+    work_file.keep_summary(folder)
     files = to_archive(folder)
     if target.exists() and files:
         print(f"archive exists: {rel(target)} — {len(files)} file(s) of {rel(folder)} not moved", file=sys.stderr)

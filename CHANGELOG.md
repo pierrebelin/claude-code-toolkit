@@ -4,6 +4,17 @@ One section per release, newest first, headed `## <version> — <date>`: `cctool
 
 A release that changes a file under `rules/` or `presets/*/rules/` lists it under **Rules changed**, one under `presets/*/skills/` under **Skills changed**: those files are copied into your repo, so you pull them by re-running `/cctoolkit:kit-init`, which shows each difference and asks.
 
+## 3.7.0 — 2026-12-31
+
+- `cctoolkit` `cctoolkit plan-review`: a planned test is found in every file the batch changed, not only under the declared folders. `week_totals.should_x` is found in `week-totals.test.mjs` (`.spec`, `.js`, `.ts` and `.tsx` too), titled `week_totals.should_x` or `should_x`. It read *missing* while its test passed. A test only named in a comment now reads *missing*, even in the right file.
+- `cctoolkit` `cctoolkit pre-audit`: gate 5 looks for the tests of the sheet by the same rule. It was red for tests outside the declared folders, in `.mjs` files, or beside the code in Rust.
+- `cctoolkit` `cctoolkit plan-review`: no changed file is passed over. Outside the declared folders, code counts as production, a test file as a test, the rest (a CI file, say) is listed. *Changed files the sheet does not name* covers them all.
+- `cctoolkit` `cctoolkit plan-review`: rules written `RM-01` or `CU-01`, without a prefix, show under their behaviours with their label.
+- `cctoolkit` `cctoolkit plan-review`: an audit gap fixed with no second audit is listed under *Fixed, not audited again*. It stood among the decisions to confirm.
+- `cctoolkit` `cctoolkit plan-review`: a delivered plan keeps the progress, the tests and the work time of its batches, in `run/summary.json`, archived with it. For a plan archived before this version, the page says *not kept*. It showed zero.
+- `cctoolkit` `/cctoolkit:run-plan`: the final check gives the number of tests of green suites too, and says *no test in this suite* (a lint, a build) or *number of tests not read*. It wrote `0 of 0`.
+- `cctoolkit` `/cctoolkit:run-plan`, `cctoolkit doctor`: a warning names the folders of test files no suite of the final check seems to run. It never blocks, and says nothing when a suite's command is not understood (a script, `make`).
+
 ## 3.6.0 — 2026-12-30
 
 - `cctoolkit` `/cctoolkit:run-plan`, `/cctoolkit:run-change`: the run report and the batch reports are archived with the plan, under `<run.archive>/<code>/run/`, and `report` in the result gives the path. Since 2.31.0 they were deleted at the close and `report` was `null`. The work file and the patches are still deleted.

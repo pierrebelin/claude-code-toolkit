@@ -23,6 +23,7 @@ under `run/`: `tmp` hands out a folder of the system temp directory for them.
         Replaces `rm -rf "$(cctoolkit run-work tmp <name>)"`, which Claude Code's guard
         holds for confirmation (unresolvable target) and denies in an unattended session
     cctoolkit run-work purge <run folder> [<stamp>]
+        writes `run/summary.json` first (progress, tests and work time per batch, for the plan page), then
         keeps, for every run:
         - journal and breaker lines of run <stamp> only; question and answer lines
           never;
@@ -217,6 +218,7 @@ def purge(run: Path, stamp: str | None) -> int:
             return state in ("open", "saved")
         return state in ("done", "open", "saved")
 
+    work_file.keep_summary(run.resolve().parent)
     dropped = work_file.keep(work, kept)
     if work.is_file() and work.stat().st_size == 0:
         work.unlink()

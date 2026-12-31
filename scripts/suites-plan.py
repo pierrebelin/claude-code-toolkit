@@ -34,13 +34,16 @@ test, a job stopped at its ceiling shows how far it went; `log` = the job's outp
 twice (two `when` for one suite) runs once. `commands.finalCheck.suites` set: those suites instead,
 `[{"name", "run", "env", "requires": ["docker", "postgres"]}]`, each `run` whole after `KIT_FINAL_CHECK=1`
 and its `env`, without `rtk`; `postgres` runs it under `cctoolkit with-postgres` (a throwaway database,
-`{postgresUrl}` its URL), after `cctoolkit docker-up`. No suite at all: `suites` empty.
+`{postgresUrl}` its URL), after `cctoolkit docker-up`. No suite at all: `suites` empty. `uncovered`, only when not
+empty: the folders of test files no suite seems to run (lib/test_cover.py), a hint.
 `--tests-changed`: {"changed": [{"path", "shared"}]}, the files under the test roots written
 since the plan, `shared` = under `layout.tests.shared`.
 `--failed`: the failed test names `tdd.failedTest` reads in a suite output, one per line, whole (a theory
 case with its arguments, no duration), one line per failure even under one name.
 `--failures`: one JSON object for run-plan's final check — `failed` (the runner's number, `tdd.summaryFailed`,
-else what the log lists), `total` (`tdd.summaryTotal`, absent unread; `tdd.summaryEach` first, its lines added up), `listed`, `fromRunner`, `setup` and
+else what the log lists), `total` (`tdd.summaryTotal`, absent unread; `tdd.summaryEach` first, its lines added up), `tests`:
+`counted`, `none` (the suite holds no test: its runner counted 0, or its job's command starts none, a lint, a build) or
+`unread` (no number of tests in the log), `total` given for `counted` only, `listed`, `fromRunner`, `setup` and
 `assertion`: [{"message", "tests"}], the failures grouped by message, `setup` = the message matches
 `tdd.setupFailure` (fixture or environment: the test never ran); `expected` = the failed tests
 `commands.finalCheck.expectedFailures` names (whole, or the tail after `::` or `.`), counted in none of
@@ -60,6 +63,7 @@ import tempfile
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(HERE, "lib"))
 import kit_config  # noqa: E402
+import test_cover  # noqa: E402
 import work_file  # noqa: E402
 
 STATE = "tests-state.json"
@@ -325,7 +329,19 @@ def expected_match(name, expected):
     return any(name == e or name.endswith(f"::{e}") or name.endswith(f".{e}") for e in expected)
 
 
-def failures(text, tdd, expected=()):
+def job_command(log):
+    """The command of the `cctoolkit bg` job a log belongs to, without what `--final` puts around it; "" when unknown."""
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(log)), "command"), encoding="utf-8") as f:
+            run = f.read().strip()
+    except OSError:
+        return ""
+    run = run.removeprefix(f"{DOCKER_UP} && ")
+    at = run.find(f"{WITH_POSTGRES} -- ")
+    return run if at < 0 else "".join(shlex.split(run[at + len(WITH_POSTGRES) + 4:])[:1])
+
+
+def failures(text, tdd, expected=(), no_test=False):
     tests = failed_tests(text, tdd["failedTest"]) if tdd.get("failedTest") else []
     hit = sorted({name for name, _ in tests if expected_match(name, expected)})
     tests = [(name, message) for name, message in tests if name not in hit]
@@ -341,7 +357,8 @@ def failures(text, tdd, expected=()):
     # The runner counts the expected failures too: taken off, never below what the log lists besides them.
     failed = len(tests) if runner is None else max(runner - len(hit), len(tests))
     out = {"failed": failed, "listed": len(tests), "fromRunner": runner is not None}
-    if total is not None:
+    out["tests"] = "none" if no_test or total == 0 and not failed else "counted" if total else "unread"
+    if out["tests"] == "counted":
         out["total"] = total
     if hit:
         out["expected"] = hit
@@ -367,7 +384,7 @@ def main(argv):
         if args[0] == "--failures":
             fc = c.commands.get("finalCheck") if isinstance(c.commands.get("finalCheck"), dict) else {}
             expected = [e for e in fc.get("expectedFailures") or [] if isinstance(e, str) and e]
-            print(json.dumps(failures(text, tdd, expected), ensure_ascii=False))
+            print(json.dumps(failures(text, tdd, expected, test_cover.runs_no_test(c.root, job_command(args[1]))), ensure_ascii=False))
             return 0
         names = sorted(name for name, _ in failed_tests(text, tdd["failedTest"])) if tdd.get("failedTest") else []
         print("\n".join(names))
@@ -381,7 +398,8 @@ def main(argv):
         except kit_config.KitConfigError as e:
             print(f"kit.config.json: {e} — cctoolkit doctor", file=sys.stderr)
             return 2
-        print(json.dumps(final(c, args[1]), ensure_ascii=False))
+        result, bare = final(c, args[1]), test_cover.lines(c)
+        print(json.dumps({**result, **({"uncovered": bare} if bare else {})}, ensure_ascii=False))
         return 0
     root = None
     if "--root" in args:

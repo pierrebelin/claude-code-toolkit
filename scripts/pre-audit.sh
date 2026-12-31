@@ -43,15 +43,13 @@ ok()   { printf '  ✓ %s\n' "$1"; }
 ko()   { printf '  ✗ %s\n' "$1"; RED=1; }
 note() { printf '      %s\n' "$1"; }
 
-# Reads test method names on stdin, prints those absent from the test roots.
-# One grep pass restricted to the source extensions: never one per method over the build output.
-missing_methods() {
-    local wanted found
-    wanted="$(grep -v '^$' | sort -u)"
-    [[ -z "$wanted" ]] && return 0
-    # shellcheck disable=SC2086 # test roots are segment globs, expanded here
-    found="$(grep -rhowF "${SOURCE_INCLUDES[@]}" -f <(printf '%s\n' "$wanted") -- $KIT_TEST_DIRS 2>/dev/null | sort -u)"
-    comm -23 <(printf '%s\n' "$wanted") <(printf '%s\n' "$found") | grep -v '^$'
+# Reads test method names on stdin; sets MISSING, those no file defines, and BEYOND, the batch's files outside the
+# declared folders that define the others. One rule with the plan page: lib/planned_tests.py.
+find_methods() {
+    local found
+    found="$(python3 "$HERE/lib/planned_tests.py" missing "$ROOT")" || found="missing (lib/planned_tests.py failed)"
+    MISSING="$(sed -n 's/^missing //p' <<<"$found")"
+    BEYOND="$(sed -n 's/^outside //p' <<<"$found" | paste -sd ' ' -)"
 }
 
 # Untracked files appended as /dev/null patches: `git diff` alone ignores them.
@@ -204,11 +202,11 @@ if [[ $HAS_BLOCK -eq 1 ]]; then
         ko "cycles without a final state (RED or GREEN not observed) in $STATE_DIR"
         while IFS= read -r l; do [[ -n "$l" ]] && note "$l"; done <<<"$OPEN_CYCLES"
     fi
-    MISSING="$(python3 "$SCRIPTS"/sheet-cycles.py "$SHEET" --methods "$STATE_DIR" --batch "$BATCH" 2>/dev/null | missing_methods)"
+    find_methods < <(python3 "$SCRIPTS"/sheet-cycles.py "$SHEET" --methods "$STATE_DIR" --batch "$BATCH" 2>/dev/null)
     if [[ -z "$MISSING" ]]; then
-        ok "tests of \`## Cycles\`: all present under ${KIT_TEST_DIRS}"
+        ok "tests of \`## Cycles\`: all present under ${KIT_TEST_DIRS}${BEYOND:+ and in $BEYOND}"
     else
-        ko "methods named by \`## Cycles\` absent under ${KIT_TEST_DIRS} — written under another name, or the block is stale"
+        ko "methods named by \`## Cycles\` absent under ${KIT_TEST_DIRS}${BEYOND:+ and in $BEYOND} — written under another name, or the block is stale"
         while IFS= read -r l; do [[ -n "$l" ]] && note "$l"; done <<<"$MISSING"
     fi
 elif grep -qE 'RED ✅ · GREEN ✅ · (COST|COUT) ✅|TDD ?: GUARD ✅' "$SHEET" && ! grep -qE '(RED|GREEN|COST|COUT|GUARD) ⬜' "$SHEET"; then
@@ -220,18 +218,18 @@ fi
 # ── 5b. Every test named by a sheet without a `## Cycles` block exists ────────
 # The first `Should…` of the Test cell of each TDD sequence row.
 if [[ $HAS_BLOCK -eq 0 ]]; then
-    MISSING="$(awk '
+    find_methods < <(awk '
         /^## / { in_tdd = ($0 ~ /kit:tdd-sequence/ || $0 ~ /^## (TDD sequence|Deroulement TDD|Déroulement TDD)/) }
         in_tdd && /^\| *[0-9]+ *\|/ {
             split($0, c, "|")
             if (match(c[3], /`Should[A-Za-z0-9_]+(\(\))?`/)) {
                 t = substr(c[3], RSTART + 1, RLENGTH - 2); sub(/\(\)$/, "", t); print t
             }
-        }' "$SHEET" | missing_methods)"
+        }' "$SHEET")
     if [[ -z "$MISSING" ]]; then
-        ok "tests of the sheet: all present under ${KIT_TEST_DIRS}"
+        ok "tests of the sheet: all present under ${KIT_TEST_DIRS}${BEYOND:+ and in $BEYOND}"
     else
-        ko "tests named by the sheet absent under ${KIT_TEST_DIRS} — write the test, or remove it from the sheet with the reason"
+        ko "tests named by the sheet absent under ${KIT_TEST_DIRS}${BEYOND:+ and in $BEYOND} — write the test, or remove it from the sheet with the reason"
         while IFS= read -r l; do [[ -n "$l" ]] && note "$l"; done <<<"$MISSING"
     fi
 fi

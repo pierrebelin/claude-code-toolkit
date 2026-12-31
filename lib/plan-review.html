@@ -97,7 +97,7 @@ const pl=(n,s,p)=>{const many=ONE.select(n)!=='one',w=W[s];return n+' '+(Array.i
 const COLON=L(': ');for(const e of document.querySelectorAll('[aria-label]'))e.ariaLabel=L(e.ariaLabel);
 const KIND={added:L('new'),removed:L('removed'),assert:L('changed'),snapshot:L('changed'),setup:L('setup'),trait:L('tag'),unchanged:L('unchanged'),missing:L('missing'),moved:L('moved'),explained:L('explained'),todo:L('to write')};
 const STATE={done:L('Delivered'),running:L('Running'),blocked:L('Blocked'),todo:L('To do'),nocommit:L('Delivered, commit not found'),wip:L('Not committed')};
-const PROG={red:L('red test'),green:L('green'),todo:L('to do')};
+const PROG={red:L('red test'),green:L('green'),todo:L('to do'),unrecorded:L('not kept')};
 // A behaviour as its last agent leaves it: at work, refused, or as its tests say.
 const stage=x=>{const a=x.agent;return !a?PROG[x.progress]:!a.on?L('attempt {0} refused',a.n):(x.progress==='red'?L('making it green'):L('writing the red test'))+(a.n>1?' · '+L('attempt {0}',a.n):'')},tint=x=>!x.agent?x.progress:x.agent.on?'run':'blocked';
 const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null&&k!==false));return e};
@@ -173,7 +173,7 @@ const stopBox=(b,title)=>{const h=holds(b),q=b.question;return el('section',{cla
  h.length>0&&el('p',{className:'mute small',textContent:L('Held back: {0}',h.join(', '))}),...(q?[asking(b)]:[el('p',{className:'mute small',textContent:L('Settle the cause in the spec or the sheet, then run the plan again: it resumes this batch.')}),command(D.relaunch)]))};
 const pill=s=>el('span',{className:'st '+s,textContent:STATE[s]});
 const shipped=b=>b.state==='done'||b.state==='nocommit',greens=b=>shipped(b)?b.behaviours.length:b.behaviours.filter(x=>x.progress==='green').length;
-const STEP={green:'✓',red:'●',todo:'○'},steps=xs=>el('ul',{className:'steps'},...xs.map(x=>el('li',{className:x.progress},el('i',{role:'img',ariaLabel:PROG[x.progress],title:PROG[x.progress],textContent:STEP[x.progress]}),el('span',{textContent:x.text}))));
+const STEP={green:'✓',red:'●',todo:'○',unrecorded:'–'},steps=xs=>el('ul',{className:'steps'},...xs.map(x=>el('li',{className:x.progress},el('i',{role:'img',ariaLabel:PROG[x.progress],title:PROG[x.progress],textContent:STEP[x.progress]}),el('span',{textContent:x.text}))));
 // What a running batch is on: its last event, and the refusals since its last red or green test.
 const PHASE={done:'✓',on:'●',todo:'○'},phases=b=>b.phases.length>0&&el('ul',{className:'phases small',ariaLabel:L('Phases of the batch')},...b.phases.map(p=>el('li',{className:p.state,title:p.at?time(p.at):''},PHASE[p.state]+' '+L(p.title)+(p.wave?' · '+L('wave {0}/{1}',...p.wave):'')+(p.at&&p.end?' · '+span(p.end-p.at):''),...(p.at&&!p.end?[' · ',since(p.at)]:[]))));
 const span=s=>s<60?Math.max(1,Math.round(s))+' s':lasted(s),run=e=>{e.textContent=span(Date.now()/1000-e.dataset.since)},since=at=>{const e=el('span',{className:'since'});e.dataset.since=at;run(e);return e};
@@ -210,8 +210,9 @@ function vCheck(b){const out=[],r=b.report,su=surprise(b).filter(hit);
  if(b.stale)out.push(el('p',{className:'mute small',textContent:L('Batch finished outside the run: its report stayed on {0} and does not describe the delivered code.',r.status)}));
  else if(!r)out.push(el('p',{className:'mute small',textContent:L('No run report for this batch, so no audit known.')}));
  if(su.length)out.push(el('h3',{textContent:L('Changed expectations the sheet does not announce')+' ('+su.length+')'}),...su.map(test));
- const more=[['d','choice of detail, nothing to answer','choices of detail, nothing to answer',r&&!b.stale?r.alone:[]],['f','production file the sheet does not name','production files the sheet does not name',b.offSheet]].filter(x=>x[3].length);
- if(more.length)out.push(el('h3',{textContent:L('For information')}),...more.map(([k,s,p,a])=>fold(k,'sub',[pl(a.length,s,p)],()=>ul(a))));
+ const fx=b.report&&!b.stale?b.report.fixed.filter(f=>match(b.title,f.text)):[];if(fx.length)out.push(el('h3',{textContent:L('Fixed, not audited again')+' ('+fx.length+')'}),el('p',{className:'mute small',textContent:L('The batch fixed these audit gaps and no second audit checked the fix.')}),...fx.map(f=>fold('x:'+f.entry,'t g',[answered(b,f.entry)?saidChip(answered(b,f.entry)):el('span',{className:'k warn',textContent:L('fixed')}),el('span',{textContent:f.text})],()=>[f.why&&small(f.why),answering(b,f.entry)].filter(Boolean),!!asked[pk+'|'+f.entry])));
+ const more=[['d','choice of detail, nothing to answer','choices of detail, nothing to answer',r&&!b.stale?r.alone:[]],['f','changed file the sheet does not name','changed files the sheet does not name',b.offSheet],['n','file changed outside the code and test folders','files changed outside the code and test folders',b.others]].filter(x=>x[3].length);
+ if(more.length||b.production||b.testFiles)out.push(el('h3',{textContent:L('For information')}),el('p',{className:'mute small',textContent:L('Changed: {0}',[pl(b.production,'production file'),pl(b.testFiles,'test file')].join(', '))}),...more.map(([k,s,p,a])=>fold(k,'sub',[pl(a.length,s,p)],()=>ul(a))));
  return out}
 const clock=s=>new Date(s*1000).toLocaleTimeString(LOCALE,{hour:'2-digit',minute:'2-digit'});
 const dayOf=s=>new Date(s*1000).toLocaleDateString(LOCALE,{weekday:'long',day:'numeric',month:'long'});
@@ -223,9 +224,9 @@ function passes(b){const out=[],last=new Map();for(const e of b.events){let g=e.
   if(e.step==='red')g.red=g.red||e.at;else if(e.step==='green')g.green=e.at;else if(e.step==='start')g.start=e.at;else if(!g.lines.some(l=>l.text===e.text))g.lines.push(e)}
  return out.reverse()}
 function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state);if(b.state==='blocked')out.push(stopBox(b));
- if(b.behaviours.length&&(b.events.length||b.phases.length||can)){const n=k=>b.behaviours.filter(x=>x.progress===k).length;
-  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):L('No activity'))),b.tally[1]>0&&el('p',{className:'mute small',textContent:L('Green tests: {0} of {1}',...b.tally)}),bar(b),phases(b),nowBox(b),
-   n('green')<b.behaviours.length&&b.state==='done'&&el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered: for the other behaviours, the journal did not record the green.')})))}
+ if(b.behaviours.length&&(b.events.length||b.phases.length||can||shipped(b))){const n=k=>b.behaviours.filter(x=>x.progress===k).length,lost=n('unrecorded');
+  out.push(el('div',{className:'box'},el('div',{className:'foot'},el('b',{textContent:lost===b.behaviours.length?L('Progress not kept'):L('{0} of {1} behaviours green',n('green'),b.behaviours.length)}),el('span',{className:'mute small'},b.worked==null?L('Work time not kept')+(b.lastAt?' · ':''):b.worked>=60&&L('Work: {0}',lasted(b.worked))+' · ',b.lastAt?activity(b):b.worked!=null&&L('No activity'))),b.tally?.[1]>0&&el('p',{className:'mute small',textContent:L('Green tests: {0} of {1}',...b.tally)}),bar(b),phases(b),nowBox(b),
+   lost>0?el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered. The run’s work file, which held the rest, is gone.')}):n('green')<b.behaviours.length&&b.state==='done'&&el('p',{className:'mute small',style:'margin-top:8px',textContent:L('The batch is delivered: for the other behaviours, the journal did not record the green.')})))}
  if(can||b.notes.length){const box=el('div',{className:'box'});
   if(can){const ta=el('textarea',{id:'note',value:draft,placeholder:L('E.g. a product not found must give null, not an empty string.'),ariaLabel:L('Message to the batch')}),bt=el('button',{className:'send',textContent:L('Send to the batch'),disabled:!LIVE});
    ta.oninput=()=>{draft=ta.value};
@@ -247,7 +248,7 @@ function vLive(b){const out=[],can=['running','blocked','todo'].includes(b.state
 function batch(b){
  const defs=[['beh',L('Behaviours'),b.behaviours.length,vBeh],['oth',L('Other tests'),others(b),vOther],['chk',L('To judge'),issues(b)+open(b),vCheck],['live',L('Live'),null,vLive]].filter(d=>!(b.state==='wip'&&d[0]!=='oth')&&!(b.state==='todo'&&(d[0]==='oth'||d[0]==='chk'&&!b.report)));
  const first=['running','blocked'].includes(b.state)?'live':'beh',on=defs.find(d=>d[0]===tab)||defs.find(d=>d[0]===first)||defs[0],m=el('div');
- m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('div',{className:'head'},pill(b.state),el('span',{className:'mute small',textContent:[b.commits.map(c=>c.sha).join(', '),b.repoName,b.state!=='running'&&b.worked>=60&&L('Work: {0}',lasted(b.worked))].filter(Boolean).join(' · ')})));
+ m.append(el('h2',{textContent:(b.state==='wip'?'':b.id+' — ')+b.title}),el('div',{className:'head'},pill(b.state),el('span',{className:'mute small',textContent:[b.commits.map(c=>c.sha).join(', '),b.repoName,b.worked==null?L('Work time not kept'):b.state!=='running'&&b.worked>=60&&L('Work: {0}',lasted(b.worked))].filter(Boolean).join(' · ')})));
  const wl=waitLine(b);if(wl)m.append(el('p',{className:'small'},wl));
  const tl=el('div',{role:'tablist'});
  for(const d of defs){const t=el('button',{role:'tab',textContent:d[1]});if(d[2])t.append(el('span',{className:'cnt '+(d[0]!=='chk'?'':issues(b)?'bad':'warn'),textContent:d[2]}));t.setAttribute('aria-selected',d===on);t.onclick=()=>{const y=scrollY;go(b.id,d[0]);scrollTo(0,y)};tl.append(t)}
@@ -269,7 +270,7 @@ function overview(){const m=el('div'),real=D.batches.filter(b=>b.state!=='wip'),
    kpi(L('Waiting for you'),wait,null,[mine0&&pl(mine0,'batch blocked','batches blocked'),n&&pl(n,'gap'),c&&pl(c,'decision to confirm','decisions to confirm')].filter(Boolean).join(', ')||L('no open gap known'),mine0||n?'bad':c?'warn':'',wait&&!query?'wait':''),
    kpi(L('Batches delivered'),done.length,real.length,going.length?L('Running')+COLON+going.map(b=>b.id).join(', '):done.length===real.length?'':L('No batch running')),
    kpi(L('Green behaviours'),real.reduce((a,b)=>a+greens(b),0),all),
-   kpi(L('Work time'),work>=60?lasted(work):'—',null,lastAt?el('span',{},L('Last activity: {0}',''),ago(lastAt)):L('No activity'))));
+   kpi(L('Work time'),work>=60?lasted(work):'—',null,!work&&real.some(b=>b.worked==null)?L('not kept'):lastAt?el('span',{},L('Last activity: {0}',''),ago(lastAt)):L('No activity'))));
  m.append(el('div',{className:'track'},...real.map(b=>el('button',{className:b.state,title:b.id+' — '+b.title+COLON+STATE[b.state],ariaLabel:b.id+' — '+b.title+COLON+STATE[b.state],onclick:()=>go(b.id)},el('i'),b.id))));
  if(dark.length)m.append(el('p',{className:'mute small',style:'margin-top:8px',textContent:L('No audit known (batch finished outside the run): {0}',dark.join(', '))}));
  const mine=stuck.filter(b=>match(b.id,b.title,b.blocked)),rows=real.map(b=>[b,[...gapRows(b),...choiceRows(b)]]).filter(x=>x[1].length&&(query||issues(x[0])||open(x[0])));

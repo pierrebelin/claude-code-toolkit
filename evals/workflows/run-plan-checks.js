@@ -30,7 +30,10 @@ assert(finalSection([setupOnly, onTest]).includes('| S | 2 | 2 of 9 | 2 | 0 |') 
 const shortNames = { name: 'S', exit: 2, report: { failed: 26, total: 492, listed: 16, fromRunner: true, setup: [{ message: 'm', tests: Array(16).fill('T') }], assertion: [] } }
 assert(finalText(shortNames, 'job').includes('the log names 16 of them') && finalSection([shortNames]).includes('the log names 16 of them'), 'final check: a list shorter than the runner number is said')
 const noResult = { name: 'S', exit: 124, stalled: true, last: ['x'] }
-assert(finalText(noResult, 'job').includes('no test result read') && finalSection([noResult]).includes('| S | 124 | — | — | — |') && finalSection([{ name: 'U', exit: 0 }]).includes('| U | 0 | 0 | 0 | 0 |'), 'final check: a red suite with no test result says so')
+assert(finalText(noResult, 'job').includes('no test result read') && finalSection([noResult]).includes('| S | 124 | — | — | — |') && finalSection([{ name: 'U', exit: 0 }]).includes('| U | 0 | number of tests not read | 0 | 0 |'), 'final check: a red suite with no test result says so')
+const green = (tests, total) => ({ name: 'G', exit: 0, report: { failed: 0, total, tests, listed: 0, fromRunner: true, setup: [], assertion: [] } })
+const cells = [green('counted', 1761), green('none'), green('none', 0), green('unread'), green(undefined, 0)].map(x => finalSection([x]).split('\\n')[2].split(' | ')[2])
+assert(cells.join() === '0 of 1761,no test in this suite,no test in this suite,number of tests not read,number of tests not read', 'final check: never 0 of 0, no test told apart from unread')
 `
 const fn = new (Object.getPrototypeOf(async function () {}).constructor)('args', 'agent', 'log', 'phase', 'parallel', 'workflow', head + tests)
 fn('todo/x/X-PLAN.md', async () => null, () => {}, () => {}, async () => [], async () => null).catch(e => { console.log('ERR', e.message); process.exitCode = 1 })
